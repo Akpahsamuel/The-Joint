@@ -207,6 +207,14 @@ Implications:
 - A plain slice or map is much cheaper per record (about 270 to 310 B) but its gas grows linearly with size (about +10K gas per element). Fine for small bounded collections only.
 - Likely shape if cost matters: an avl tree keyed by bucket (16 to 64 records per bucket) to amortise node overhead. Re-measure in Tasks 5 and 9 against the real record layout.
 
+## Deploying: tests and package rules
+
+Measured on local gnodev (v1.8.0, throwaway key), a tiny package with one production file and one ~300-byte `_test.gno`:
+- `addpkg -pkgdir` uploads the test file and the node lists it (`gnokey query vm/qfile`). It added no storage deposit (1904 bytes, 190400ugnot either way) but about 640k extra gas (3.23M vs 2.59M). So deploy from the tests-free copy: `scripts/setns.sh <ns> <ver>` writes `build/<ns>-<ver>/` (with tests, for `gno test`) and `build/<ns>-<ver>-deploy/` (no `*_test.gno` or `*_filetest.gno`, no gnowork.toml).
+- The package `name` in the source must equal the last element of its path, or addpkg fails with "invalid package path".
+- `gno.land/p/<name>/...` and `gno.land/r/<name>/...` need `<name>` to be an address or a registered namespace. Use the owner's address as the namespace: `scripts/setns.sh g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3 v1` (address is lowercase alphanumeric, so it passes the script's validation).
+- gnodev needs a workspace dir (`-C <dir>` with a `gnowork.toml`).
+
 ## Faucet and wallet
 
 OWNER-PENDING. Step 6 is the owner's; nothing below was tested.
