@@ -14,6 +14,11 @@
 #   gno.land/r/tavern/town        -> gno.land/r/<ns>/town<ver>
 #   gno.land/r/tavern/villagers   -> gno.land/r/<ns>/villagers<ver>
 #   gno.land/r/tavern/townexample -> gno.land/r/<ns>/townexample<ver>
+#   gno.land/r/tavern/tests/      -> gno.land/r/<ns>/tests/   (realm test modules)
+# Package clauses: a realm's package name must equal its last path element, so in
+# r/tavern/<name>/ the clause `package <name>` becomes `package <name><ver>`.
+# Tests import realms with an explicit alias (town "gno.land/r/tavern/town") so
+# they keep compiling after the rewrite.
 # Names are lowercase [a-z0-9_] (Gno path elements are lowercase; ver ends up in the
 # realm path element town<ver>). The build copy gets an empty gnowork.toml.
 # Portable: POSIX sh, no sed -i (works with BSD sed on macOS and GNU sed).
@@ -62,12 +67,28 @@ find "$dst" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) | while IFS= read
 	tmp="$f.setns.tmp"
 	sed \
 		-e "s#gno\.land/p/tavern/#gno.land/p/$ns/#g" \
+		-e "s#gno\.land/r/tavern/tests/#gno.land/r/$ns/tests/#g" \
 		-e "s#gno\.land/r/tavern/townexample#gno.land/r/$ns/townexample$ver#g" \
 		-e "s#gno\.land/r/tavern/villagers#gno.land/r/$ns/villagers$ver#g" \
 		-e "s#gno\.land/r/tavern/town#gno.land/r/$ns/town$ver#g" \
 		"$f" >"$tmp"
 	cat "$tmp" >"$f"
 	rm -f "$tmp"
+done
+
+# realm package clauses: package <name> -> package <name><ver> (path element rule)
+for name in town villagers townexample; do
+	d="$dst/r/tavern/$name"
+	[ -d "$d" ] || continue
+	find "$d" -maxdepth 1 -type f -name '*.gno' | while IFS= read -r f; do
+		tmp="$f.setns.tmp"
+		sed \
+			-e "s#^package $name\$#package $name$ver#" \
+			-e "s#^package ${name}_test\$#package $name${ver}_test#" \
+			"$f" >"$tmp"
+		cat "$tmp" >"$f"
+		rm -f "$tmp"
+	done
 done
 
 # deploy copy: same rewritten tree, contract code only (no tests/, no workspace marker)

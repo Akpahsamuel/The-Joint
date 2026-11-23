@@ -1,0 +1,106 @@
+// Package town is the Tavern Town game realm: taverns, params and admin.
+// The realm has no background loop; time is read from the block (time.Now())
+// and converted to game hours on demand.
+package town
+
+import (
+	"time"
+
+	"gno.land/p/nt/avl/v0"
+	"gno.land/p/nt/ownable/v0"
+)
+
+// Goods index into Tavern.Inv.
+const (
+	GoodAle   = 0
+	GoodGrain = 1
+	GoodHops  = 2
+	GoodMead  = 3
+)
+
+// Starting values for a new tavern.
+const (
+	StartStock   int64 = 18
+	StartPriceCg int64 = 600
+	StartRep     int64 = 360
+	StartSeats   int64 = 5
+)
+
+// Bounds for caller-set values.
+const (
+	MinNameLen                = 3
+	MaxNameLen                = 24
+	MinSecondsPerGameHour     = 10
+	MaxSecondsPerGameHour     = 3600
+	MinPotBps                 = 0
+	MaxPotBps                 = 10000
+	defaultSecondsPerGameHour = 60
+	defaultPotBps             = 7000
+	defaultStartGoldCg        = 24000
+)
+
+// noKeyAdmin is used only when init sees an empty deployer address, which
+// happens in the gno test VM (package init runs with an empty caller) and never
+// on chain, where addpkg always has a signer. It is the raw bytes
+// "noadmin_____________", not derived from any public key, so nobody can sign
+// as it: on chain the fallback would leave the realm with no usable admin.
+// Tests act as admin through Admin().
+const noKeyAdmin address = "g1dehkzerdd9h97h6lta047h6lta047h6l4mazdj"
+
+// Params are the admin-tunable game settings.
+type Params struct {
+	SecondsPerGameHour, PotBps, StartGoldCg int64
+	Paused                                  bool
+}
+
+// Tavern is one player's tavern. Money is in centigold (Cg).
+type Tavern struct {
+	Owner                                                  address
+	Name                                                   string
+	GoldCg, Stock, PriceCg, Rep, Seats                     int64
+	Inv                                                    [4]int64
+	HasBarmaid, HasNeon                                    bool
+	LastHour                                               int64
+	ProfitTodayCg, SeasonProfitCg, SeasonScore, LastTaxDay int64
+}
+
+var (
+	admin       *ownable.Ownable
+	params      Params
+	genesisUnix int64
+	taverns     avl.Tree // owner address string -> *Tavern
+)
+
+func init(cur realm) {
+	deployer := cur.Previous().Address()
+	if deployer == "" {
+		deployer = noKeyAdmin
+	}
+	admin = ownable.NewWithAddress(deployer)
+	params = Params{
+		SecondsPerGameHour: defaultSecondsPerGameHour,
+		PotBps:             defaultPotBps,
+		StartGoldCg:        defaultStartGoldCg,
+	}
+	genesisUnix = time.Now().Unix()
+}
+
+// GetParams returns a copy of the current params.
+func GetParams() Params {
+	return params
+}
+
+// CurrentGameHour is the number of whole game hours since the realm was
+// deployed, at the current SecondsPerGameHour. Never negative.
+func CurrentGameHour() int64 {
+	elapsed := time.Now().Unix() - genesisUnix
+	if elapsed <= 0 {
+		return 0
+	}
+	return elapsed / params.SecondsPerGameHour
+}
+
+// GenesisUnix is the block time (unix seconds) at deployment.
+func GenesisUnix() int64 {
+	return genesisUnix
+}
