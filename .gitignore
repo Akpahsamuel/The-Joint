@@ -1,0 +1,8 @@
+build/
+*.key
+*.mnemonic
+.env*
+sims-character.html
+charater.jpeg
+node_modules/
+.superpowers/

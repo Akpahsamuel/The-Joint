@@ -1,0 +1,374 @@
+<!doctype html>
+<!-- THROWAWAY SPIKE: look-dev for Tavern Town characters.
+     Two procedural toon figures built from primitives: Kira (chunky) and Amara (tall, realistic proportions).
+     Original designs. No EA/Sims assets. Not product code.
+     Needs internet once (loads three.js from unpkg). Open this file in a browser. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tavern Town: character spike</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #241B30; color: #F6EBD6; font-family: 'Space Grotesk', system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .panel { position: fixed; left: 20px; top: 20px; width: 310px; background: #1A1220; border: 3px solid #F6EBD6; box-shadow: 6px 6px 0 #FFB23E; padding: 14px 16px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: 0.02em; color: #FFB23E; }
+  .sub { font: 700 11px/1.4 ui-monospace, Menlo, monospace; letter-spacing: 0.08em; color: #C9B8D6; margin-top: 4px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .chip { font: 700 10px ui-monospace, Menlo, monospace; border: 2px solid #F6EBD6; padding: 2px 6px; }
+  .quote { background: #F6EBD6; color: #1A1220; padding: 8px 10px; font-size: 14px; line-height: 1.35; margin: 8px 0 12px; }
+  .label { font: 700 10px ui-monospace, Menlo, monospace; letter-spacing: 0.08em; color: #C9B8D6; margin: 10px 0 5px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { font: 700 12px ui-monospace, Menlo, monospace; background: #271A30; color: #F6EBD6; border: 2px solid #F6EBD6; padding: 8px 10px; min-height: 40px; cursor: pointer; }
+  button.on { background: #FFB23E; color: #1A1220; }
+  button:focus-visible { outline: 3px solid #F6EBD6; outline-offset: 2px; }
+  .sw { display: flex; gap: 4px; margin-top: 6px; }
+  .sw span { width: 26px; height: 18px; border: 2px solid #F6EBD6; display: inline-block; }
+  .note { font: 500 11px/1.4 ui-monospace, Menlo, monospace; color: #C9B8D6; margin-top: 12px; border-top: 1px dashed #5C4F85; padding-top: 8px; }
+  .hint { position: fixed; right: 20px; bottom: 16px; font: 700 11px ui-monospace, Menlo, monospace; color: #C9B8D6; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c" aria-label="Interactive 3D model of a Tavern Town villager. Drag to rotate."></canvas>
+
+<div class="panel">
+  <div class="label" style="margin-top:0">VILLAGER</div>
+  <div class="row" id="chars">
+    <button data-char="amara" class="on">AMARA / TALL</button>
+    <button data-char="kira">KIRA / CHUNKY</button>
+  </div>
+  <h1 id="name" style="margin-top:12px">AMARA</h1>
+  <div class="sub" id="sub"></div>
+  <div class="chips" id="chips"></div>
+  <div class="quote" id="quote"></div>
+
+  <div class="label">MOOD (driven by needs in the game)</div>
+  <div class="row" id="moods">
+    <button data-mood="happy" class="on">HAPPY</button>
+    <button data-mood="okay">OKAY</button>
+    <button data-mood="miserable">MISERABLE</button>
+  </div>
+
+  <div class="label">ACTION</div>
+  <div class="row" id="acts"></div>
+
+  <div class="label">VIEW</div>
+  <div class="row"><button id="spin" class="on">TURNTABLE</button></div>
+
+  <div class="label">PALETTE</div>
+  <div class="sw" id="sw"></div>
+  <div class="note">Original designs built from basic shapes. Not EA artwork.</div>
+</div>
+<div class="hint">DRAG TO ROTATE / SCROLL TO ZOOM</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x241B30, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+camera.position.set(1.6, 1.4, 5.6);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0.95, 0);
+controls.enablePan = false;
+controls.minDistance = 3; controls.maxDistance = 9;
+controls.maxPolarAngle = Math.PI * 0.55;
+controls.autoRotate = true; controls.autoRotateSpeed = 1.6;
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0xfff1d6, 0x4a3a66, 1.1));
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(3, 5, 4); scene.add(key);
+const rim = new THREE.DirectionalLight(0xFFB23E, 0.9); rim.position.set(-4, 3, -3); scene.add(rim);
+
+const grad = new THREE.DataTexture(new Uint8Array([95, 175, 255]), 3, 1, THREE.RedFormat);
+grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
+const toon = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad });
+const INK = 0x0a0716;
+
+function part(geo, color, pos, opts = {}) {
+  const m = new THREE.Mesh(geo, toon(color));
+  if (pos) m.position.set(...pos);
+  if (opts.scale) m.scale.set(...opts.scale);
+  if (opts.rot) m.rotation.set(...opts.rot);
+  if (opts.double) m.material.side = THREE.DoubleSide;
+  if (opts.outline !== false) {
+    const o = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }));
+    o.scale.setScalar(opts.outline || 1.07);
+    m.add(o);
+  }
+  return m;
+}
+
+const ring = new THREE.Mesh(new THREE.CircleGeometry(1.15, 48), new THREE.MeshBasicMaterial({ color: 0x3A2A48 }));
+ring.rotation.x = -Math.PI / 2; ring.position.y = 0.001; scene.add(ring);
+const ring2 = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.22, 48), new THREE.MeshBasicMaterial({ color: 0xFFB23E }));
+ring2.rotation.x = -Math.PI / 2; ring2.position.y = 0.002; scene.add(ring2);
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: 0x0a0716, transparent: true, opacity: 0.45 }));
+blob.rotation.x = -Math.PI / 2; blob.position.y = 0.004; scene.add(blob);
+
+/* Face, authored for a head of radius 0.34 then scaled to fit any head. */
+function makeFace(R, skinColor, browColor, eyeColor, lipColor) {
+  const g = new THREE.Group(); g.scale.setScalar(R / 0.34);
+  const eyes = [];
+  [-1, 1].forEach((s) => {
+    const eye = part(new THREE.SphereGeometry(1, 18, 14), eyeColor, [s * 0.125, 0.02, 0.292], { scale: [0.058, 0.088, 0.03], outline: false });
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    hl.position.set(s * 0.14 + 0.012, 0.05, 0.322);
+    g.add(eye); g.add(hl); eyes.push(eye, hl);
+  });
+  const browMat = toon(browColor);
+  const brows = [-1, 1].map((s) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.022, 0.02), browMat); b.position.set(s * 0.125, 0.15, 0.307); g.add(b); return b; });
+  [-1, 1].forEach((s) => {
+    const bl = new THREE.Mesh(new THREE.CircleGeometry(0.048, 16), new THREE.MeshBasicMaterial({ color: 0xFF5C8A, transparent: true, opacity: 0.45 }));
+    bl.position.set(s * 0.205, -0.06, 0.272); bl.rotation.y = s * 0.68; g.add(bl);
+  });
+  g.add(part(new THREE.SphereGeometry(0.026, 10, 8), skinColor, [0, -0.04, 0.34], { outline: false }));
+  const mouthMat = new THREE.MeshBasicMaterial({ color: lipColor });
+  const mouths = {
+    happy: new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 20, Math.PI), mouthMat),
+    okay: new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.018, 0.01), mouthMat),
+    miserable: new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 20, Math.PI), mouthMat)
+  };
+  mouths.happy.rotation.z = Math.PI; mouths.happy.position.set(0, -0.085, 0.326);
+  mouths.okay.position.set(0, -0.14, 0.322);
+  mouths.miserable.position.set(0, -0.17, 0.322);
+  Object.values(mouths).forEach((m) => g.add(m));
+  return { group: g, eyes, brows, mouths };
+}
+
+/* ---------------- KIRA: chunky bard ---------------- */
+function buildKira() {
+  const C = { skin: 0xC98F6B, hair: 0x7C5CFF, hairDark: 0x5B3FD6, tunic: 0x3DD6C3, scarf: 0xFF5C8A, trim: 0xFFB23E,
+    pants: 0x3A2A48, boot: 0x6B3F22, wood: 0xC28A4F, woodDark: 0x7A4A28 };
+  const root = new THREE.Group(); scene.add(root);
+  const hips = new THREE.Group(); hips.position.y = 0.62; root.add(hips);
+  hips.add(part(new THREE.CapsuleGeometry(0.2, 0.3, 8, 20), C.tunic, [0, 0.27, 0]));
+  hips.add(part(new THREE.TorusGeometry(0.205, 0.035, 8, 28), C.trim, [0, 0.07, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.15 }));
+  hips.add(part(new THREE.TorusGeometry(0.2, 0.06, 10, 28), C.scarf, [0, 0.55, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.12 }));
+  hips.add(part(new THREE.SphereGeometry(0.075, 12, 10), C.scarf, [0.14, 0.45, 0.17], { scale: [1, 1.8, 0.7], rot: [0, 0, -0.15], outline: 1.12 }));
+
+  const headPivot = new THREE.Group(); headPivot.position.set(0, 0.95, 0); hips.add(headPivot);
+  const head = part(new THREE.SphereGeometry(0.34, 36, 28), C.skin, [0, 0, 0], { scale: [1, 0.97, 1], outline: 1.05 });
+  headPivot.add(head);
+  [-1, 1].forEach((s) => head.add(part(new THREE.SphereGeometry(0.06, 12, 10), C.skin, [s * 0.335, -0.01, -0.02], { scale: [0.6, 1, 0.8], outline: 1.12 })));
+  headPivot.add(part(new THREE.SphereGeometry(0.365, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), C.hair, [0, 0.01, -0.02], { rot: [-0.72, 0, 0], outline: 1.04 }));
+  [[-0.17, 0.265, 0.2, 0.45], [0.02, 0.3, 0.22, 0], [0.18, 0.265, 0.2, -0.45]].forEach(([x, y, z, r]) =>
+    headPivot.add(part(new THREE.SphereGeometry(0.075, 14, 12), C.hair, [x, y, z], { scale: [1, 1.05, 0.7], rot: [0.5, 0, r], outline: 1.1 })));
+  headPivot.add(part(new THREE.SphereGeometry(0.13, 18, 14), C.hairDark, [0, 0.4, -0.12], { outline: 1.1 }));
+  [-1, 1].forEach((s) => headPivot.add(part(new THREE.CapsuleGeometry(0.07, 0.22, 6, 12), C.hair, [s * 0.34, -0.12, -0.08], { rot: [0, 0, s * 0.18], outline: 1.1 })));
+  headPivot.add(part(new THREE.TorusGeometry(0.325, 0.028, 8, 40), C.trim, [0, 0.19, -0.02], { rot: [Math.PI / 2 - 0.5, 0, 0], outline: false }));
+  headPivot.add(part(new THREE.ConeGeometry(0.035, 0.26, 10), C.scarf, [0.3, 0.3, 0.02], { rot: [0, 0, -0.85], outline: 1.15 }));
+  const face = makeFace(0.34, C.skin, C.hairDark, 0x1A1220, 0x4A1F2A);
+  headPivot.add(face.group);
+
+  const limb = (x, y, l, r, color) => { const g = new THREE.Group(); g.position.set(x, y, 0); g.add(part(new THREE.CapsuleGeometry(r, l, 6, 14), color, [0, -l / 2 - r * 0.3, 0])); return g; };
+  const armL = limb(0.27, 0.5, 0.2, 0.065, C.tunic), armR = limb(-0.27, 0.5, 0.2, 0.065, C.tunic);
+  [armL, armR].forEach((a) => a.add(part(new THREE.SphereGeometry(0.075, 14, 12), C.skin, [0, -0.36, 0], { outline: 1.12 })));
+  hips.add(armL, armR);
+  const legL = limb(0.1, 0.04, 0.3, 0.085, C.pants), legR = limb(-0.1, 0.04, 0.3, 0.085, C.pants);
+  [legL, legR].forEach((l) => l.add(part(new THREE.SphereGeometry(0.1, 14, 12), C.boot, [0, -0.5, 0.04], { scale: [1, 0.8, 1.5], outline: 1.1 })));
+  hips.add(legL, legR);
+
+  const lute = new THREE.Group(); lute.position.set(-0.02, 0.17, 0.26); lute.rotation.z = -1.0; hips.add(lute);
+  lute.add(part(new THREE.SphereGeometry(0.17, 24, 18), C.wood, [0, 0, 0], { scale: [1, 1.25, 0.45], outline: 1.06 }));
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), new THREE.MeshBasicMaterial({ color: 0x2A1608 }));
+  hole.position.set(0, 0, 0.078); lute.add(hole);
+  lute.add(part(new THREE.BoxGeometry(0.045, 0.42, 0.035), C.woodDark, [0, 0.4, -0.01], { outline: 1.12 }));
+  lute.add(part(new THREE.BoxGeometry(0.08, 0.1, 0.04), C.woodDark, [0, 0.66, -0.01], { outline: 1.12 }));
+  root.scale.setScalar(0.92);
+
+  return {
+    root, face,
+    meta: {
+      name: 'KIRA', sub: 'BARD / VILLAGER #0233 / CHUNKY STYLE', traits: ['CHARMING', 'BROKE'],
+      quotes: { happy: '"I should write a song about this tavern."', okay: '"Same tune as yesterday, honestly."', miserable: '"Nobody has bought me a drink all week."' },
+      swatches: ['#7C5CFF', '#3DD6C3', '#FF5C8A', '#FFB23E', '#C28A4F', '#C98F6B'],
+      acts: [['idle', 'IDLE'], ['strum', 'STRUM'], ['hop', 'CHEER']]
+    },
+    animate(t, act, mood) {
+      const slump = mood === 'miserable' ? 1 : 0;
+      hips.position.y = 0.62 + Math.sin(t * 2) * 0.008;
+      headPivot.rotation.x = slump * 0.28 + Math.sin(t * 1.3) * 0.02;
+      headPivot.rotation.z = Math.sin(t * 0.9) * 0.04;
+      hips.rotation.x = slump * 0.08; hips.rotation.z = 0;
+      armL.rotation.set(-0.85, 0, -0.1); armR.rotation.set(-1.0, 0, 0.5);
+      legL.rotation.x = 0; legR.rotation.x = 0; root.position.y = 0;
+      blob.scale.setScalar(1);
+      if (act === 'strum') {
+        const s = Math.sin(t * 9);
+        armR.rotation.x = -1.0 + s * 0.28; armR.rotation.z = 0.5 + s * 0.12;
+        headPivot.rotation.z = Math.sin(t * 4.5) * 0.09;
+        legL.rotation.x = Math.max(0, Math.sin(t * 4.5)) * 0.35;
+        hips.rotation.z = Math.sin(t * 4.5) * 0.03;
+      }
+      if (act === 'hop') {
+        const h = Math.abs(Math.sin(t * 5)); root.position.y = h * 0.28;
+        armL.rotation.set(-2.6, 0, -0.5); armR.rotation.set(-2.6, 0, 0.5);
+        blob.scale.setScalar(1 - h * 0.35);
+      }
+    }
+  };
+}
+
+/* ---------------- AMARA: tall, realistic proportions ---------------- */
+function buildAmara() {
+  const SK = 0x9B6240, HAIR = 0x2A1608, HAIR2 = 0x4A2A14, DENIM = 0x4F7CAC, TOP = 0xF2C230, CREAM = 0xECE3CF, PLEAT = 0xCFC5AE, SHOE = 0xF6EBD6;
+  const root = new THREE.Group(); scene.add(root);
+  const hips = new THREE.Group(); hips.position.y = 0.86; root.add(hips);
+
+  hips.add(part(new THREE.CylinderGeometry(0.15, 0.165, 0.24, 28), CREAM, [0, 0.02, 0]));
+  hips.add(part(new THREE.CylinderGeometry(0.12, 0.125, 0.08, 24), SK, [0, 0.18, 0], { outline: 1.05 }));
+  hips.add(part(new THREE.CylinderGeometry(0.15, 0.13, 0.2, 28), TOP, [0, 0.33, 0], { outline: 1.04 }));
+  hips.add(part(new THREE.CylinderGeometry(0.178, 0.168, 0.28, 32, 1, true, 0.55, Math.PI * 2 - 1.1), DENIM, [0, 0.36, 0], { double: true, outline: false }));
+  hips.add(part(new THREE.TorusGeometry(0.1, 0.02, 8, 24), DENIM, [0, 0.5, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.2 }));
+  hips.add(part(new THREE.CylinderGeometry(0.042, 0.05, 0.12, 16), SK, [0, 0.56, 0], { outline: 1.08 }));
+  [-1, 1].forEach((s) => hips.add(part(new THREE.SphereGeometry(0.058, 14, 12), DENIM, [s * 0.18, 0.46, 0], { outline: 1.1 })));
+
+  const headPivot = new THREE.Group(); headPivot.position.set(0, 0.74, 0); headPivot.scale.setScalar(1.3); hips.add(headPivot);
+  const R = 0.115;
+  const head = part(new THREE.SphereGeometry(R, 32, 26), SK, [0, 0, 0], { scale: [0.94, 1.1, 1], outline: 1.05 });
+  headPivot.add(head);
+  [-1, 1].forEach((s) => {
+    head.add(part(new THREE.SphereGeometry(0.02, 8, 8), SK, [s * 0.118, -0.002, 0], { scale: [0.6, 1.3, 0.8], outline: 1.15 }));
+    head.add(part(new THREE.SphereGeometry(0.012, 8, 8), 0xFFC83D, [s * 0.116, -0.04, 0.005], { outline: false }));
+  });
+  headPivot.add(part(new THREE.SphereGeometry(0.126, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.54), HAIR, [0, 0.006, -0.005], { rot: [-0.72, 0, 0], outline: 1.04 }));
+  headPivot.add(part(new THREE.SphereGeometry(0.1, 20, 16), HAIR, [0, 0.15, -0.05], { scale: [1.12, 0.95, 1], outline: 1.06 }));
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2;
+    headPivot.add(part(new THREE.SphereGeometry(0.04, 10, 8), i % 2 ? HAIR2 : HAIR, [Math.cos(a) * 0.115, 0.15 + (i % 3) * 0.03 - 0.02, Math.sin(a) * 0.1 - 0.05], { outline: 1.1 }));
+  }
+  [-0.075, -0.04, 0, 0.04, 0.075].forEach((x, i) =>
+    headPivot.add(part(new THREE.SphereGeometry(0.03, 10, 8), i % 2 ? HAIR2 : HAIR, [x, 0.1, 0.085 - Math.abs(x) * 0.25], { outline: 1.1 })));
+  [-1, 1].forEach((s) => headPivot.add(part(new THREE.SphereGeometry(0.028, 10, 8), HAIR2, [s * 0.1, 0.0, 0.065], { outline: 1.1 })));
+  const face = makeFace(R, SK, HAIR, 0x2A1608, 0x7A2A3A);
+  face.group.position.y = 0.0;
+  headPivot.add(face.group);
+
+  const mkArm = (s) => {
+    const sh = new THREE.Group(); sh.position.set(s * 0.18, 0.46, 0);
+    sh.add(part(new THREE.CapsuleGeometry(0.05, 0.22, 6, 12), DENIM, [0, -0.15, 0], { outline: 1.08 }));
+    const el = new THREE.Group(); el.position.set(0, -0.31, 0); sh.add(el);
+    el.add(part(new THREE.CapsuleGeometry(0.043, 0.2, 6, 12), SK, [0, -0.13, 0], { outline: 1.08 }));
+    el.add(part(new THREE.TorusGeometry(0.052, 0.016, 8, 16), DENIM, [0, -0.02, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.2 }));
+    el.add(part(new THREE.SphereGeometry(0.05, 12, 10), SK, [0, -0.27, 0], { scale: [0.9, 1.15, 0.8], outline: 1.1 }));
+    hips.add(sh); return { sh, el };
+  };
+  const armL = mkArm(1), armR = mkArm(-1);
+
+  const mkLeg = (s) => {
+    const g = new THREE.Group(); g.position.set(s * 0.08, 0, 0);
+    g.add(part(new THREE.CylinderGeometry(0.1, 0.12, 0.74, 22), CREAM, [0, -0.39, 0], { outline: 1.05 }));
+    g.add(part(new THREE.BoxGeometry(0.012, 0.66, 0.01), PLEAT, [0, -0.38, 0.108], { outline: false }));
+    g.add(part(new THREE.SphereGeometry(0.1, 16, 12), SHOE, [0, -0.8, 0.05], { scale: [0.95, 0.62, 1.7], outline: 1.1 }));
+    hips.add(g); return g;
+  };
+  const legL = mkLeg(1), legR = mkLeg(-1);
+  root.scale.setScalar(1.08);
+
+  return {
+    root, face,
+    meta: {
+      name: 'AMARA', sub: 'DESIGNER / VILLAGER #0640 / TALL STYLE', traits: ['CHEERFUL', 'CREATIVE', 'SOCIAL BUTTERFLY'],
+      quotes: { happy: '"This tavern has main-character energy."', okay: '"Fine. But the lighting could be better."', miserable: '"I have nothing to wear and nobody to talk to."' },
+      swatches: ['#2A1608', '#4F7CAC', '#F2C230', '#ECE3CF', '#9B6240', '#F6EBD6'],
+      acts: [['idle', 'IDLE'], ['wave', 'WAVE'], ['hop', 'CHEER']]
+    },
+    animate(t, act, mood) {
+      const slump = mood === 'miserable' ? 1 : 0;
+      hips.position.y = 0.86 + Math.sin(t * 2) * 0.005;
+      headPivot.rotation.set(slump * 0.3 + Math.sin(t * 1.2) * 0.02, 0, Math.sin(t * 0.8) * 0.04);
+      hips.rotation.z = Math.sin(t * 0.7) * 0.015; hips.rotation.x = slump * 0.07;
+      armL.sh.rotation.set(0.05, 0, 0.3); armL.el.rotation.set(-1.0, 0, -0.95);
+      armR.sh.rotation.set(0, 0, -0.1 + Math.sin(t * 1.4) * 0.02); armR.el.rotation.set(-0.12, 0, 0);
+      legL.rotation.x = 0; legR.rotation.x = 0; root.position.y = 0; blob.scale.setScalar(1);
+      if (act === 'wave') {
+        armR.sh.rotation.set(0, 0, -2.6); armR.el.rotation.set(0, 0, -0.3 + Math.sin(t * 8) * 0.5);
+        hips.rotation.z = 0.03;
+      }
+      if (act === 'hop') {
+        const h = Math.abs(Math.sin(t * 5)); root.position.y = h * 0.28;
+        armL.sh.rotation.set(0, 0, 2.7); armL.el.rotation.set(0, 0, 0.2);
+        armR.sh.rotation.set(0, 0, -2.7); armR.el.rotation.set(0, 0, -0.2);
+        blob.scale.setScalar(1 - h * 0.35);
+      }
+    }
+  };
+}
+
+const chars = { amara: buildAmara(), kira: buildKira() };
+let cur = 'amara', mood = 'happy', act = 'idle', blinkAt = 2.5, blinkT = -1;
+const t0 = performance.now();
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+function applyMood() {
+  const f = chars[cur].face;
+  Object.entries(f.mouths).forEach(([k, m]) => { m.visible = k === mood; });
+  const tilt = mood === 'happy' ? 0.12 : (mood === 'okay' ? 0 : -0.2);
+  f.brows[0].rotation.z = -tilt; f.brows[1].rotation.z = tilt;
+  f.brows.forEach((b) => { b.position.y = mood === 'happy' ? 0.16 : (mood === 'okay' ? 0.15 : 0.135); });
+  $('quote').textContent = chars[cur].meta.quotes[mood];
+}
+
+function setChar(id) {
+  cur = id; act = 'idle';
+  Object.entries(chars).forEach(([k, c]) => { c.root.visible = k === id; });
+  const m = chars[id].meta;
+  $('name').textContent = m.name; $('sub').textContent = m.sub;
+  $('chips').replaceChildren(...m.traits.map((t) => el('span', 'chip', t)));
+  $('sw').replaceChildren(...m.swatches.map((c) => { const s = el('span'); s.style.background = c; return s; }));
+  $('acts').replaceChildren(...m.acts.map(([k, label], i) => { const b = el('button', i === 0 ? 'on' : '', label); b.dataset.act = k; return b; }));
+  document.querySelectorAll('#chars button').forEach((b) => b.classList.toggle('on', b.dataset.char === id));
+  applyMood();
+}
+
+$('chars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setChar(b.dataset.char); });
+$('moods').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#moods button').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on'); mood = b.dataset.mood; applyMood();
+});
+$('acts').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#acts button').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on'); act = b.dataset.act;
+});
+const spin = $('spin');
+spin.addEventListener('click', () => { controls.autoRotate = !controls.autoRotate; spin.classList.toggle('on', controls.autoRotate); });
+setChar('amara');
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+
+function tick() {
+  const t = (performance.now() - t0) / 1000;
+  const c = chars[cur];
+  c.animate(t, act, mood);
+  if (t > blinkAt && blinkT < 0) blinkT = t;
+  const bs = blinkT >= 0 ? Math.max(0.1, Math.abs((t - blinkT) / 0.12 - 1)) : 1;
+  c.face.eyes.forEach((e, i) => { if (i % 2 === 0) e.scale.y = 0.088 * bs; });
+  if (blinkT >= 0 && t - blinkT > 0.24) { blinkT = -1; blinkAt = t + 2 + Math.random() * 2.5; }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>
