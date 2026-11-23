@@ -1,0 +1,236 @@
+# Spike findings (Task 0)
+
+Measured 2026-11-23 with gno, gnokey, gnodev, gnoweb v1.8.0 (macOS arm64). Onyx (onyx-1) runs v1.8.0-rc.1 = commit fc79041f4 = the v1.8.0 tag (source: misc/deployments/onyx.gno.land/UPGRADES.md on branch chain/mainnet), so local results should match Onyx. Nothing was deployed to a public network. "Proved" means run against a local gnodev chain or `gno test` using a throwaway counter realm (deleted, not committed). Gas and storage numbers come from `gnokey maketx call` output (GAS USED, STORAGE DELTA).
+
+Written by the controller from the Task 0 implementer's report. Re-run any command here before relying on a number.
+
+## Test conventions
+
+**Toolchain setup (not in AGENTS.md).** The release binaries have a CI path baked in as GNOROOT, so `gno test` fails with `could not import testing (unknown import path "testing")` and `gno doc` finds nothing. Fix:
+```
+git clone --depth 1 --branch v1.8.0 https://github.com/gnolang/gno.git ~/.gno/src/gno
+export PATH="$HOME/.gno/bin:$PATH" GNOROOT="$HOME/.gno/src/gno"
+```
+The clone is the best source for examples: `$GNOROOT/examples/gno.land/{p,r}`, `$GNOROOT/docs/resources/*.md`, `$GNOROOT/gnovm/stdlibs`.
+
+**gnomod.toml** (old gno.mod is gone), made by `gno mod init gno.land/p/tavern/townmath`:
+```toml
+module = "gno.land/p/tavern/townmath"
+gno = "0.9"
+```
+`gno = "0.9"` is what every examples package uses in v1.8.0.
+
+**Running tests.** From the repo root, `gno test ./realm/p/tavern/townmath -v` needs a `gnowork.toml` at the repo root (an empty file is enough; it enables workspace mode). Without it: `gnowork.toml file not found in current or any parent directory and gnomod.toml doesn't exists in current directory`. Inside a package dir, `gno test .` works without it. Proved (re-run by the controller):
+```
+=== RUN   TestSmoke
+--- PASS: TestSmoke (0.00s)
+--- GAS:  349888
+ok      ./realm/p/tavern/townmath 	0.87s
+```
+`gno fmt` prints to stdout; use `-w` to write, `-diff` to fail on a diff. `gno lint` is silent when clean. Run `gno lint` on realms: a bad cross-realm call was otherwise caught only at gnodev deploy time.
+
+**Test function shapes.**
+- Pure code and p/ packages: `func TestX(t *testing.T)`. p/ packages cannot declare crossing functions, so townmath stays plain code.
+- Anything calling a crossing realm function: `func TestX(cur realm, t *testing.T)` and call as `Ping(cross(cur))` (example: `$GNOROOT/examples/gno.land/r/demo/counter/counter_test.gno`).
+- Realm function signature: `func Ping(cur realm) int` (or `_ realm` if unused).
+- A realm calling another realm: `spike.Who(cross(cur))`. Bare `cross` in realm code is a type error (`cannot use cross (value of type func(rlm realm) realm) as spike.realm`); bare `cross` is only for filetests whose main() has no cur.
+- p/ helpers that need a realm handle take `_ int, rlm realm`; call `f(0, cur, ...)`.
+
+**Asserting aborts.** `uassert.AbortsContains(t, cur, "msg", func(cur realm){...})` and `uassert.PanicsContains(t, cur, "msg", func(){...})` take `rlm` as the 2nd arg and run the callback through `cross(rlm)`. That shifts the caller: inside them `cur.Previous()` was the realm itself, so an `IsUserCall()` guard fired (`only user-call`). Calling `Pay(cur)` non-crossing inside PanicsContains failed with `frame not found: cannot seek beyond origin caller override`. What works is the builtin `revive`:
+```go
+func abortsContains(t *testing.T, substr string, f func()) {
+	t.Helper()
+	r := revive(f) // catches a panic, returns its value, nil if none
+	if r == nil { t.Fatalf("expected abort containing %q, got none", substr) }
+	if !strings.Contains(ufmt.Sprintf("%v", r), substr) { t.Fatalf("abort %v lacks %q", r, substr) }
+}
+testing.SetRealm(testing.NewUserRealm(alice))
+abortsContains(t, "min 1000000ugnot", func() { Pay(cross(cur)) })
+```
+
+**Setting the caller** (`import "testing"`):
+```go
+testing.SetRealm(testing.NewUserRealm(alice))                  // user call, also sets OriginCaller
+testing.SetRealm(testing.NewCodeRealm("gno.land/r/dev/other")) // caller is another realm
+testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 2000000)))
+```
+Test addresses: `testutils.TestAddress("alice")` from `gno.land/p/nt/testutils/v0`. After SetRealm, the test's own `cur.Address()` becomes the user's address; the realm address is `chain.PackageAddress("gno.land/r/dev/spike")`.
+
+**Other API notes.**
+- `avl.Tree.Get(key)` returns a single `any` (nil if missing), not (any, bool). `Has` exists. `Remove` returns (value, removed).
+- `ufmt.Sprintf("%v", []string{})` is unsupported (`%!v((unhandled))`).
+- Packages: `chain`, `chain/banker`, `chain/runtime`, `chain/runtime/unsafe` (no `std`).
+
+## Caller and realm identity
+
+Proved on local gnodev (keys are throwaway). Realm function:
+```go
+func Who(cur realm) string {
+	prev := cur.Previous()
+	return ufmt.Sprintf("prev.addr=%s prev.pkg=%q isUserCall=%v isCode=%v isUser=%v | cur.addr=%s cur.pkg=%q | height=%d time=%d",
+		prev.Address(), prev.PkgPath(), prev.IsUserCall(), prev.IsCode(), prev.IsUser(),
+		cur.Address(), cur.PkgPath(), runtime.ChainHeight(), time.Now().Unix())
+}
+```
+From a user: `prev.addr=<user> prev.pkg="" isUserCall=true isCode=false isUser=true | cur.addr=g19kz4...6asx cur.pkg="gno.land/r/dev/spike" | height=3 time=1795473783`
+
+From a realm (user calls `spikecaller.Relay`, which does `spike.Who(cross(cur))`): `prev.addr=g1cl8g...g5np prev.pkg="gno.land/r/dev/spikecaller" isUserCall=false isCode=true isUser=false | ...`
+
+So `cur.Previous().Address()` is the caller, `PkgPath()` is "" for a user and the package path for a realm, and `IsUserCall()` separates them. A realm's address derives from its path.
+- `unsafe.OriginCaller()` equals the user on a direct call. `runtime.AssertOriginCall()` passes directly and fails via a realm with `invalid non-origin call`.
+- A second key calling the same function shows its own address as prev, so an operator key is just another caller. `cur.Previous().Address()` is the operator, never the player; the realm must check the approval itself.
+- Aborted txs return `Data: <panic message>`, roll back state, and return coins sent.
+
+**Native session keys (new in v1.8.0, relevant to the operator layer).** `gnokey maketx session create|revoke|revokeall` and `runtime.GetSessionInfo()`. Proved:
+```
+gnokey maketx session create -pubkey <session-pubkey> -allow-paths "vm/exec:gno.land/r/dev/spike" -expires-at 24h -spend-limit 20000000ugnot ... <master-key>
+gnokey maketx call -master <master-key> -pkgpath gno.land/r/dev/spike -func SessionInfo ... <session-key>
+```
+- A session-signed call arrives with `cur.Previous().Address()` = the MASTER address, IsUserCall true, and GetSessionInfo = (isSession=true, sessionAddr, expiresAt).
+- The chain enforced `-allow-paths`: a call to `gno.land/r/dev/spikenft` returned `session not allowed error`.
+- A `-spend-limit` is needed even for gas (`session has no spend limit (attempted 1000000ugnot)`). It covers gas and sent coins: sending 3000000ugnot worked, 30000000ugnot was refused.
+- The session address must be a fresh unfunded account (`session key address collides with existing account`).
+- Consequence: a session call can spend the master's GNOT within the limit, and the realm sees the player. A realm wanting gold-only automation must check isSession and refuse GNOT/NFT-moving calls. Adena support is unknown (see Unresolved).
+
+## Time in tests
+
+Test defaults: height 123, time 1234567890. Proved:
+```go
+h0 := runtime.ChainHeight(); t0 := time.Now()
+testing.SkipHeights(10)      // 123 -> 133, time +50s (5s per height, from the stdlib source)
+ctx := testing.GetContext(); ctx.Time = time.Unix(1_800_000_000, 0); ctx.Height = 1000
+testing.SetContext(ctx)      // absolute set
+testing.SetHeight(2000)      // height only
+```
+- SkipHeights assumes 5 s/block. Real Onyx blocks take about 3.5 s: heights 1362000 and 1362100 had block times 22:31:33.02Z and 22:37:20.77Z (347.7 s for 100 blocks). Formulas must not convert height to seconds. Use `time.Now()` (block time, seconds) with a catch-up cap; use height only for ordering.
+- On chain, `time.Now().Unix()` matched wall-clock and `runtime.ChainHeight()` is block height. Use SetContext when a test needs an exact timestamp.
+
+## Banker (receive and pay GNOT)
+
+Imports: `chain`, `chain/banker`, `chain/runtime/unsafe`. Code proved:
+```go
+func Pay(cur realm) string {
+	if !cur.Previous().IsUserCall() { panic("only user-call") }
+	sent := unsafe.OriginSend()
+	if len(sent) != 1 { panic("send exactly one coin type, got " + sent.String()) }
+	if sent[0].Denom != "ugnot" { panic("only ugnot, got " + sent[0].Denom) }
+	if sent[0].Amount < 1000000 { panic("min 1000000ugnot, got " + sent.String()) }
+	paid += sent[0].Amount
+	return "ok"
+}
+func Payout(cur realm, to address, amt int64) string {
+	bk := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+	if bk.GetCoin(cur.Address(), "ugnot") < amt { panic("insufficient realm balance") }
+	bk.SendCoins(cur.Address(), to, chain.NewCoins(chain.NewCoin("ugnot", amt)))
+	return "ok"
+}
+```
+Local chain results (flag `-send`):
+- `Pay`, no send: abort `send exactly one coin type, got `.
+- `Pay -send 5ugnot`: abort `min 1000000ugnot, got 5ugnot`.
+- `Pay -send 2000000uatom`: refused by the chain before the realm ran (`insufficient coins error`; sender holds no uatom).
+- `Pay -send 3000000ugnot`: OK. Event `{"from":<user>,"to":<realm addr>,"coins":[{"denom":"ugnot","amount":3000000}]}`. `gnokey query bank/balances/<realm addr>` returned `3000000ugnot`.
+- `Payout` 1000000 to another key: OK. Realm balance 2000000, recipient credited.
+- `Payout` 99000000000: abort `insufficient realm balance` (our own check).
+- user to `spikecaller.RelayPay -send 2000000ugnot` to `Pay`: abort `only user-call`.
+
+Notes:
+- There is no "payable" marker. Any crossing function receives attached coins whether or not it checks. A function not meant to take money must reject non-empty `unsafe.OriginSend()`, or coins get stuck in the realm.
+- Checks a payable function needs: `IsUserCall()` (not `IsUser()`), `len(sent)==1`, denom "ugnot", exact amount (`==` if it must be exact). Failed txs return coins.
+- `banker.BankerTypeOriginSend` exists; it needs `cur.Previous().IsUserCall()` and cannot be stored in realm state.
+- Storage deposit is charged to the tx signer, not the realm.
+- In `gno test` the VM does not credit the realm on SetOriginSend. Credit it with `testing.IssueCoins(chain.PackageAddress("gno.land/r/dev/spike"), chain.NewCoins(chain.NewCoin("ugnot", 2000000)))`; `banker.NewReadonlyBanker().GetCoin(addr,"ugnot")` then works.
+- In `gno test` a banker overspend is a Go panic that `revive` cannot catch and the whole run dies. Always check the balance in realm code first and test that check.
+- A RealmSend banker is an irrevocable spending capability. Create it inside the paying function; never store it.
+
+## GRC721 transfers
+
+`gno.land/p/nt/grc721/v0` in v1.8.0 is a token + ledger + teller API, not the old NewBasicNFT. Proved (`gno test` PASS, then run on the local chain):
+```go
+var ( tok *grc721.Token; led *grc721.PrivateLedger; teller grc721.Teller; admin address )
+func init(cur realm) {
+	admin = cur.Previous().Address() // deployer
+	tok, led = grc721.NewToken("Spike Villager", "SPV", 0, cur) // 0 is a seqid.ID; cur must be the live handle
+	teller = led.CallerTeller()
+}
+func Mint(cur realm, to address, id string) {
+	if cur.Previous().Address() != admin { panic("admin only") }
+	if err := led.Mint(to, grc721.TokenID(id)); err != nil { panic(err) }
+}
+func TransferFrom(cur realm, from, to address, id string) { // signed by owner or approved spender
+	if err := teller.TransferFrom(0, cur, from, to, grc721.TokenID(id)); err != nil { panic(err) }
+}
+func Approve(cur realm, to address, id string) {
+	if err := teller.Approve(0, cur, to, grc721.TokenID(id)); err != nil { panic(err) }
+}
+func SetApprovalForAll(cur realm, operator address, approved bool) {
+	if err := teller.SetApprovalForAll(0, cur, operator, approved); err != nil { panic(err) }
+}
+```
+- Signatures: `NewToken(name, symbol string, id seqid.ID, rlm realm) (*Token, *PrivateLedger)`; `(*PrivateLedger).Mint(to address, tid TokenID) error`, `Burn(tid)`, `TransferFrom(spender, from, to, tid)`; teller `TransferFrom(_ int, rlm realm, from, to address, tid TokenID) error`, `Approve(_ int, rlm realm, to address, tid TokenID) error`, `SetApprovalForAll(_ int, rlm realm, operator address, approved bool) error`; reads `OwnerOf(tid) (address, error)`, `BalanceOf(addr) (int64, error)`, `GetApproved`, `IsApprovedForAll`, `TotalSupply`. No SafeTransferFrom. Errors are returned, so the realm wrapper must `panic(err)` to roll back.
+- `led.CallerTeller()` resolves the actor as `rlm.Previous().Address()` and only works inside the token's own realm. The teller lived in a package global across txs.
+- Token id is `<realm pkgpath>.<SYMBOL>.<seqid>`. Mint emits Transfer with from:"", burn with to:"".
+- Local results: admin mint OK; non-admin mint aborts `admin only`; owner transfer OK and OwnerOf updates; non-owner transfer aborts `caller is not token owner or approved`; owner Approve then the spender TransferFrom OK.
+- Gas: mint 5.2M, transfer 6.3M, approve 5.8M, approved transfer 6.6M. First mint stored 2109 bytes.
+- Extension packages exist (`grc721/enumerable/v0`, `metadata/v0`, `royalty/v0`); enumerable stores per-owner lists on chain and costs more storage. Only the core is needed.
+
+## Gas and storage per record
+
+Local gnodev chain, `gnokey maketx call`, one tx per call unless stated. Onyx storage price is 100ugnot per byte (`gnokey query params/vm:p:storage_price -remote https://rpc.onyx.testnets.gno.land:443` returned "100ugnot"). Per-message deposit cap `vm:p:default_deposit` is 100000000ugnot; raise with `-max-deposit`.
+
+| operation (200-byte value) | gas per call | storage per call | deposit per call |
+| --- | --- | --- | --- |
+| Ping (counter++) | 1.5M to 1.9M | 0 to 5 B | about 0 |
+| avl.Tree.Set, 200-byte string | 4.7M first, then 5.0M rising to 6.6M by the 20th | 1225 first, then 2177 to 2226 | about 0.22 GNOT |
+| avl.Tree.Set, 1-byte string | 4.3M first, then 4.5M to 6.2M | 1023 first, then 1980 | about 0.20 GNOT |
+| avl.Tree.Set, struct (about 200 B content) | 4.8M first, up to 6.7M | 2162 first, then 3117 to 3135 | about 0.31 GNOT |
+| append 200-byte string to package-level []string | 2.5M first, +about 10K per element | 586 first, then 266 | 0.027 GNOT |
+| set map[int]string entry, 200-byte value | 2.5M, +about 11.5K per entry | 318 first, then 307 | 0.031 GNOT |
+| NFT mint / transfer / approve | 5.2M / 6.3M / 5.8M | 2109 (first) / 5 / 1061 | 0.21 / 0.0005 / 0.11 GNOT |
+
+20-call sequences:
+- 20 separate avl 200-byte inserts: 134.4M gas total (avg 6.7M), 42954 bytes = 4.30 GNOT.
+- 20 separate struct inserts: 135.3M gas, 61645 bytes = 6.16 GNOT.
+- The same 20 struct inserts in ONE tx: 23.8M gas, 62528 bytes (deposit unchanged, 6.25 GNOT). About 5.7x less gas than separate txs. This is the saving ApplyBatch can expect; batching does not reduce storage.
+- 20 existing records mutated in one tx (Gold++): 19.1M gas, 468 bytes. One record alone: 4.6M gas. Fixed per-tx overhead is about 1.1M to 1.5M gas.
+- Onyx gas price: `gnokey query auth/gasprice` returned gas 1000, price 1ugnot (1 ugnot per 1000 gas). A 6.7M-gas call costs about 6700ugnot (0.0067 GNOT). Storage deposit dominates cost, not gas.
+- Onyx block gas limit: MaxGas 3000000000 (from /consensus_params), MaxTxBytes 1000000. A 24M-gas batch is under 1% of a block.
+
+Implications:
+- Each avl entry costs about 2 KB of storage whatever the value size, about 8x a slice element or map entry for 200 B of payload. A tavern record in an avl tree locks about 0.31 GNOT, paid by the tx signer (the player on a direct call).
+- A plain slice or map is much cheaper per record (about 270 to 310 B) but its gas grows linearly with size (about +10K gas per element). Fine for small bounded collections only.
+- Likely shape if cost matters: an avl tree keyed by bucket (16 to 64 records per bucket) to amortise node overhead. Re-measure in Tasks 5 and 9 against the real record layout.
+
+## Faucet and wallet
+
+OWNER-PENDING. Step 6 is the owner's; nothing below was tested.
+- Network: Onyx, chain onyx-1, RPC https://rpc.onyx.testnets.gno.land:443 (alias https://rpc.latest.testnets.gno.land:443). Re-checked 2026-11-23: /status returns network onyx-1 and /abci_info returns a live height (about 1362128). The docs say Onyx has a faucet and open transfers; mainnet has no faucet. Staging is down.
+- Faucet URL: OWNER-PENDING (local docs mention https://faucet.gno.land, not confirmed to serve onyx-1).
+- Owner address: OWNER-PENDING (address only, never the key phrase).
+- Spike keys were throwaway keys in a scratch keybase outside the repo; the owner's keybase was not touched.
+
+## Adena wallet
+
+OWNER-PENDING. Facts below are from docs.adena.app (read 2026-11-23), not tested here.
+- window.adena; AddEstablish(name) connects; GetAccount(); SwitchNetwork(chainId) / AddNetwork({chainId, chainName, rpcUrl}); events changedAccount and changedNetwork; npm @adena-wallet/sdk.
+- DoContract({messages:[{type:"/vm.m_call", value:{caller, send, pkg_path, func, args}}], memo}) signs and broadcasts. No arbitrary message signing. One pop-up per transaction.
+- The m_call fields match what gnokey sends, so an empty send is "".
+
+Unverified, OWNER-PENDING (test with the owner's extension on Onyx):
+- Adding onyx-1 with AddNetwork (docs list test3, test2, dev).
+- A working non-empty send format (probably "1000000ugnot"; gnokey `-send 3000000ugnot` uses that format, which supports the guess).
+- How gas inputs are set for DoContract.
+- The exact error text when a second pop-up is requested while one is pending (docs say error 1001).
+- Whether Adena supports the native session accounts above.
+
+## Unresolved
+
+- Onyx itself: all spikes ran on gnodev (same commit as Onyx). Gas and storage come from the local chain; metering is deterministic so they should match, but no real deploy has confirmed it. Storage price, gas price and block gas limit were read from Onyx RPC.
+- Adena and the faucet: see the OWNER-PENDING sections.
+- Event feed: the docs say there is no event subscription (subscribe not served; tx_search and block_search not served; lookup by exact tx hash only; use gnolang/tx-indexer). Source: `$GNOROOT/docs/resources/rpc-endpoints.md`. The Go operator server must poll blocks or run an indexer. Not proved against Onyx.
+- Operator batch: the identity part is proved (a separate key shows as cur.Previous().Address()) and batch gas is proved for 20 records (23.8M). Not tested: batches that call other realms, batches larger than 20, the real ApplyBatch code.
+- Native session accounts for the operator layer: proved on gnodev. Not checked: Adena create or sign support, whether a dApp page can create them, revoke behaviour mid-batch, behaviour on Onyx. Needs an owner decision before the operator layer is built.
+- GRC721 on a real chain with many tokens, and enumerable-extension storage cost.
+- Go-in-Gno compatibility of the shared formulas: only `1+1 == 2` was run. The real check is Task 1 (townmath).
+- Test VM vs chain differences seen: the test VM does not credit realm balance on SetOriginSend, and overspend in the test banker is an uncatchable Go panic. Others not enumerated.
+- `gno doc` does not work with the release binary unless GNOROOT points at a clone.
