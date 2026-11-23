@@ -6,3 +6,8 @@ sims-character.html
 charater.jpeg
 node_modules/
 .superpowers/
+
+# Planning documents stay local (owner request)
+docs/superpowers/
+AGENTS.md
+.DS_Store
