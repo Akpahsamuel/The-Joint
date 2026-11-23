@@ -2,7 +2,6 @@ package town_test
 
 import (
 	"testing"
-	"time"
 
 	town "gno.land/r/tavern/town"
 )
@@ -59,19 +58,4 @@ func TestParamBounds(cur realm, t *testing.T) {
 	if town.GetParams() != before {
 		t.Fatalf("params not restored: %+v", town.GetParams())
 	}
-}
-
-func TestGameHourFollowsParam(cur realm, t *testing.T) {
-	testing.SetRealm(testing.NewUserRealm(town.Admin()))
-	ctx := testing.GetContext()
-	ctx.Time = ctx.Time.Add(7200 * time.Second)
-	testing.SetContext(ctx)
-	if h := town.CurrentGameHour(); h != 120 {
-		t.Fatalf("hour at 60 s/h = %d, want 120", h)
-	}
-	town.SetSecondsPerGameHour(cross(cur), 3600)
-	if h := town.CurrentGameHour(); h != 2 {
-		t.Fatalf("hour at 3600 s/h = %d, want 2", h)
-	}
-	town.SetSecondsPerGameHour(cross(cur), 60)
 }

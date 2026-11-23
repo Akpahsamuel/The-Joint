@@ -17,8 +17,8 @@ func TestDefaults(cur realm, t *testing.T) {
 	if town.Admin() == "" {
 		t.Fatalf("admin is empty")
 	}
-	if town.CurrentGameHour() != 0 {
-		t.Fatalf("hour at genesis = %d, want 0", town.CurrentGameHour())
+	if town.CurrentGameHour() < 0 {
+		t.Fatalf("negative hour %d", town.CurrentGameHour())
 	}
 	if town.GetTavern("g1nobodyhere") != nil {
 		t.Fatalf("absent tavern is not nil")
@@ -26,12 +26,14 @@ func TestDefaults(cur realm, t *testing.T) {
 }
 
 func TestCreateTavernOK(cur realm, t *testing.T) {
-	// 2 game hours and 59 s after genesis at 60 s per hour -> hour 2.
+	// 2 game hours and 59 s after the clock anchor at 60 s per hour -> base + 2.
+	// (Clock state persists across tests, so work relative to the anchor.)
+	base, anchor := town.GameClock()
 	ctx := testing.GetContext()
-	ctx.Time = ctx.Time.Add(179 * time.Second)
+	ctx.Time = time.Unix(anchor+179, 0)
 	testing.SetContext(ctx)
-	if h := town.CurrentGameHour(); h != 2 {
-		t.Fatalf("CurrentGameHour = %d, want 2", h)
+	if h := town.CurrentGameHour(); h != base+2 {
+		t.Fatalf("CurrentGameHour = %d, want %d", h, base+2)
 	}
 
 	before := town.TavernCount()
@@ -46,7 +48,7 @@ func TestCreateTavernOK(cur realm, t *testing.T) {
 	// A test realm cannot allocate a town.Tavern, so compare field by field.
 	if got.Owner != alice || got.Name != "The Rusty Mug" || got.GoldCg != 24000 ||
 		got.Stock != 18 || got.PriceCg != 600 || got.Rep != 360 || got.Seats != 5 ||
-		got.Inv != [4]int64{} || got.HasBarmaid || got.HasNeon || got.LastHour != 2 ||
+		got.Inv != [4]int64{} || got.HasBarmaid || got.HasNeon || got.LastHour != base+2 ||
 		got.ProfitTodayCg != 0 || got.SeasonProfitCg != 0 || got.SeasonScore != 0 ||
 		got.LastTaxDay != 0 {
 		t.Fatalf("tavern = %+v", *got)

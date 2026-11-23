@@ -1,6 +1,9 @@
 package town
 
-import "chain/runtime/unsafe"
+import (
+	"chain/runtime/unsafe"
+	"time"
+)
 
 // Admin returns the admin address (the deployer).
 func Admin() address {
@@ -8,13 +11,19 @@ func Admin() address {
 }
 
 // SetSecondsPerGameHour sets the real seconds per game hour (10 to 3600).
-// Admin only. Note: CurrentGameHour is recomputed from genesis with the new value.
+// Admin only. Game hours stay continuous: the clock is re-anchored at the
+// current hour (old speed) before the new speed applies. Same value: no-op.
 func SetSecondsPerGameHour(cur realm, s int64) {
 	assertAdmin(cur)
 	assertNoSend()
 	if s < MinSecondsPerGameHour || s > MaxSecondsPerGameHour {
 		panic("town: seconds per game hour must be 10 to 3600")
 	}
+	if s == params.SecondsPerGameHour {
+		return
+	}
+	hourBase = CurrentGameHour() // at the old speed
+	anchorUnix = time.Now().Unix()
 	params.SecondsPerGameHour = s
 }
 

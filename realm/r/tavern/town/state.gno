@@ -68,6 +68,10 @@ var (
 	admin       *ownable.Ownable
 	params      Params
 	genesisUnix int64
+	// Game clock: CurrentGameHour = hourBase + (now - anchorUnix) / SecondsPerGameHour.
+	// SetSecondsPerGameHour re-anchors so a speed change never re-maps past time.
+	hourBase   int64
+	anchorUnix int64
 	taverns     avl.Tree // owner address string -> *Tavern
 )
 
@@ -83,6 +87,8 @@ func init(cur realm) {
 		StartGoldCg:        defaultStartGoldCg,
 	}
 	genesisUnix = time.Now().Unix()
+	hourBase = 0
+	anchorUnix = genesisUnix
 }
 
 // GetParams returns a copy of the current params.
@@ -90,17 +96,25 @@ func GetParams() Params {
 	return params
 }
 
-// CurrentGameHour is the number of whole game hours since the realm was
-// deployed, at the current SecondsPerGameHour. Never negative.
+// CurrentGameHour is the number of whole game hours since deployment. Hours
+// are continuous: a speed change applies only to time after the change.
+// Never negative and never decreasing while block time moves forward.
 func CurrentGameHour() int64 {
-	elapsed := time.Now().Unix() - genesisUnix
-	if elapsed <= 0 {
-		return 0
+	elapsed := time.Now().Unix() - anchorUnix
+	if elapsed < 0 {
+		elapsed = 0
 	}
-	return elapsed / params.SecondsPerGameHour
+	return hourBase + elapsed/params.SecondsPerGameHour
+}
+
+// GameClock returns the hour base and anchor time (unix seconds) that
+// CurrentGameHour counts from.
+func GameClock() (int64, int64) {
+	return hourBase, anchorUnix
 }
 
 // GenesisUnix is the block time (unix seconds) at deployment.
 func GenesisUnix() int64 {
 	return genesisUnix
 }
+
