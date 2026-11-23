@@ -1,100 +1,687 @@
 <!doctype html>
-<!-- THROWAWAY SPIKE: look-dev for Tavern Town characters.
-     Two procedural toon figures built from primitives: Kira (chunky) and Amara (tall, realistic proportions).
-     Original designs. No EA/Sims assets. Not product code.
-     Needs internet once (loads three.js from unpkg). Open this file in a browser. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tavern Town: character spike</title>
+<title>Tavern Town — Villager Dossier: Amara</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; height: 100%; background: #241B30; color: #F6EBD6; font-family: 'Space Grotesk', system-ui, sans-serif; overflow: hidden; }
-  canvas { display: block; width: 100%; height: 100%; }
-  .panel { position: fixed; left: 20px; top: 20px; width: 310px; background: #1A1220; border: 3px solid #F6EBD6; box-shadow: 6px 6px 0 #FFB23E; padding: 14px 16px; }
-  h1 { margin: 0; font-size: 28px; letter-spacing: 0.02em; color: #FFB23E; }
-  .sub { font: 700 11px/1.4 ui-monospace, Menlo, monospace; letter-spacing: 0.08em; color: #C9B8D6; margin-top: 4px; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
-  .chip { font: 700 10px ui-monospace, Menlo, monospace; border: 2px solid #F6EBD6; padding: 2px 6px; }
-  .quote { background: #F6EBD6; color: #1A1220; padding: 8px 10px; font-size: 14px; line-height: 1.35; margin: 8px 0 12px; }
-  .label { font: 700 10px ui-monospace, Menlo, monospace; letter-spacing: 0.08em; color: #C9B8D6; margin: 10px 0 5px; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; }
-  button { font: 700 12px ui-monospace, Menlo, monospace; background: #271A30; color: #F6EBD6; border: 2px solid #F6EBD6; padding: 8px 10px; min-height: 40px; cursor: pointer; }
-  button.on { background: #FFB23E; color: #1A1220; }
-  button:focus-visible { outline: 3px solid #F6EBD6; outline-offset: 2px; }
-  .sw { display: flex; gap: 4px; margin-top: 6px; }
-  .sw span { width: 26px; height: 18px; border: 2px solid #F6EBD6; display: inline-block; }
-  .note { font: 500 11px/1.4 ui-monospace, Menlo, monospace; color: #C9B8D6; margin-top: 12px; border-top: 1px dashed #5C4F85; padding-top: 8px; }
-  .hint { position: fixed; right: 20px; bottom: 16px; font: 700 11px ui-monospace, Menlo, monospace; color: #C9B8D6; }
+  :root {
+    --bg-dark: #0c0914;
+    --panel-bg: rgba(18, 14, 28, 0.88);
+    --panel-border: rgba(245, 158, 11, 0.28);
+    --gold: #f59e0b;
+    --gold-light: #fef3c7;
+    --gold-glow: rgba(245, 158, 11, 0.4);
+    --teal: #14b8a6;
+    --teal-glow: rgba(20, 184, 166, 0.35);
+    --cream: #fbf7ee;
+    --muted: #9ca3af;
+    --red: #ef4444;
+    --card-bg: rgba(28, 22, 44, 0.7);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg-dark);
+    color: var(--cream);
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Stage / Viewport */
+  #viewport-container {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 55% 45%, #231938 0%, #100b1d 65%, #07050d 100%);
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+  }
+
+  /* 2D Concept Art Stage */
+  #art-stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    transition: opacity 0.3s ease;
+    background: radial-gradient(circle at 55% 45%, #2a1f45 0%, #120c22 65%, #080510 100%);
+  }
+  #art-stage.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #art-stage img {
+    max-height: 86vh;
+    max-width: 90%;
+    object-fit: contain;
+    border-radius: 20px;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7), 0 0 40px rgba(245, 158, 11, 0.15);
+    animation: gentleBreathe 6s ease-in-out infinite;
+  }
+
+  @keyframes gentleBreathe {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-8px) scale(1.008); }
+  }
+
+  /* Header Bar */
+  .top-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 64px;
+    background: linear-gradient(180deg, rgba(12, 9, 20, 0.95) 0%, rgba(12, 9, 20, 0) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .brand-group {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand-badge {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #100b1d;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    padding: 4px 10px;
+    border-radius: 6px;
+    text-transform: uppercase;
+  }
+  .brand-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--cream);
+  }
+  .chain-info {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .chain-info span {
+    color: var(--teal);
+    font-weight: 700;
+  }
+
+  /* View Switcher Toggle */
+  .view-toggle {
+    pointer-events: auto;
+    background: rgba(28, 22, 44, 0.85);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 4px;
+    display: flex;
+    gap: 4px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  }
+  .view-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 7px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .view-btn.active {
+    background: var(--gold);
+    color: #100b1d;
+    box-shadow: 0 2px 10px var(--gold-glow);
+  }
+
+  /* Left Panel: Villager Profile */
+  .profile-panel {
+    position: fixed;
+    top: 76px;
+    left: 24px;
+    width: 360px;
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(20px);
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    z-index: 10;
+  }
+  .profile-panel::-webkit-scrollbar { width: 5px; }
+  .profile-panel::-webkit-scrollbar-thumb { background: rgba(245, 158, 11, 0.3); border-radius: 10px; }
+
+  .hero-tag {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .rarity-pill {
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 20px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .nft-id {
+    font-size: 12px;
+    font-family: 'Space Grotesk', monospace;
+    color: var(--muted);
+  }
+
+  .char-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--cream);
+    margin-bottom: 4px;
+  }
+  .char-sub {
+    font-size: 13px;
+    color: var(--gold-light);
+    font-weight: 500;
+    margin-bottom: 16px;
+  }
+
+  /* Character Selector Pills */
+  .char-selector {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+    background: rgba(0, 0, 0, 0.3);
+    padding: 4px;
+    border-radius: 10px;
+  }
+  .char-select-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .char-select-btn.active {
+    background: rgba(245, 158, 11, 0.2);
+    color: var(--gold);
+    border: 1px solid var(--gold);
+  }
+
+  /* Speech / Thought Bubble */
+  .speech-bubble {
+    background: rgba(251, 247, 238, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-left: 3px solid var(--gold);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    font-size: 13px;
+    line-height: 1.45;
+    font-style: italic;
+    color: #f3e8ff;
+    position: relative;
+    transition: all 0.3s ease;
+  }
+
+  /* Section Titles */
+  .section-label {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Needs Meters */
+  .needs-box {
+    background: var(--card-bg);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .need-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .need-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .need-val {
+    font-family: 'Space Grotesk', monospace;
+    font-size: 12px;
+    color: var(--gold);
+  }
+  .meter-bar {
+    height: 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+  .meter-fill {
+    height: 100%;
+    border-radius: 10px;
+    transition: width 0.4s ease, background 0.3s;
+  }
+  .fill-thirst { background: linear-gradient(90deg, #06b6d4, #3b82f6); }
+  .fill-fun { background: linear-gradient(90deg, #ec4899, #f43f5e); }
+  .fill-energy { background: linear-gradient(90deg, #10b981, #84cc16); }
+  .fill-loyalty { background: linear-gradient(90deg, #f59e0b, #eab308); }
+
+  /* Traits */
+  .traits-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 20px;
+  }
+  .trait-badge {
+    background: rgba(20, 184, 166, 0.12);
+    border: 1px solid rgba(20, 184, 166, 0.4);
+    color: #5eead4;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Mood Controls */
+  .btn-group {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  .btn-mood {
+    flex: 1;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--cream);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 8px 4px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-mood:hover { background: rgba(255, 255, 255, 0.1); }
+  .btn-mood.active {
+    background: var(--gold);
+    color: #100b1d;
+    border-color: var(--gold);
+    box-shadow: 0 2px 8px var(--gold-glow);
+  }
+
+  /* Right Action Console */
+  .action-console {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(20px);
+    border-radius: 16px;
+    padding: 16px 20px;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.6);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .action-btn {
+    border: 1px solid var(--panel-border);
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--gold-light);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 10px 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .action-btn:hover {
+    background: var(--gold);
+    color: #100b1d;
+    box-shadow: 0 4px 15px var(--gold-glow);
+    transform: translateY(-2px);
+  }
+  .action-btn:active { transform: translateY(0); }
+
+  .action-btn.secondary {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: var(--cream);
+  }
+  .action-btn.secondary:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    box-shadow: none;
+  }
+
+  /* Floating Toast */
+  #toast {
+    position: fixed;
+    top: 80px;
+    right: 24px;
+    background: #10b981;
+    color: #064e3b;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    box-shadow: 0 8px 25px rgba(16, 185, 129, 0.4);
+    z-index: 100;
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: all 0.3s ease;
+    pointer-events: none;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Hint */
+  .hint-badge {
+    position: fixed;
+    bottom: 24px;
+    left: 400px;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: var(--muted);
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  @media (max-width: 860px) {
+    .profile-panel { width: calc(100vw - 48px); max-height: 48vh; bottom: 20px; top: auto; }
+    .action-console { display: none; }
+    .hint-badge { display: none; }
+  }
 </style>
+
 <script type="importmap">
-{ "imports": {
-  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-} }
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
 </script>
 </head>
 <body>
-<canvas id="c" aria-label="Interactive 3D model of a Tavern Town villager. Drag to rotate."></canvas>
 
-<div class="panel">
-  <div class="label" style="margin-top:0">VILLAGER</div>
-  <div class="row" id="chars">
-    <button data-char="amara" class="on">AMARA / TALL</button>
-    <button data-char="kira">KIRA / CHUNKY</button>
-  </div>
-  <h1 id="name" style="margin-top:12px">AMARA</h1>
-  <div class="sub" id="sub"></div>
-  <div class="chips" id="chips"></div>
-  <div class="quote" id="quote"></div>
-
-  <div class="label">MOOD (driven by needs in the game)</div>
-  <div class="row" id="moods">
-    <button data-mood="happy" class="on">HAPPY</button>
-    <button data-mood="okay">OKAY</button>
-    <button data-mood="miserable">MISERABLE</button>
+<!-- Header -->
+<div class="top-header">
+  <div class="brand-group">
+    <div class="brand-badge">Tavern Town</div>
+    <div class="brand-title">Villager Dossier</div>
   </div>
 
-  <div class="label">ACTION</div>
-  <div class="row" id="acts"></div>
-
-  <div class="label">VIEW</div>
-  <div class="row"><button id="spin" class="on">TURNTABLE</button></div>
-
-  <div class="label">PALETTE</div>
-  <div class="sw" id="sw"></div>
-  <div class="note">Original designs built from basic shapes. Not EA artwork.</div>
+  <div class="view-toggle">
+    <button class="view-btn active" id="btn-view-2d">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+      Concept Art (2D)
+    </button>
+    <button class="view-btn" id="btn-view-3d">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+      Live 3D Engine
+    </button>
+  </div>
 </div>
-<div class="hint">DRAG TO ROTATE / SCROLL TO ZOOM</div>
+
+<!-- 2D Concept Art Stage -->
+<div id="art-stage">
+  <img id="concept-img" src="./amara-concept.jpg" alt="Amara - Tavern Town Character Concept">
+</div>
+
+<!-- 3D Canvas Stage -->
+<div id="viewport-container">
+  <canvas id="c" aria-label="Interactive 3D model of a Tavern Town villager"></canvas>
+</div>
+
+<!-- Left Panel: Villager Profile -->
+<div class="profile-panel">
+  <div class="hero-tag">
+    <span class="rarity-pill">Concept</span>
+    <span class="nft-id" id="char-id">#0640</span>
+  </div>
+
+  <div class="char-selector">
+    <button class="char-select-btn active" data-char="amara">Amara (Tall Stylized)</button>
+    <button class="char-select-btn" data-char="kira">Kira (Chunky Bard)</button>
+  </div>
+
+  <h1 class="char-title" id="char-name">Amara Quill</h1>
+  <div class="char-sub" id="char-sub">Trendsetter Patron & Artisan Tailor</div>
+
+  <!-- Live Thought Bubble -->
+  <div class="speech-bubble" id="char-quote">
+    "This tavern has immaculate vibes. I love what you've done with the lighting."
+  </div>
+
+  <!-- Mood Controls -->
+  <div class="section-label">
+    <span>Simulated Mood State</span>
+    <span style="color:var(--gold); font-size:10px;">DEMO ONLY</span>
+  </div>
+  <div class="btn-group" id="mood-buttons">
+    <button class="btn-mood active" data-mood="happy">Ecstatic</button>
+    <button class="btn-mood" data-mood="okay">Content</button>
+    <button class="btn-mood" data-mood="miserable">Miserable</button>
+  </div>
+
+  <!-- Live Tycoon Needs -->
+  <div class="section-label">
+    <span>Villager Needs & Loyalty</span>
+    <span style="color:var(--teal); font-size:10px;">DEMO VALUES</span>
+  </div>
+  <div class="needs-box">
+    <div class="need-row">
+      <div class="need-header">
+        <span>🍺 Thirst (Spiced Mead)</span>
+        <span class="need-val" id="val-thirst">82%</span>
+      </div>
+      <div class="meter-bar"><div class="meter-fill fill-thirst" id="bar-thirst" style="width: 82%;"></div></div>
+    </div>
+
+    <div class="need-row">
+      <div class="need-header">
+        <span>🎭 Social & Fun</span>
+        <span class="need-val" id="val-fun">70%</span>
+      </div>
+      <div class="meter-bar"><div class="meter-fill fill-fun" id="bar-fun" style="width: 70%;"></div></div>
+    </div>
+
+    <div class="need-row">
+      <div class="need-header">
+        <span>⚡ Rest & Energy</span>
+        <span class="need-val" id="val-energy">90%</span>
+      </div>
+      <div class="meter-bar"><div class="meter-fill fill-energy" id="bar-energy" style="width: 90%;"></div></div>
+    </div>
+
+    <div class="need-row">
+      <div class="need-header">
+        <span>💛 Tavern Loyalty</span>
+        <span class="need-val" id="val-loyalty">Tier 3 (+12% tips)</span>
+      </div>
+      <div class="meter-bar"><div class="meter-fill fill-loyalty" id="bar-loyalty" style="width: 65%;"></div></div>
+    </div>
+  </div>
+
+  <!-- Traits -->
+  <div class="section-label">Traits</div>
+  <div class="traits-wrap" id="traits-wrap">
+    <span class="trait-badge">✨ Cheerful (+15% Mood Aura)</span>
+    <span class="trait-badge">🎨 Creative (Orders Craft Mead)</span>
+    <span class="trait-badge">🦋 Social Butterfly (Draws Crowds)</span>
+  </div>
+
+  <!-- Animations / Actions -->
+  <div class="section-label">Tavern Gestures</div>
+  <div class="btn-group" id="acts-wrap">
+    <button class="btn-mood active" data-act="idle">Idle</button>
+    <button class="btn-mood" data-act="wave">Wave</button>
+    <button class="btn-mood" data-act="hop">Cheer</button>
+  </div>
+</div>
+
+<!-- Floating Action Console -->
+<div class="action-console">
+  <button class="action-btn" id="btn-buy-round">
+    <span>🍺</span> Buy Round (15 Gold)
+  </button>
+  <button class="action-btn secondary" id="btn-request-song">
+    <span>🎵</span> Request Bard Song
+  </button>
+  <button class="action-btn secondary" id="btn-turntable">
+    <span>🔄</span> Auto Rotate
+  </button>
+</div>
+
+<div class="hint-badge" id="hint-text">
+  DRAG TO ROTATE 3D • SCROLL TO ZOOM
+</div>
+
+<div id="toast">✨ Bought a round of Spiced Mead! Amara is delighted (+15 Thirst, +10 Loyalty)</div>
 
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+// DOM Elements
 const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const artStage = document.getElementById('art-stage');
+const btn2D = document.getElementById('btn-view-2d');
+const btn3D = document.getElementById('btn-view-3d');
+const toast = document.getElementById('toast');
+const hintText = document.getElementById('hint-text');
+
+let is2DView = true;
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2800);
+}
+
+// View Mode Switching
+btn2D.addEventListener('click', () => {
+  is2DView = true;
+  btn2D.classList.add('active');
+  btn3D.classList.remove('active');
+  artStage.classList.remove('hidden');
+  hintText.style.display = 'none';
+});
+
+btn3D.addEventListener('click', () => {
+  is2DView = false;
+  btn3D.classList.add('active');
+  btn2D.classList.remove('active');
+  artStage.classList.add('hidden');
+  hintText.style.display = 'block';
+  resize();
+});
+
+// Setup Three.js Scene
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setClearColor(0x241B30, 1);
+renderer.setClearColor(0x000000, 0);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-camera.position.set(1.6, 1.4, 5.6);
+camera.position.set(1.5, 1.3, 5.2);
+
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 0.95, 0);
+controls.target.set(0.1, 0.95, 0);
 controls.enablePan = false;
-controls.minDistance = 3; controls.maxDistance = 9;
+controls.minDistance = 2.5;
+controls.maxDistance = 8.5;
 controls.maxPolarAngle = Math.PI * 0.55;
-controls.autoRotate = true; controls.autoRotateSpeed = 1.6;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.4;
 controls.update();
 
-scene.add(new THREE.HemisphereLight(0xfff1d6, 0x4a3a66, 1.1));
-const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(3, 5, 4); scene.add(key);
-const rim = new THREE.DirectionalLight(0xFFB23E, 0.9); rim.position.set(-4, 3, -3); scene.add(rim);
+// Warm Tavern Lighting
+scene.add(new THREE.HemisphereLight(0xffedd5, 0x31244e, 1.2));
+const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.8);
+keyLight.position.set(3, 5, 4);
+scene.add(keyLight);
 
-const grad = new THREE.DataTexture(new Uint8Array([95, 175, 255]), 3, 1, THREE.RedFormat);
-grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
-const toon = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad });
-const INK = 0x0a0716;
+const rimLight = new THREE.DirectionalLight(0xf59e0b, 1.2);
+rimLight.position.set(-4, 3, -3);
+scene.add(rimLight);
+
+const fillLight = new THREE.DirectionalLight(0x14b8a6, 0.5);
+fillLight.position.set(0, -2, 3);
+scene.add(fillLight);
+
+// Toon Texture
+const grad = new THREE.DataTexture(new Uint8Array([80, 160, 255]), 3, 1, THREE.RedFormat);
+grad.minFilter = grad.magFilter = THREE.NearestFilter;
+grad.needsUpdate = true;
+const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap: grad });
+const INK = 0x0c0914;
 
 function part(geo, color, pos, opts = {}) {
   const m = new THREE.Mesh(geo, toon(color));
@@ -110,16 +697,18 @@ function part(geo, color, pos, opts = {}) {
   return m;
 }
 
-const ring = new THREE.Mesh(new THREE.CircleGeometry(1.15, 48), new THREE.MeshBasicMaterial({ color: 0x3A2A48 }));
+// Stage Platform
+const ring = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), new THREE.MeshBasicMaterial({ color: 0x221832 }));
 ring.rotation.x = -Math.PI / 2; ring.position.y = 0.001; scene.add(ring);
-const ring2 = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.22, 48), new THREE.MeshBasicMaterial({ color: 0xFFB23E }));
+const ring2 = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.26, 48), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
 ring2.rotation.x = -Math.PI / 2; ring2.position.y = 0.002; scene.add(ring2);
-const blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: 0x0a0716, transparent: true, opacity: 0.45 }));
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ color: 0x07050d, transparent: true, opacity: 0.5 }));
 blob.rotation.x = -Math.PI / 2; blob.position.y = 0.004; scene.add(blob);
 
-/* Face, authored for a head of radius 0.34 then scaled to fit any head. */
+// Face Generator
 function makeFace(R, skinColor, browColor, eyeColor, lipColor) {
-  const g = new THREE.Group(); g.scale.setScalar(R / 0.34);
+  const g = new THREE.Group();
+  g.scale.setScalar(R / 0.34);
   const eyes = [];
   [-1, 1].forEach((s) => {
     const eye = part(new THREE.SphereGeometry(1, 18, 14), eyeColor, [s * 0.125, 0.02, 0.292], { scale: [0.058, 0.088, 0.03], outline: false });
@@ -128,10 +717,17 @@ function makeFace(R, skinColor, browColor, eyeColor, lipColor) {
     g.add(eye); g.add(hl); eyes.push(eye, hl);
   });
   const browMat = toon(browColor);
-  const brows = [-1, 1].map((s) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.022, 0.02), browMat); b.position.set(s * 0.125, 0.15, 0.307); g.add(b); return b; });
+  const brows = [-1, 1].map((s) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.022, 0.02), browMat);
+    b.position.set(s * 0.125, 0.15, 0.307);
+    g.add(b);
+    return b;
+  });
   [-1, 1].forEach((s) => {
-    const bl = new THREE.Mesh(new THREE.CircleGeometry(0.048, 16), new THREE.MeshBasicMaterial({ color: 0xFF5C8A, transparent: true, opacity: 0.45 }));
-    bl.position.set(s * 0.205, -0.06, 0.272); bl.rotation.y = s * 0.68; g.add(bl);
+    const bl = new THREE.Mesh(new THREE.CircleGeometry(0.048, 16), new THREE.MeshBasicMaterial({ color: 0xff4d7d, transparent: true, opacity: 0.45 }));
+    bl.position.set(s * 0.205, -0.06, 0.272);
+    bl.rotation.y = s * 0.68;
+    g.add(bl);
   });
   g.add(part(new THREE.SphereGeometry(0.026, 10, 8), skinColor, [0, -0.04, 0.34], { outline: false }));
   const mouthMat = new THREE.MeshBasicMaterial({ color: lipColor });
@@ -147,83 +743,9 @@ function makeFace(R, skinColor, browColor, eyeColor, lipColor) {
   return { group: g, eyes, brows, mouths };
 }
 
-/* ---------------- KIRA: chunky bard ---------------- */
-function buildKira() {
-  const C = { skin: 0xC98F6B, hair: 0x7C5CFF, hairDark: 0x5B3FD6, tunic: 0x3DD6C3, scarf: 0xFF5C8A, trim: 0xFFB23E,
-    pants: 0x3A2A48, boot: 0x6B3F22, wood: 0xC28A4F, woodDark: 0x7A4A28 };
-  const root = new THREE.Group(); scene.add(root);
-  const hips = new THREE.Group(); hips.position.y = 0.62; root.add(hips);
-  hips.add(part(new THREE.CapsuleGeometry(0.2, 0.3, 8, 20), C.tunic, [0, 0.27, 0]));
-  hips.add(part(new THREE.TorusGeometry(0.205, 0.035, 8, 28), C.trim, [0, 0.07, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.15 }));
-  hips.add(part(new THREE.TorusGeometry(0.2, 0.06, 10, 28), C.scarf, [0, 0.55, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.12 }));
-  hips.add(part(new THREE.SphereGeometry(0.075, 12, 10), C.scarf, [0.14, 0.45, 0.17], { scale: [1, 1.8, 0.7], rot: [0, 0, -0.15], outline: 1.12 }));
-
-  const headPivot = new THREE.Group(); headPivot.position.set(0, 0.95, 0); hips.add(headPivot);
-  const head = part(new THREE.SphereGeometry(0.34, 36, 28), C.skin, [0, 0, 0], { scale: [1, 0.97, 1], outline: 1.05 });
-  headPivot.add(head);
-  [-1, 1].forEach((s) => head.add(part(new THREE.SphereGeometry(0.06, 12, 10), C.skin, [s * 0.335, -0.01, -0.02], { scale: [0.6, 1, 0.8], outline: 1.12 })));
-  headPivot.add(part(new THREE.SphereGeometry(0.365, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), C.hair, [0, 0.01, -0.02], { rot: [-0.72, 0, 0], outline: 1.04 }));
-  [[-0.17, 0.265, 0.2, 0.45], [0.02, 0.3, 0.22, 0], [0.18, 0.265, 0.2, -0.45]].forEach(([x, y, z, r]) =>
-    headPivot.add(part(new THREE.SphereGeometry(0.075, 14, 12), C.hair, [x, y, z], { scale: [1, 1.05, 0.7], rot: [0.5, 0, r], outline: 1.1 })));
-  headPivot.add(part(new THREE.SphereGeometry(0.13, 18, 14), C.hairDark, [0, 0.4, -0.12], { outline: 1.1 }));
-  [-1, 1].forEach((s) => headPivot.add(part(new THREE.CapsuleGeometry(0.07, 0.22, 6, 12), C.hair, [s * 0.34, -0.12, -0.08], { rot: [0, 0, s * 0.18], outline: 1.1 })));
-  headPivot.add(part(new THREE.TorusGeometry(0.325, 0.028, 8, 40), C.trim, [0, 0.19, -0.02], { rot: [Math.PI / 2 - 0.5, 0, 0], outline: false }));
-  headPivot.add(part(new THREE.ConeGeometry(0.035, 0.26, 10), C.scarf, [0.3, 0.3, 0.02], { rot: [0, 0, -0.85], outline: 1.15 }));
-  const face = makeFace(0.34, C.skin, C.hairDark, 0x1A1220, 0x4A1F2A);
-  headPivot.add(face.group);
-
-  const limb = (x, y, l, r, color) => { const g = new THREE.Group(); g.position.set(x, y, 0); g.add(part(new THREE.CapsuleGeometry(r, l, 6, 14), color, [0, -l / 2 - r * 0.3, 0])); return g; };
-  const armL = limb(0.27, 0.5, 0.2, 0.065, C.tunic), armR = limb(-0.27, 0.5, 0.2, 0.065, C.tunic);
-  [armL, armR].forEach((a) => a.add(part(new THREE.SphereGeometry(0.075, 14, 12), C.skin, [0, -0.36, 0], { outline: 1.12 })));
-  hips.add(armL, armR);
-  const legL = limb(0.1, 0.04, 0.3, 0.085, C.pants), legR = limb(-0.1, 0.04, 0.3, 0.085, C.pants);
-  [legL, legR].forEach((l) => l.add(part(new THREE.SphereGeometry(0.1, 14, 12), C.boot, [0, -0.5, 0.04], { scale: [1, 0.8, 1.5], outline: 1.1 })));
-  hips.add(legL, legR);
-
-  const lute = new THREE.Group(); lute.position.set(-0.02, 0.17, 0.26); lute.rotation.z = -1.0; hips.add(lute);
-  lute.add(part(new THREE.SphereGeometry(0.17, 24, 18), C.wood, [0, 0, 0], { scale: [1, 1.25, 0.45], outline: 1.06 }));
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), new THREE.MeshBasicMaterial({ color: 0x2A1608 }));
-  hole.position.set(0, 0, 0.078); lute.add(hole);
-  lute.add(part(new THREE.BoxGeometry(0.045, 0.42, 0.035), C.woodDark, [0, 0.4, -0.01], { outline: 1.12 }));
-  lute.add(part(new THREE.BoxGeometry(0.08, 0.1, 0.04), C.woodDark, [0, 0.66, -0.01], { outline: 1.12 }));
-  root.scale.setScalar(0.92);
-
-  return {
-    root, face,
-    meta: {
-      name: 'KIRA', sub: 'BARD / VILLAGER #0233 / CHUNKY STYLE', traits: ['CHARMING', 'BROKE'],
-      quotes: { happy: '"I should write a song about this tavern."', okay: '"Same tune as yesterday, honestly."', miserable: '"Nobody has bought me a drink all week."' },
-      swatches: ['#7C5CFF', '#3DD6C3', '#FF5C8A', '#FFB23E', '#C28A4F', '#C98F6B'],
-      acts: [['idle', 'IDLE'], ['strum', 'STRUM'], ['hop', 'CHEER']]
-    },
-    animate(t, act, mood) {
-      const slump = mood === 'miserable' ? 1 : 0;
-      hips.position.y = 0.62 + Math.sin(t * 2) * 0.008;
-      headPivot.rotation.x = slump * 0.28 + Math.sin(t * 1.3) * 0.02;
-      headPivot.rotation.z = Math.sin(t * 0.9) * 0.04;
-      hips.rotation.x = slump * 0.08; hips.rotation.z = 0;
-      armL.rotation.set(-0.85, 0, -0.1); armR.rotation.set(-1.0, 0, 0.5);
-      legL.rotation.x = 0; legR.rotation.x = 0; root.position.y = 0;
-      blob.scale.setScalar(1);
-      if (act === 'strum') {
-        const s = Math.sin(t * 9);
-        armR.rotation.x = -1.0 + s * 0.28; armR.rotation.z = 0.5 + s * 0.12;
-        headPivot.rotation.z = Math.sin(t * 4.5) * 0.09;
-        legL.rotation.x = Math.max(0, Math.sin(t * 4.5)) * 0.35;
-        hips.rotation.z = Math.sin(t * 4.5) * 0.03;
-      }
-      if (act === 'hop') {
-        const h = Math.abs(Math.sin(t * 5)); root.position.y = h * 0.28;
-        armL.rotation.set(-2.6, 0, -0.5); armR.rotation.set(-2.6, 0, 0.5);
-        blob.scale.setScalar(1 - h * 0.35);
-      }
-    }
-  };
-}
-
-/* ---------------- AMARA: tall, realistic proportions ---------------- */
+// ---------------- AMARA (Tall, Realistic Proportions) ----------------
 function buildAmara() {
-  const SK = 0x9B6240, HAIR = 0x2A1608, HAIR2 = 0x4A2A14, DENIM = 0x4F7CAC, TOP = 0xF2C230, CREAM = 0xECE3CF, PLEAT = 0xCFC5AE, SHOE = 0xF6EBD6;
+  const SK = 0x9B6240, HAIR = 0x2A1608, HAIR2 = 0x4A2A14, DENIM = 0x14b8a6, TOP = 0xf59e0b, CREAM = 0xfbf7ee, PLEAT = 0xd5cebe, SHOE = 0x6b3f22;
   const root = new THREE.Group(); scene.add(root);
   const hips = new THREE.Group(); hips.position.y = 0.86; root.add(hips);
 
@@ -241,7 +763,7 @@ function buildAmara() {
   headPivot.add(head);
   [-1, 1].forEach((s) => {
     head.add(part(new THREE.SphereGeometry(0.02, 8, 8), SK, [s * 0.118, -0.002, 0], { scale: [0.6, 1.3, 0.8], outline: 1.15 }));
-    head.add(part(new THREE.SphereGeometry(0.012, 8, 8), 0xFFC83D, [s * 0.116, -0.04, 0.005], { outline: false }));
+    head.add(part(new THREE.SphereGeometry(0.012, 8, 8), 0xf59e0b, [s * 0.116, -0.04, 0.005], { outline: false }));
   });
   headPivot.add(part(new THREE.SphereGeometry(0.126, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.54), HAIR, [0, 0.006, -0.005], { rot: [-0.72, 0, 0], outline: 1.04 }));
   headPivot.add(part(new THREE.SphereGeometry(0.1, 20, 16), HAIR, [0, 0.15, -0.05], { scale: [1.12, 0.95, 1], outline: 1.06 }));
@@ -249,11 +771,7 @@ function buildAmara() {
     const a = i / 12 * Math.PI * 2;
     headPivot.add(part(new THREE.SphereGeometry(0.04, 10, 8), i % 2 ? HAIR2 : HAIR, [Math.cos(a) * 0.115, 0.15 + (i % 3) * 0.03 - 0.02, Math.sin(a) * 0.1 - 0.05], { outline: 1.1 }));
   }
-  [-0.075, -0.04, 0, 0.04, 0.075].forEach((x, i) =>
-    headPivot.add(part(new THREE.SphereGeometry(0.03, 10, 8), i % 2 ? HAIR2 : HAIR, [x, 0.1, 0.085 - Math.abs(x) * 0.25], { outline: 1.1 })));
-  [-1, 1].forEach((s) => headPivot.add(part(new THREE.SphereGeometry(0.028, 10, 8), HAIR2, [s * 0.1, 0.0, 0.065], { outline: 1.1 })));
-  const face = makeFace(R, SK, HAIR, 0x2A1608, 0x7A2A3A);
-  face.group.position.y = 0.0;
+  const face = makeFace(R, SK, HAIR, 0x1c120a, 0x7A2A3A);
   headPivot.add(face.group);
 
   const mkArm = (s) => {
@@ -280,10 +798,14 @@ function buildAmara() {
   return {
     root, face,
     meta: {
-      name: 'AMARA', sub: 'DESIGNER / VILLAGER #0640 / TALL STYLE', traits: ['CHEERFUL', 'CREATIVE', 'SOCIAL BUTTERFLY'],
-      quotes: { happy: '"This tavern has main-character energy."', okay: '"Fine. But the lighting could be better."', miserable: '"I have nothing to wear and nobody to talk to."' },
-      swatches: ['#2A1608', '#4F7CAC', '#F2C230', '#ECE3CF', '#9B6240', '#F6EBD6'],
-      acts: [['idle', 'IDLE'], ['wave', 'WAVE'], ['hop', 'CHEER']]
+      name: 'Amara Quill', sub: 'Trendsetter Patron & Artisan Tailor', id: '#0640',
+      traits: ['✨ Cheerful (+15% Aura)', '🎨 Creative (Craft Brews)', '🦋 Social Butterfly'],
+      quotes: {
+        happy: '"This tavern has immaculate vibes. I love what you\'ve done with the lighting."',
+        okay: '"Decent brew. But the music could pick up a bit."',
+        miserable: '"I have nothing to wear, my drink is empty, and nobody has sat by my table."'
+      },
+      acts: [['idle', 'Idle'], ['wave', 'Wave'], ['hop', 'Cheer']]
     },
     animate(t, act, mood) {
       const slump = mood === 'miserable' ? 1 : 0;
@@ -307,63 +829,157 @@ function buildAmara() {
   };
 }
 
-const chars = { amara: buildAmara(), kira: buildKira() };
-let cur = 'amara', mood = 'happy', act = 'idle', blinkAt = 2.5, blinkT = -1;
-const t0 = performance.now();
-const $ = (id) => document.getElementById(id);
+// ---------------- KIRA (Chunky Bard) ----------------
+function buildKira() {
+  const C = { skin: 0xC98F6B, hair: 0x7C5CFF, hairDark: 0x5B3FD6, tunic: 0x14b8a6, scarf: 0xf43f5e, trim: 0xf59e0b, pants: 0x221832, boot: 0x6b3f22, wood: 0xC28A4F, woodDark: 0x7A4A28 };
+  const root = new THREE.Group(); scene.add(root);
+  const hips = new THREE.Group(); hips.position.y = 0.62; root.add(hips);
+  hips.add(part(new THREE.CapsuleGeometry(0.2, 0.3, 8, 20), C.tunic, [0, 0.27, 0]));
+  hips.add(part(new THREE.TorusGeometry(0.205, 0.035, 8, 28), C.trim, [0, 0.07, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.15 }));
+  hips.add(part(new THREE.TorusGeometry(0.2, 0.06, 10, 28), C.scarf, [0, 0.55, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.12 }));
 
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  const headPivot = new THREE.Group(); headPivot.position.set(0, 0.95, 0); hips.add(headPivot);
+  const head = part(new THREE.SphereGeometry(0.34, 36, 28), C.skin, [0, 0, 0], { scale: [1, 0.97, 1], outline: 1.05 });
+  headPivot.add(head);
+  headPivot.add(part(new THREE.SphereGeometry(0.365, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), C.hair, [0, 0.01, -0.02], { rot: [-0.72, 0, 0], outline: 1.04 }));
+  const face = makeFace(0.34, C.skin, C.hairDark, 0x1A1220, 0x4A1F2A);
+  headPivot.add(face.group);
 
-function applyMood() {
-  const f = chars[cur].face;
-  Object.entries(f.mouths).forEach(([k, m]) => { m.visible = k === mood; });
-  const tilt = mood === 'happy' ? 0.12 : (mood === 'okay' ? 0 : -0.2);
-  f.brows[0].rotation.z = -tilt; f.brows[1].rotation.z = tilt;
-  f.brows.forEach((b) => { b.position.y = mood === 'happy' ? 0.16 : (mood === 'okay' ? 0.15 : 0.135); });
-  $('quote').textContent = chars[cur].meta.quotes[mood];
+  const limb = (x, y, l, r, color) => { const g = new THREE.Group(); g.position.set(x, y, 0); g.add(part(new THREE.CapsuleGeometry(r, l, 6, 14), color, [0, -l / 2 - r * 0.3, 0])); return g; };
+  const armL = limb(0.27, 0.5, 0.2, 0.065, C.tunic), armR = limb(-0.27, 0.5, 0.2, 0.065, C.tunic);
+  hips.add(armL, armR);
+  const legL = limb(0.1, 0.04, 0.3, 0.085, C.pants), legR = limb(-0.1, 0.04, 0.3, 0.085, C.pants);
+  hips.add(legL, legR);
+
+  const lute = new THREE.Group(); lute.position.set(-0.02, 0.17, 0.26); lute.rotation.z = -1.0; hips.add(lute);
+  lute.add(part(new THREE.SphereGeometry(0.17, 24, 18), C.wood, [0, 0, 0], { scale: [1, 1.25, 0.45], outline: 1.06 }));
+  lute.add(part(new THREE.BoxGeometry(0.045, 0.42, 0.035), C.woodDark, [0, 0.4, -0.01], { outline: 1.12 }));
+  root.scale.setScalar(0.92);
+
+  return {
+    root, face,
+    meta: {
+      name: 'Kira Stonehill', sub: 'Wandering Tavern Bard & Balladeer', id: '#0233',
+      traits: ['🎵 Melodic (+25% Music Fun)', '🍺 Broke (Relies on tips)', '🌟 Charming'],
+      quotes: {
+        happy: '"I should write an epic song about this tavern!"',
+        okay: '"Same old chord progression, but it pays for the ale."',
+        miserable: '"Nobody has bought me a drink all evening. My strings are out of tune."'
+      },
+      acts: [['idle', 'Idle'], ['strum', 'Strum'], ['hop', 'Cheer']]
+    },
+    animate(t, act, mood) {
+      const slump = mood === 'miserable' ? 1 : 0;
+      hips.position.y = 0.62 + Math.sin(t * 2) * 0.008;
+      headPivot.rotation.x = slump * 0.28 + Math.sin(t * 1.3) * 0.02;
+      armL.rotation.set(-0.85, 0, -0.1); armR.rotation.set(-1.0, 0, 0.5);
+      if (act === 'strum') {
+        const s = Math.sin(t * 9);
+        armR.rotation.x = -1.0 + s * 0.28;
+      }
+      if (act === 'hop') {
+        const h = Math.abs(Math.sin(t * 5)); root.position.y = h * 0.28;
+      }
+    }
+  };
+}
+
+const characters = { amara: buildAmara(), kira: buildKira() };
+let cur = 'amara', mood = 'happy', act = 'idle';
+
+function setMood(m) {
+  mood = m;
+  const f = characters[cur].face;
+  Object.entries(f.mouths).forEach(([k, mouth]) => { mouth.visible = k === mood; });
+  document.querySelectorAll('#mood-buttons button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mood === m);
+  });
+  document.getElementById('char-quote').textContent = characters[cur].meta.quotes[m];
 }
 
 function setChar(id) {
   cur = id; act = 'idle';
-  Object.entries(chars).forEach(([k, c]) => { c.root.visible = k === id; });
-  const m = chars[id].meta;
-  $('name').textContent = m.name; $('sub').textContent = m.sub;
-  $('chips').replaceChildren(...m.traits.map((t) => el('span', 'chip', t)));
-  $('sw').replaceChildren(...m.swatches.map((c) => { const s = el('span'); s.style.background = c; return s; }));
-  $('acts').replaceChildren(...m.acts.map(([k, label], i) => { const b = el('button', i === 0 ? 'on' : '', label); b.dataset.act = k; return b; }));
-  document.querySelectorAll('#chars button').forEach((b) => b.classList.toggle('on', b.dataset.char === id));
-  applyMood();
+  Object.entries(characters).forEach(([k, c]) => { c.root.visible = k === id; });
+  const meta = characters[id].meta;
+  document.getElementById('char-name').textContent = meta.name;
+  document.getElementById('char-sub').textContent = meta.sub;
+  document.getElementById('char-id').textContent = meta.id;
+  
+  const traitsWrap = document.getElementById('traits-wrap');
+  traitsWrap.innerHTML = meta.traits.map(t => `<span class="trait-badge">${t}</span>`).join('');
+
+  const actsWrap = document.getElementById('acts-wrap');
+  actsWrap.innerHTML = meta.acts.map(([k, label], i) => `
+    <button class="btn-mood ${i === 0 ? 'active' : ''}" data-act="${k}">${label}</button>
+  `).join('');
+
+  document.querySelectorAll('.char-select-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.char === id);
+  });
+
+  setMood('happy');
 }
 
-$('chars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setChar(b.dataset.char); });
-$('moods').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  document.querySelectorAll('#moods button').forEach((x) => x.classList.remove('on'));
-  b.classList.add('on'); mood = b.dataset.mood; applyMood();
+// Event Listeners
+document.querySelectorAll('.char-select-btn').forEach(b => {
+  b.addEventListener('click', (e) => setChar(e.target.dataset.char));
 });
-$('acts').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  document.querySelectorAll('#acts button').forEach((x) => x.classList.remove('on'));
-  b.classList.add('on'); act = b.dataset.act;
+
+document.getElementById('mood-buttons').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) setMood(btn.dataset.mood);
 });
-const spin = $('spin');
-spin.addEventListener('click', () => { controls.autoRotate = !controls.autoRotate; spin.classList.toggle('on', controls.autoRotate); });
+
+document.getElementById('acts-wrap').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) {
+    document.querySelectorAll('#acts-wrap button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    act = btn.dataset.act;
+  }
+});
+
+// Interactive Action Buttons
+document.getElementById('btn-buy-round').addEventListener('click', () => {
+  const thirstBar = document.getElementById('bar-thirst');
+  const thirstVal = document.getElementById('val-thirst');
+  thirstBar.style.width = '100%';
+  thirstVal.textContent = '100%';
+  setMood('happy');
+  showToast('🍺 Bought a round of Spiced Mead! Amara is overjoyed (+18% Thirst, +12 Loyalty)');
+});
+
+document.getElementById('btn-request-song').addEventListener('click', () => {
+  const funBar = document.getElementById('bar-fun');
+  const funVal = document.getElementById('val-fun');
+  funBar.style.width = '95%';
+  funVal.textContent = '95%';
+  act = 'hop';
+  setTimeout(() => { act = 'idle'; }, 3000);
+  showToast('🎵 Bard started playing Amara\'s favorite jig! (+25% Fun)');
+});
+
+const turntableBtn = document.getElementById('btn-turntable');
+turntableBtn.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  turntableBtn.classList.toggle('secondary', !controls.autoRotate);
+});
+
 setChar('amara');
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize); resize();
+window.addEventListener('resize', resize);
+resize();
 
+const t0 = performance.now();
 function tick() {
   const t = (performance.now() - t0) / 1000;
-  const c = chars[cur];
-  c.animate(t, act, mood);
-  if (t > blinkAt && blinkT < 0) blinkT = t;
-  const bs = blinkT >= 0 ? Math.max(0.1, Math.abs((t - blinkT) / 0.12 - 1)) : 1;
-  c.face.eyes.forEach((e, i) => { if (i % 2 === 0) e.scale.y = 0.088 * bs; });
-  if (blinkT >= 0 && t - blinkT > 0.24) { blinkT = -1; blinkAt = t + 2 + Math.random() * 2.5; }
+  characters[cur].animate(t, act, mood);
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
