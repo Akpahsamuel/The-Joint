@@ -205,8 +205,8 @@ Implications:
 
 OWNER-PENDING. Step 6 is the owner's; nothing below was tested.
 - Network: Onyx, chain onyx-1, RPC https://rpc.onyx.testnets.gno.land:443 (alias https://rpc.latest.testnets.gno.land:443). Re-checked 2026-11-23: /status returns network onyx-1 and /abci_info returns a live height (about 1362128). The docs say Onyx has a faucet and open transfers; mainnet has no faucet. Staging is down.
-- Faucet URL: OWNER-PENDING (local docs mention https://faucet.gno.land, not confirmed to serve onyx-1).
-- Owner address: OWNER-PENDING (address only, never the key phrase).
+- Faucet URL: not recorded (the owner funded the wallet; local docs mention https://faucet.gno.land).
+- Owner address: `g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3` (public address only, never the key phrase). Verified on Onyx 2026-11-23 with `gnokey query bank/balances/<addr> -remote https://rpc.onyx.testnets.gno.land:443`: `300000000ugnot` (300 GNOT), account_number 1975, sequence 0, public_key null (the account has not sent a transaction yet).
 - Spike keys were throwaway keys in a scratch keybase outside the repo; the owner's keybase was not touched.
 
 ## Adena wallet
