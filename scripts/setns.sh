@@ -1,7 +1,12 @@
 #!/bin/sh
 # Usage: scripts/setns.sh <ns> <ver>
-# Copies realm/ to build/<ns>-<ver>/ and rewrites package paths so the copy can
-# be deployed under the owner's namespace:
+# Copies realm/ and rewrites package paths so the copy can be deployed under the
+# owner's namespace. Writes two trees:
+#   build/<ns>-<ver>/         rewritten tree WITH tests and a gnowork.toml (for `gno test ./...`)
+#   build/<ns>-<ver>-deploy/  same tree with every *_test.gno and *_filetest.gno removed,
+#                             no gnowork.toml, empty dirs pruned (contract code only; deploy
+#                             each package from here with `gnokey maketx addpkg -pkgdir`)
+# Path rewrites:
 #   gno.land/p/tavern/            -> gno.land/p/<ns>/
 #   gno.land/r/tavern/town        -> gno.land/r/<ns>/town<ver>
 #   gno.land/r/tavern/villagers   -> gno.land/r/<ns>/villagers<ver>
@@ -34,13 +39,14 @@ esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 src="$root/realm"
 dst="$root/build/$ns-$ver"
+dep="$root/build/$ns-$ver-deploy"
 
 if [ ! -d "$src" ]; then
 	echo "error: $src not found" >&2
 	exit 1
 fi
 
-rm -rf "$dst"
+rm -rf "$dst" "$dep"
 mkdir -p "$dst"
 cp -R "$src/." "$dst/"
 # drop macOS metadata that cp -R may have copied
@@ -61,4 +67,13 @@ find "$dst" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) | while IFS= read
 	rm -f "$tmp"
 done
 
-echo "wrote $dst"
+# deploy copy: same rewritten tree, contract code only (no tests, no workspace marker)
+mkdir -p "$dep"
+cp -R "$dst/." "$dep/"
+find "$dep" -type f \( -name '*_test.gno' -o -name '*_filetest.gno' \) -exec rm -f {} +
+rm -f "$dep/gnowork.toml"
+# prune directories left empty (repeat-safe: -depth visits children first)
+find "$dep" -mindepth 1 -depth -type d -empty -exec rmdir {} +
+
+echo "wrote $dst (with tests, for gno test)"
+echo "wrote $dep (no tests, for deploy)"
