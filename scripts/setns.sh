@@ -2,12 +2,15 @@
 # Usage: scripts/setns.sh <ns> <ver>
 # Copies realm/ and rewrites package paths so the copy can be deployed under the
 # owner's namespace. Writes two trees:
-#   build/<ns>-<ver>/         rewritten tree WITH tests and a gnowork.toml (for `gno test ./...`)
-#   build/<ns>-<ver>-deploy/  same tree with every *_test.gno and *_filetest.gno removed,
-#                             no gnowork.toml, empty dirs pruned (contract code only; deploy
-#                             each package from here with `gnokey maketx addpkg -pkgdir`)
+#   build/<ns>-<ver>/         rewritten copy of realm/ INCLUDING realm/tests/ and a
+#                             gnowork.toml (for `gno test ./...`)
+#   build/<ns>-<ver>-deploy/  same tree WITHOUT the whole tests/ directory, any stray
+#                             *_test.gno and *_filetest.gno removed, no gnowork.toml,
+#                             empty dirs pruned (contract code only; deploy each package
+#                             from here with `gnokey maketx addpkg -pkgdir`)
 # Path rewrites:
-#   gno.land/p/tavern/            -> gno.land/p/<ns>/
+#   gno.land/p/tavern/            -> gno.land/p/<ns>/   (also covers the tests' imports
+#                                    and the tests gnomod.toml module line)
 #   gno.land/r/tavern/town        -> gno.land/r/<ns>/town<ver>
 #   gno.land/r/tavern/villagers   -> gno.land/r/<ns>/villagers<ver>
 #   gno.land/r/tavern/townexample -> gno.land/r/<ns>/townexample<ver>
@@ -67,9 +70,10 @@ find "$dst" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) | while IFS= read
 	rm -f "$tmp"
 done
 
-# deploy copy: same rewritten tree, contract code only (no tests, no workspace marker)
+# deploy copy: same rewritten tree, contract code only (no tests/, no workspace marker)
 mkdir -p "$dep"
 cp -R "$dst/." "$dep/"
+rm -rf "$dep/tests"
 find "$dep" -type f \( -name '*_test.gno' -o -name '*_filetest.gno' \) -exec rm -f {} +
 rm -f "$dep/gnowork.toml"
 # prune directories left empty (repeat-safe: -depth visits children first)

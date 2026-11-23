@@ -1,16 +1,20 @@
-package townmath
+package townmath_test
 
-import "testing"
+import (
+	"testing"
 
-func baseIn() SettleIn {
-	return SettleIn{
+	"gno.land/p/tavern/townmath"
+)
+
+func baseIn() townmath.SettleIn {
+	return townmath.SettleIn{
 		PriceCg: 600, MarketCg: 600, Rep: 360, Stock: 100, Seats: 5,
 		EventBps: 10000, StaffBps: 10000, RegularBonus: 0,
 	}
 }
 
 func TestSettleHourFullStock(t *testing.T) {
-	out := SettleHour(20, baseIn())
+	out := townmath.SettleHour(20, baseIn())
 	eq(t, "Served", out.Served, 10)
 	eq(t, "UnservedStock", out.UnservedStock, 0)
 	eq(t, "RevenueCg", out.RevenueCg, 6000)
@@ -23,7 +27,7 @@ func TestSettleHourFullStock(t *testing.T) {
 func TestSettleHourStockLimited(t *testing.T) {
 	in := baseIn()
 	in.Stock = 4
-	out := SettleHour(20, in)
+	out := townmath.SettleHour(20, in)
 	eq(t, "Served", out.Served, 4)
 	eq(t, "UnservedStock", out.UnservedStock, 6)
 	eq(t, "RevenueCg", out.RevenueCg, 2400)
@@ -34,7 +38,7 @@ func TestSettleHourStockLimited(t *testing.T) {
 func TestSettleHourNoStock(t *testing.T) {
 	in := baseIn()
 	in.Stock = 0
-	out := SettleHour(20, in)
+	out := townmath.SettleHour(20, in)
 	eq(t, "Served", out.Served, 0)
 	eq(t, "UnservedStock", out.UnservedStock, 10)
 	eq(t, "RevenueCg", out.RevenueCg, 0)
@@ -43,7 +47,7 @@ func TestSettleHourNoStock(t *testing.T) {
 }
 
 func TestSettleRangeTwoHours(t *testing.T) {
-	out := SettleRange(20, 2, baseIn())
+	out := townmath.SettleRange(20, 2, baseIn())
 	eq(t, "Served", out.Served, 20)
 	eq(t, "UnservedStock", out.UnservedStock, 0)
 	eq(t, "RevenueCg", out.RevenueCg, 12000)
@@ -54,13 +58,13 @@ func TestSettleRangeTwoHours(t *testing.T) {
 }
 
 func TestSettleRangeCap(t *testing.T) {
-	out := SettleRange(0, 100, baseIn())
+	out := townmath.SettleRange(0, 100, baseIn())
 	eq(t, "HoursApplied", out.HoursApplied, 24)
 }
 
 func TestSettleRangeZeroHours(t *testing.T) {
 	in := baseIn()
-	out := SettleRange(20, 0, in)
+	out := townmath.SettleRange(20, 0, in)
 	eq(t, "Served", out.Served, 0)
 	eq(t, "UnservedStock", out.UnservedStock, 0)
 	eq(t, "RevenueCg", out.RevenueCg, 0)
@@ -73,7 +77,7 @@ func TestSettleRangeZeroHours(t *testing.T) {
 
 func TestSettleRangeNegativeHours(t *testing.T) {
 	in := baseIn()
-	out := SettleRange(20, -5, in)
+	out := townmath.SettleRange(20, -5, in)
 	eq(t, "HoursApplied", out.HoursApplied, 0)
 	eq(t, "StockLeft", out.StockLeft, in.Stock)
 	eq(t, "RepAfter", out.RepAfter, in.Rep)
@@ -82,9 +86,9 @@ func TestSettleRangeNegativeHours(t *testing.T) {
 func TestSettleRangeWrapsHour(t *testing.T) {
 	// start 23 then hour 0: curve 4 then 2.
 	in := baseIn()
-	out := SettleRange(23, 2, in)
-	one := SettleHour(23, in)
-	two := SettleHour(0, SettleIn{
+	out := townmath.SettleRange(23, 2, in)
+	one := townmath.SettleHour(23, in)
+	two := townmath.SettleHour(0, townmath.SettleIn{
 		PriceCg: in.PriceCg, MarketCg: in.MarketCg, Rep: one.RepAfter,
 		Stock: one.StockLeft, Seats: in.Seats, EventBps: in.EventBps, StaffBps: in.StaffBps,
 	})
@@ -97,19 +101,19 @@ func TestRepClamp(t *testing.T) {
 	in := baseIn()
 	in.Rep = 50
 	in.Stock = 0
-	out := SettleHour(20, in)
+	out := townmath.SettleHour(20, in)
 	eq(t, "RepAfter floor", out.RepAfter, 50)
 
 	in = baseIn()
 	in.Rep = 499
-	out = SettleHour(20, in)
+	out = townmath.SettleHour(20, in)
 	eq(t, "RepAfter ceiling", out.RepAfter, 500)
 }
 
 func TestSettleHourZeroSeats(t *testing.T) {
 	in := baseIn()
 	in.Seats = 0
-	out := SettleHour(20, in)
+	out := townmath.SettleHour(20, in)
 	eq(t, "Served", out.Served, 0)
 	eq(t, "UnservedStock", out.UnservedStock, 0)
 	eq(t, "RevenueCg", out.RevenueCg, 0)
@@ -122,7 +126,7 @@ func TestSettleHourNegativeInputs(t *testing.T) {
 	in.Seats = -3
 	in.Stock = -10
 	in.RegularBonus = -500
-	out := SettleHour(20, in)
+	out := townmath.SettleHour(20, in)
 	eq(t, "Served", out.Served, 0)
 	eq(t, "UnservedStock", out.UnservedStock, 0)
 	eq(t, "RevenueCg", out.RevenueCg, 0)
@@ -131,7 +135,7 @@ func TestSettleHourNegativeInputs(t *testing.T) {
 	// Negative bonus alone cannot make potential negative.
 	in = baseIn()
 	in.RegularBonus = -500
-	out = SettleHour(20, in)
+	out = townmath.SettleHour(20, in)
 	eq(t, "Served neg bonus", out.Served, 0)
 	eq(t, "UnservedStock neg bonus", out.UnservedStock, 0)
 	eq(t, "RepDelta neg bonus", out.RepDelta, 0)
@@ -141,7 +145,7 @@ func TestSettleHourRegularBonus(t *testing.T) {
 	// Dead hour 3 (curve 0): only regulars come.
 	in := baseIn()
 	in.RegularBonus = 3
-	out := SettleHour(3, in)
+	out := townmath.SettleHour(3, in)
 	eq(t, "Served", out.Served, 3)
 	eq(t, "RevenueCg", out.RevenueCg, 1800)
 }
@@ -152,6 +156,6 @@ func TestSettleHourEventAndStaff(t *testing.T) {
 	in.Seats = 20
 	in.EventBps = 15000
 	in.StaffBps = 12000
-	out := SettleHour(20, in)
+	out := townmath.SettleHour(20, in)
 	eq(t, "Served", out.Served, 32)
 }
