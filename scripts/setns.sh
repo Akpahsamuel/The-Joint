@@ -6,6 +6,8 @@
 #   gno.land/r/tavern/town        -> gno.land/r/<ns>/town<ver>
 #   gno.land/r/tavern/villagers   -> gno.land/r/<ns>/villagers<ver>
 #   gno.land/r/tavern/townexample -> gno.land/r/<ns>/townexample<ver>
+# Names are lowercase [a-z0-9_] (Gno path elements are lowercase; ver ends up in the
+# realm path element town<ver>). The build copy gets an empty gnowork.toml.
 # Portable: POSIX sh, no sed -i (works with BSD sed on macOS and GNU sed).
 set -eu
 
@@ -17,14 +19,14 @@ ns=$1
 ver=$2
 
 case "$ns" in
-'' | *[!A-Za-z0-9_]*)
-	echo "error: ns must match [A-Za-z0-9_]+ (got '$ns')" >&2
+'' | *[!a-z0-9_]*)
+	echo "error: ns must match [a-z0-9_]+ (got '$ns')" >&2
 	exit 2
 	;;
 esac
 case "$ver" in
-'' | *[!A-Za-z0-9_]*)
-	echo "error: ver must match [A-Za-z0-9_]+ (got '$ver')" >&2
+'' | *[!a-z0-9_]*)
+	echo "error: ver must match [a-z0-9_]+ (got '$ver')" >&2
 	exit 2
 	;;
 esac
@@ -41,6 +43,10 @@ fi
 rm -rf "$dst"
 mkdir -p "$dst"
 cp -R "$src/." "$dst/"
+# drop macOS metadata that cp -R may have copied
+find "$dst" -name '.DS_Store' -type f -exec rm -f {} +
+# workspace marker: lets `gno test ./...` resolve p/ imports inside the build copy
+: >"$dst/gnowork.toml"
 
 # townexample is listed before town so a prefix match cannot hit it first.
 find "$dst" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) | while IFS= read -r f; do
