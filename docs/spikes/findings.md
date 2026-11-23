@@ -20,7 +20,7 @@ gno = "0.9"
 ```
 `gno = "0.9"` is what every examples package uses in v1.8.0.
 
-**Running tests.** From the repo root, `gno test ./realm/p/tavern/townmath -v` needs a `gnowork.toml` at the repo root (an empty file is enough; it enables workspace mode). Without it: `gnowork.toml file not found in current or any parent directory and gnomod.toml doesn't exists in current directory`. Inside a package dir, `gno test .` works without it. Proved (re-run by the controller):
+**Running tests.** From the repo root, `gno test ./realm/p/tavern/townmath -v` needs a `gnowork.toml` at the repo root (an empty file is enough; it enables workspace mode). Without it: `gnowork.toml file not found in current or any parent directory and gnomod.toml doesn't exists in current directory`. Inside a package dir, `gno test .` works without it only for packages with no local imports (a realm importing a p/ package needs the workspace file; scripts/setns.sh adds one to build copies). Proved (re-run by the controller):
 ```
 === RUN   TestSmoke
 --- PASS: TestSmoke (0.00s)
@@ -195,6 +195,12 @@ Local gnodev chain, `gnokey maketx call`, one tx per call unless stated. Onyx st
 - 20 existing records mutated in one tx (Gold++): 19.1M gas, 468 bytes. One record alone: 4.6M gas. Fixed per-tx overhead is about 1.1M to 1.5M gas.
 - Onyx gas price: `gnokey query auth/gasprice` returned gas 1000, price 1ugnot (1 ugnot per 1000 gas). A 6.7M-gas call costs about 6700ugnot (0.0067 GNOT). Storage deposit dominates cost, not gas.
 - Onyx block gas limit: MaxGas 3000000000 (from /consensus_params), MaxTxBytes 1000000. A 24M-gas batch is under 1% of a block.
+
+Deploying a package (`gnokey maketx addpkg`, local gnodev, throwaway key, a tiny one-function package):
+- `-gas-wanted 5000000` succeeded: GAS USED 3,027,409, STORAGE DELTA 1790 bytes, deposit 179000ugnot (0.179 GNOT). `-gas-wanted 500000` failed with `out of gas error`; gnokey suggested 3,178,790 (used + 5%).
+- A package containing only `_test.gno` files is rejected: `package has no production .gno files`.
+- Two attempts at 2,900,000 and 3,030,000 failed for reasons not diagnosed, so use 3.2M or more for a tiny package. Real packages are larger: measure each with `-simulate only` on Onyx before the real addpkg, and use at least 10M for the town realm.
+- Gas for `Settle` is not measured yet; Task 6 measures it.
 
 Implications:
 - Each avl entry costs about 2 KB of storage whatever the value size, about 8x a slice element or map entry for 200 B of payload. A tavern record in an avl tree locks about 0.31 GNOT, paid by the tx signer (the player on a direct call).
