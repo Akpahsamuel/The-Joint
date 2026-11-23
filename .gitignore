@@ -11,3 +11,4 @@ node_modules/
 docs/superpowers/
 AGENTS.md
 .DS_Store
+.vscode/
