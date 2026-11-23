@@ -61,6 +61,16 @@ Test addresses: `testutils.TestAddress("alice")` from `gno.land/p/nt/testutils/v
 - `ufmt.Sprintf("%v", []string{})` is unsupported (`%!v((unhandled))`).
 - Packages: `chain`, `chain/banker`, `chain/runtime`, `chain/runtime/unsafe` (no `std`).
 
+## Realm tests from a separate test package (Task 5)
+
+- Module path for realm tests is an r-path (`gno.land/r/tavern/tests/town`, package `town_test`) because on chain a p package may not import an r package. Import the realm with an explicit alias (`town "gno.land/r/tavern/town"`) so the tests still compile after `setns.sh` renames the package to `town<ver>`.
+- `testing.SetRealm(testing.NewUserRealm(addr))` works only when called in the test body itself. The override is tied to the calling frame; calling it from a helper made the admin check fail ("admin only"). Never wrap SetRealm in a helper.
+- A test package cannot build a realm struct literal (`&town.Tavern{...}`: "cannot allocate ... in realm"); compare fields one by one.
+- Package `init` runs with an empty caller in the test VM (`addr=""`). On chain it is the deployer.
+- Time: `ctx := testing.GetContext(); ctx.Time = ctx.Time.Add(...); testing.SetContext(ctx)`. The context resets to 1234567890 each test, but realm state carries over between tests: use unique addresses per test and restore any params a test changes.
+- `ownable` (gno.land/p/nt/ownable/v0) v1.8.0 API: `NewWithAddress(addr)`, `OwnedBy`, `Owner`.
+- setns must also rewrite `package <name>` to `package <name><ver>` for realms (a realm's package name must equal the last element of its path).
+
 ## Caller and realm identity
 
 Proved on local gnodev (keys are throwaway). Realm function:
