@@ -48,7 +48,12 @@ var (
 func Settle(cur realm, owner string) {
 	assertNoSend()
 	assertNotPaused()
-	settleTavern(mustTavern(owner))
+	t := mustTavern(owner)
+	if t.Role == RoleFarm {
+		// documented no-op for now: farm harvest arrives with farm settlement
+		return
+	}
+	settleTavern(t)
 }
 
 // EventToday returns the event of the current game day, or the no-event
@@ -201,6 +206,7 @@ func settleTavern(t *Tavern) {
 		h = end + 1
 	}
 	t.LastHour = now
+	reweigh(t, t.PriceCg) // settlement moves reputation
 	submitScore(t)
 }
 

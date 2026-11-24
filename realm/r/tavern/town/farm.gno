@@ -1,0 +1,119 @@
+package town
+
+import "gno.land/p/tavern/townmath"
+
+// Roles, farms and town stats.
+//
+// Pubs and farms share the taverns tree (one business per address). The
+// town keeps pubCount, farmCount, totalWeight and totalPriceCg up to date
+// incrementally: every change to a pub's price, reputation, seats or barmaid
+// calls reweigh, which applies only the deltas. RecountStats recomputes them
+// from scratch so tests can prove they never drift.
+
+// maxRecount bounds the businesses one RecountStats call visits.
+const maxRecount = 2000
+
+// CreateFarm opens a farm for the calling user. It uses the same checks, in
+// the same order, as CreateTavern: one business (pub or farm) per address.
+func CreateFarm(cur realm, name string) {
+	prev := cur.Previous()
+	// validate everything first; mutate only after
+	if !prev.IsUserCall() {
+		panic("town: CreateFarm must be a direct user call")
+	}
+	assertNotPaused()
+	assertNoSend()
+	validateName(name)
+	owner := prev.Address()
+	key := owner.String()
+	assertNoBusiness(key)
+
+	t := &Tavern{
+		Owner:    owner,
+		Name:     name,
+		GoldCg:   params.StartGoldCg,
+		Rep:      StartRep,
+		LastHour: CurrentGameHour(),
+		Role:     RoleFarm,
+		Plots:    FarmStartPlots,
+	}
+	t.Inv[GoodGrain] = FarmStartGrain
+	taverns.Set(key, t)
+	farmCount++
+}
+
+// TownStats returns the pub count, farm count, the sum of pub weights and
+// the sum of pub prices (centigold). Read-only.
+func TownStats() (pubs, farms, totalW, totalPrice int64) {
+	return pubCount, farmCount, totalWeight, totalPriceCg
+}
+
+// RecountStats recomputes TownStats from the stored businesses, visiting at
+// most limit of them (limit is clamped to 1..2000). Read-only; with limit at
+// or above the business count it must equal TownStats.
+func RecountStats(limit int) (pubs, farms, totalW, totalPrice int64) {
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > maxRecount {
+		limit = maxRecount
+	}
+	taverns.IterateByOffset(0, limit, func(_ string, v any) bool {
+		t := v.(*Tavern)
+		if t.Role == RoleFarm {
+			farms++
+			return false
+		}
+		pubs++
+		totalW += pubWeight(t)
+		totalPrice += t.PriceCg
+		return false
+	})
+	return pubs, farms, totalW, totalPrice
+}
+
+// pubWeight is a pub's pull on the customer pool, measured against the fixed
+// ReferencePriceCg. Ads are not counted yet (level 0).
+func pubWeight(t *Tavern) int64 {
+	staff := townmath.BpsOne
+	if t.HasBarmaid {
+		staff = BarmaidStaffBps
+	}
+	return townmath.PubWeight(townmath.WeightIn{
+		PriceCg:  t.PriceCg,
+		MarketCg: ReferencePriceCg,
+		Rep:      t.Rep,
+		Seats:    t.Seats,
+		StaffBps: staff,
+		AdBps:    townmath.AdWeightBps(0),
+	})
+}
+
+// reweigh recomputes a pub's Weight and applies the deltas of weight and
+// price to the town totals. oldPriceCg is the price counted in totalPriceCg
+// before the change (pass t.PriceCg when the price did not change). Call it
+// after every change to price, reputation, seats or barmaid. A farm keeps
+// Weight 0 and never touches the totals.
+func reweigh(t *Tavern, oldPriceCg int64) {
+	if t.Role != RolePub {
+		return
+	}
+	w := pubWeight(t)
+	totalWeight += w - t.Weight
+	totalPriceCg += t.PriceCg - oldPriceCg
+	t.Weight = w
+}
+
+// assertPub aborts unless t is a pub.
+func assertPub(t *Tavern) {
+	if t.Role != RolePub {
+		panic("town: pubs only")
+	}
+}
+
+// assertNoBusiness aborts if the address already has a pub or a farm.
+func assertNoBusiness(key string) {
+	if taverns.Has(key) {
+		panic("town: address already has a tavern or farm")
+	}
+}

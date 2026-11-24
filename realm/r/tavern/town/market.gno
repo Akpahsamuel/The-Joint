@@ -56,6 +56,7 @@ func buyGood(actor address, good int, qty int64) {
 		panic("town: quantity must be 1 to 100")
 	}
 	t := mustTavern(actor.String())
+	assertPub(t)
 	settleTavern(t)
 	if t.Inv[good]+qty > MaxInv {
 		panic("town: inventory full (max 1000 per good)")

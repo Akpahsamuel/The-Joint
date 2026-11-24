@@ -1,7 +1,7 @@
 package town
 
-// CreateTavern opens a tavern for the calling user. One tavern per address.
-// The name is 3 to 24 bytes of printable ASCII.
+// CreateTavern opens a tavern (a pub) for the calling user. One business
+// (pub or farm) per address. The name is 3 to 24 bytes of printable ASCII.
 func CreateTavern(cur realm, name string) {
 	prev := cur.Previous()
 	// validate everything first; mutate only after
@@ -13,9 +13,7 @@ func CreateTavern(cur realm, name string) {
 	validateName(name)
 	owner := prev.Address()
 	key := owner.String()
-	if taverns.Has(key) {
-		panic("town: address already has a tavern")
-	}
+	assertNoBusiness(key)
 
 	t := &Tavern{
 		Owner:    owner,
@@ -26,8 +24,13 @@ func CreateTavern(cur realm, name string) {
 		Rep:      StartRep,
 		Seats:    StartSeats,
 		LastHour: CurrentGameHour(),
+		Role:     RolePub,
 	}
+	t.Weight = pubWeight(t)
 	taverns.Set(key, t)
+	pubCount++
+	totalWeight += t.Weight
+	totalPriceCg += t.PriceCg
 }
 
 // GetTavern returns a copy of owner's tavern, or nil if there is none.
@@ -41,7 +44,7 @@ func GetTavern(owner string) *Tavern {
 	return &c
 }
 
-// TavernCount returns the number of taverns.
+// TavernCount returns the number of businesses (pubs and farms).
 func TavernCount() int {
 	return taverns.Size()
 }
@@ -83,8 +86,11 @@ func setPrice(actor address, priceCg int64) {
 		panic("town: price must be 200 to 1200 centigold")
 	}
 	t := mustTavern(actor.String())
+	assertPub(t)
 	settleTavern(t)
+	old := t.PriceCg
 	t.PriceCg = priceCg
+	reweigh(t, old)
 }
 
 // Hire hires a barmaid for 12000 centigold, once per tavern. A barmaid
@@ -96,6 +102,7 @@ func Hire(cur realm) {
 func hire(actor address) {
 	assertNotPaused()
 	t := mustTavern(actor.String())
+	assertPub(t)
 	settleTavern(t)
 	if t.HasBarmaid {
 		panic("town: tavern already has a barmaid")
@@ -107,6 +114,7 @@ func hire(actor address) {
 	t.ProfitTodayCg -= HireCostCg
 	t.SeasonProfitCg -= HireCostCg
 	t.HasBarmaid = true
+	reweigh(t, t.PriceCg)
 }
 
 // Brew turns 12 grain from the caller's inventory into 12 ale stock. It is
@@ -118,6 +126,7 @@ func Brew(cur realm) {
 func brew(actor address) {
 	assertNotPaused()
 	t := mustTavern(actor.String())
+	assertPub(t)
 	settleTavern(t)
 	if t.Inv[GoodGrain] < BrewGrain {
 		panic("town: not enough grain (a brew needs 12)")

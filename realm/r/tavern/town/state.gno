@@ -53,11 +53,35 @@ type Params struct {
 	Paused                                  bool
 }
 
-// Tavern is one player's tavern. Money is in centigold (Cg).
+// Business roles (Tavern.Role). One business per address across both roles.
+const (
+	RolePub  int64 = 0
+	RoleFarm int64 = 1
+)
+
+// ReferencePriceCg is the fixed market price a pub's weight is measured
+// against. It is fixed (not the moving town price) so the incrementally kept
+// town totals stay valid when the market moves.
+const ReferencePriceCg int64 = 600
+
+// Starting values for a new farm. FarmStartPlots stays within
+// townmath.MaxFarmPlots (checked by the roles tests).
+const (
+	FarmStartPlots int64 = 1
+	FarmStartGrain int64 = 6
+)
+
+// Tavern is one player's business: a pub (Role RolePub) or a farm (Role
+// RoleFarm). Money is in centigold (Cg).
 // LastHour is the last game hour settled. ProfitTodayCg is the profit of the
 // game day LastHour/24. LastTaxDay is 1 + the last game day taxed (0 = never).
 // ScoreDayStart is SeasonScore when the current game day began; the day's
 // score gain is capped from it.
+// Plots is a farm's plot count. Weight is a pub's pull on the customer pool
+// as counted in totalWeight (always 0 for a farm). Carry, AdLevel and
+// AdEndHour are reserved for pool settlement and ads (0 until then).
+// Every field is a value type (no slices, maps or pointers), so the shallow
+// copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
 	Owner                                                  address
 	Name                                                   string
@@ -67,6 +91,7 @@ type Tavern struct {
 	LastHour                                               int64
 	ProfitTodayCg, SeasonProfitCg, SeasonScore, LastTaxDay int64
 	ScoreDayStart                                          int64
+	Role, Plots, Weight, Carry, AdLevel, AdEndHour         int64
 }
 
 var (
@@ -77,7 +102,12 @@ var (
 	// SetSecondsPerGameHour re-anchors so a speed change never re-maps past time.
 	hourBase   int64
 	anchorUnix int64
-	taverns    avl.Tree // owner address string -> *Tavern
+	taverns    avl.Tree // owner address string -> *Tavern (pubs and farms)
+	// Town totals, kept incrementally (see reweigh in farm.gno).
+	pubCount     int64
+	farmCount    int64
+	totalWeight  int64 // sum of Weight over pubs
+	totalPriceCg int64 // sum of PriceCg over pubs
 )
 
 func init(cur realm) {
