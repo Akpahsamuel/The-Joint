@@ -102,6 +102,7 @@ func buyGood(actor address, good int, qty int64) {
 	if cost > t.GoldCg {
 		panic("town: not enough gold")
 	}
+	ownerActs(t)
 	rollTownFarmDay(t, day)
 	t.GoldCg -= cost
 	goldDestroyedCg += cost

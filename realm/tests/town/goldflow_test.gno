@@ -16,8 +16,9 @@ import (
 // checkGold fails unless RecountGold equals start capital + created - destroyed.
 func checkGold(t *testing.T, step string) {
 	t.Helper()
-	pubs, farms, _, _ := town.TownStats()
-	n := pubs + farms
+	// every stored business holds gold, dormant pubs included (TownStats
+	// counts only the pubs in the town totals)
+	n := int64(town.BusinessCount())
 	if n > 2000 {
 		t.Fatalf("%s: %d businesses, more than RecountGold visits", step, n)
 	}

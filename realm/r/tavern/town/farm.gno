@@ -5,10 +5,12 @@ import "gno.land/p/tavern/townmath"
 // Roles, farms and town stats.
 //
 // Pubs and farms share the taverns tree (one business per address). The
-// town keeps pubCount, farmCount, totalWeight and totalPriceCg up to date
-// incrementally: every change to a pub's price, reputation, seats or barmaid
-// calls reweigh, which applies only the deltas. RecountStats recomputes them
-// from scratch so tests can prove they never drift.
+// town keeps pubCount, farmCount, totalWeight, totalPriceCg and
+// totalPriceWeight up to date incrementally: every change to a pub's price,
+// reputation, seats or barmaid calls reweigh, which applies only the deltas,
+// and a pub enters or leaves the totals only through joinTotals and
+// leaveTotals (idle.gno). RecountStats recomputes them from scratch so tests
+// can prove they never drift.
 
 // maxRecount bounds the businesses one RecountStats call visits.
 const maxRecount = 2000
@@ -51,14 +53,15 @@ func CreateFarm(cur realm, name string) {
 }
 
 // TownStats returns the pub count, farm count, the sum of pub weights and
-// the sum of pub prices (centigold). Read-only.
+// the sum of pub prices (centigold). Dormant pubs are not counted. Read-only.
 func TownStats() (pubs, farms, totalW, totalPrice int64) {
 	return pubCount, farmCount, totalWeight, totalPriceCg
 }
 
 // RecountStats recomputes TownStats from the stored businesses, visiting at
-// most limit of them (limit is clamped to 1..2000). Read-only; with limit at
-// or above the business count it must equal TownStats.
+// most limit of them (limit is clamped to 1..2000). Dormant pubs are not in
+// the totals and are skipped. Read-only; with limit at or above the business
+// count it must equal TownStats.
 func RecountStats(limit int) (pubs, farms, totalW, totalPrice int64) {
 	if limit < 1 {
 		limit = 1
@@ -71,6 +74,9 @@ func RecountStats(limit int) (pubs, farms, totalW, totalPrice int64) {
 		if t.Role == RoleFarm {
 			farms++
 			return false
+		}
+		if t.Dormant != 0 {
+			return false // not in the totals
 		}
 		pubs++
 		totalW += pubWeight(t)
@@ -87,8 +93,8 @@ func TownPriceWeight() int64 {
 	return totalPriceWeight
 }
 
-// RecountPriceWeight recomputes TownPriceWeight from the stored pubs, with
-// weights recomputed from scratch, visiting at most limit businesses (clamped
+// RecountPriceWeight recomputes TownPriceWeight from the stored pubs that
+// are not dormant, with weights recomputed from scratch, visiting at most limit businesses (clamped
 // to 1..2000). Read-only; with limit at or above the business count it must
 // equal TownPriceWeight.
 func RecountPriceWeight(limit int) int64 {
@@ -101,7 +107,7 @@ func RecountPriceWeight(limit int) int64 {
 	sum := int64(0)
 	taverns.IterateByOffset(0, limit, func(_ string, v any) bool {
 		t := v.(*Tavern)
-		if t.Role == RolePub {
+		if t.Role == RolePub && t.Dormant == 0 {
 			sum += t.PriceCg * pubWeight(t)
 		}
 		return false
@@ -115,6 +121,12 @@ func RecountPriceWeight(limit int) int64 {
 // businesses is businesses * StartGoldCg + created - destroyed. Read-only.
 func GoldFlow() (created, destroyed int64) {
 	return goldCreatedCg, goldDestroyedCg
+}
+
+// BusinessCount returns the number of stored businesses: pubs (dormant or
+// not) and farms. Read-only.
+func BusinessCount() int {
+	return taverns.Size()
 }
 
 // RecountGold sums GoldCg over the stored businesses (pubs and farms),
@@ -156,9 +168,10 @@ func pubWeight(t *Tavern) int64 {
 // before the change (pass t.PriceCg when the price did not change). Call it
 // after every change to price, reputation, seats or barmaid. It then records
 // the totals in the snapshot ring for the current hour. A farm keeps Weight
-// 0 and never touches the totals or the ring.
+// 0 and never touches the totals or the ring, and so does a dormant pub
+// (it is not in the totals).
 func reweigh(t *Tavern, oldPriceCg int64) {
-	if t.Role != RolePub {
+	if t.Role != RolePub || t.Dormant != 0 {
 		return
 	}
 	w := pubWeight(t)

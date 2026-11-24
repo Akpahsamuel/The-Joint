@@ -85,6 +85,10 @@ const (
 // Crop is what a farm grows (townmath.CropGrain or CropHops; 0, grain, by
 // default). TFDay is the game day TFSold and TFBought count: the units this
 // business sold to and bought from the Town Farm on that day.
+// Dormant is 1 for a pub the idle pass removed from the town totals (0
+// otherwise; farms are never dormant). LastActionHour is the game hour of
+// the owner's last own action (creation, SetPrice, Hire, Brew, BuyGood); a
+// third party's Settle never moves it.
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
@@ -98,6 +102,7 @@ type Tavern struct {
 	ScoreDayStart                                          int64
 	Role, Plots, Weight, Carry, AdLevel, AdEndHour         int64
 	Crop, TFDay, TFSold, TFBought                          int64
+	Dormant, LastActionHour                                int64
 }
 
 var (

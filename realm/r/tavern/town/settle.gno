@@ -48,8 +48,9 @@ var (
 )
 
 // Settle settles owner's pub or farm up to the current game hour (a farm
-// harvests its crop). Anyone may call it, including other realms; it only
-// credits what the rules already owe.
+// harvests its crop; a dormant pub earns nothing and only its LastHour
+// moves). Anyone may call it, including other realms; it only credits what
+// the rules already owe.
 func Settle(cur realm, owner string) {
 	assertNoSend()
 	assertNotPaused()
@@ -59,6 +60,9 @@ func Settle(cur realm, owner string) {
 		return
 	}
 	settleTavern(t)
+	if t.Dormant != 0 {
+		settleDormant(t, CurrentGameHour())
+	}
 }
 
 // EventToday returns the event of the current game day, or the no-event
@@ -147,12 +151,17 @@ func NextSeasonScore(oldScore, dayStartScore, seasonProfitCg, rep int64) int64 {
 // customers are t's share of that hour's town pool (see ring.gno), from the
 // ring snapshot of that hour or the last known one before it; fractions of a
 // customer carry over in t.Carry. Staff is part of the weight, so the
-// demand is not scaled again here.
+// demand is not scaled again here. A dormant pub earns nothing and is left
+// unchanged, so an own action can still be refused after the settle without
+// having changed it (see settleDormant).
 func settleTavern(t *Tavern) {
 	ensureDaySeed()
 	touchMarket()
 	now := CurrentGameHour()
 	last := t.LastHour
+	if t.Dormant != 0 {
+		return // earns nothing; Settle and ownerActs move its LastHour
+	}
 	if last >= now {
 		writeSnapshot(now)
 		return

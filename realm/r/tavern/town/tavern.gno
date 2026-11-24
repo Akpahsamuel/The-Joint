@@ -15,24 +15,22 @@ func CreateTavern(cur realm, name string) {
 	key := owner.String()
 	assertNoBusiness(key)
 
+	now := CurrentGameHour()
 	t := &Tavern{
-		Owner:    owner,
-		Name:     name,
-		GoldCg:   params.StartGoldCg,
-		Stock:    StartStock,
-		PriceCg:  StartPriceCg,
-		Rep:      StartRep,
-		Seats:    StartSeats,
-		LastHour: CurrentGameHour(),
-		Role:     RolePub,
+		Owner:          owner,
+		Name:           name,
+		GoldCg:         params.StartGoldCg,
+		Stock:          StartStock,
+		PriceCg:        StartPriceCg,
+		Rep:            StartRep,
+		Seats:          StartSeats,
+		LastHour:       now,
+		Role:           RolePub,
+		LastActionHour: now,
 	}
-	t.Weight = pubWeight(t)
 	taverns.Set(key, t)
-	pubCount++
-	totalWeight += t.Weight
-	totalPriceCg += t.PriceCg
-	totalPriceWeight += t.PriceCg * t.Weight
-	writeSnapshot(t.LastHour)
+	joinTotals(t)
+	writeSnapshot(now)
 }
 
 // GetTavern returns a copy of owner's tavern, or nil if there is none.
@@ -46,8 +44,9 @@ func GetTavern(owner string) *Tavern {
 	return &c
 }
 
-// TavernCount returns the number of pubs (farms are not counted). Use
-// TownStats for both the pub and the farm count.
+// TavernCount returns the number of pubs in the town totals: dormant pubs
+// and farms are not counted. Use TownStats for both the pub and the farm
+// count, and BusinessCount for every stored business.
 func TavernCount() int {
 	return int(pubCount)
 }
@@ -92,6 +91,7 @@ func setPrice(actor address, priceCg int64) {
 	t := mustTavern(actor.String())
 	assertPub(t)
 	settleTavern(t)
+	ownerActs(t) // every check passed: a dormant pub rejoins here
 	old := t.PriceCg
 	t.PriceCg = priceCg
 	reweigh(t, old)
@@ -114,6 +114,7 @@ func hire(actor address) {
 	if t.GoldCg < HireCostCg {
 		panic("town: not enough gold")
 	}
+	ownerActs(t)
 	t.GoldCg -= HireCostCg
 	goldDestroyedCg += HireCostCg
 	t.ProfitTodayCg -= HireCostCg
@@ -143,6 +144,7 @@ func brew(actor address) {
 	if t.Stock+BrewAle > MaxStock {
 		panic("town: stock full (max 60)")
 	}
+	ownerActs(t)
 	t.Inv[GoodGrain] -= BrewGrain
 	t.Inv[GoodHops] -= BrewHops
 	t.Stock += BrewAle
