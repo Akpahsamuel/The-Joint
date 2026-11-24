@@ -8,10 +8,13 @@ import "gno.land/p/tavern/townmath"
 // every touch drifts supply back toward half the target
 // (townmath.DriftSupply, at most 48 hours per touch).
 //
-// The Town Farm is the realm's own trader: pubs buy from it at
-// TownFarmSellBps of the market price and farms sell grain and hops to it at
-// TownFarmBuyBps, within daily limits per player and for the whole town.
-// A trade over a limit is refused whole (all or nothing).
+// The Town Farm is the realm's own trader. Pubs buy from it at a price that
+// starts at TownFarmSellBps of the market price and ramps up to
+// TownFarmSellMaxBps as the town buys more that day (no global cap, so
+// nobody can lock others out; buying a lot only makes it dearer). Farms
+// sell grain and hops to it at TownFarmBuyBps within a hard daily town
+// limit. Both directions have a daily limit per business. A trade over a
+// limit is refused whole (all or nothing).
 
 // Bounds for town purchases and inventory.
 const (
@@ -24,14 +27,22 @@ const (
 // Town Farm prices and daily limits (placeholders, tunable before the final
 // deploy). The bps are fixed here and never taken from a caller.
 const (
-	TownFarmSellBps int64 = 13000 // pubs pay 130% of the market price
-	TownFarmBuyBps  int64 = 7000  // farms get 70% of the market price
-	// units the Town Farm sells to pubs per game day (halved on a shortage day)
-	TownFarmDailySellGlobal int64 = 300
-	// units the Town Farm buys from farms per game day
+	// pubs pay 130% of the market price before the town bought anything today
+	TownFarmSellBps int64 = 13000
+	// the most pubs pay: 300% of the market price
+	TownFarmSellMaxBps int64 = 30000
+	// units the town buys in a game day before the price reaches
+	// TownFarmSellMaxBps (half of it on a shortage day: the price climbs faster)
+	TownFarmSellRampUnits int64 = 300
+	// farms get 70% of the market price
+	TownFarmBuyBps int64 = 7000
+	// units the Town Farm buys from farms per game day (a hard town limit)
 	TownFarmDailyBuyGlobal int64 = 600
-	// units one business may trade with the Town Farm per game day, per direction
+	// units one farm may sell to the Town Farm per game day
 	TownFarmDailyPerPlayer int64 = 60
+	// units one pub may buy from the Town Farm per game day (grain and hops
+	// together; a pub needs about 70 to 110 grain a day)
+	TownFarmDailyBuyPerPlayer int64 = 120
 )
 
 var (
@@ -57,10 +68,10 @@ func MarketSupply(good int) int64 {
 }
 
 // BuyGood buys qty (1 to 100) units of good from the Town Farm for
-// qty * townmath.TownFarmSellCg(GoodPriceCg(good), TownFarmSellBps) gold.
-// Pubs only, within the daily limits (TownFarmDailyPerPlayer for the pub,
-// TownFarmDailySellGlobal for the town, halved on a shortage day).
-// Direct user call only.
+// qty * townmath.TownFarmSellCg(GoodPriceCg(good), TownFarmSellBpsToday())
+// gold: the price ramps with what the town bought today (see
+// TownFarmSellBpsAt). Pubs only, at most TownFarmDailyBuyPerPlayer units a
+// day per pub. Direct user call only.
 func BuyGood(cur realm, good int, qty int64) {
 	buyGood(userActor(cur), good, qty)
 }
@@ -77,13 +88,10 @@ func buyGood(actor address, good int, qty int64) {
 		panic("town: inventory full (max 1000 per good)")
 	}
 	day := CurrentGameHour() / 24
-	_, soldToday, _ := TownFarmToday()
-	limit := TownFarmDailySellGlobal
-	if EventOnDay(day).Kind == townmath.EventShortage {
-		limit /= 2
-	}
-	assertTownFarmRoom(qty, playerTFUsed(t, day, t.TFBought), limit, soldToday)
-	cost := qty * townmath.TownFarmSellCg(GoodPriceCg(good), TownFarmSellBps)
+	assertPlayerRoom(qty, playerTFUsed(t, day, t.TFBought), TownFarmDailyBuyPerPlayer)
+	// the whole order pays one unit price, from what the town bought before
+	// it (all or nothing); the order itself then moves the ramp
+	cost := qty * townmath.TownFarmSellCg(GoodPriceCg(good), TownFarmSellBpsToday())
 	if cost > t.GoldCg {
 		panic("town: not enough gold")
 	}
@@ -127,7 +135,10 @@ func sellGood(actor address, good int, qty int64) {
 	}
 	day := CurrentGameHour() / 24
 	_, _, boughtToday := TownFarmToday()
-	assertTownFarmRoom(qty, playerTFUsed(t, day, t.TFSold), TownFarmDailyBuyGlobal, boughtToday)
+	assertPlayerRoom(qty, playerTFUsed(t, day, t.TFSold), TownFarmDailyPerPlayer)
+	if townmath.Capped(qty, TownFarmDailyBuyGlobal, boughtToday) < qty {
+		panic("town: town farm limit reached")
+	}
 	pay := qty * townmath.TownFarmBuyCg(GoodPriceCg(good), TownFarmBuyBps)
 	rollTownFarmDay(t, day)
 	t.GoldCg += pay
@@ -158,13 +169,42 @@ func playerTFUsed(t *Tavern, day, used int64) int64 {
 	return used
 }
 
-// assertTownFarmRoom aborts unless all of qty fits both the player's daily
-// limit (used so far today) and the town's (globalUsed of globalLimit).
-func assertTownFarmRoom(qty, used, globalLimit, globalUsed int64) {
-	if townmath.Capped(qty, TownFarmDailyPerPlayer, used) < qty ||
-		townmath.Capped(qty, globalLimit, globalUsed) < qty {
+// assertPlayerRoom aborts unless all of qty fits the player's daily limit
+// (used so far today).
+func assertPlayerRoom(qty, used, limit int64) {
+	if townmath.Capped(qty, limit, used) < qty {
 		panic("town: town farm limit reached")
 	}
+}
+
+// TownFarmSellBpsAt is the Town Farm's sell price in bps of the market price
+// after the town bought sold units today: TownFarmSellBps + (TownFarmSellMaxBps
+// - TownFarmSellBps) * min(sold, ramp) / ramp, where ramp is
+// TownFarmSellRampUnits, halved on a shortage day. Never above
+// TownFarmSellMaxBps; a negative sold counts as 0. Pure.
+func TownFarmSellBpsAt(sold int64, shortage bool) int64 {
+	ramp := TownFarmSellRampUnits
+	if shortage {
+		ramp /= 2
+	}
+	if sold < 0 {
+		sold = 0
+	}
+	if sold > ramp {
+		sold = ramp
+	}
+	bps := TownFarmSellBps + (TownFarmSellMaxBps-TownFarmSellBps)*sold/ramp
+	if bps > TownFarmSellMaxBps {
+		bps = TownFarmSellMaxBps
+	}
+	return bps
+}
+
+// TownFarmSellBpsToday is TownFarmSellBpsAt for what the town bought today
+// and today's event. Read-only.
+func TownFarmSellBpsToday() int64 {
+	day, sold, _ := TownFarmToday()
+	return TownFarmSellBpsAt(sold, EventOnDay(day).Kind == townmath.EventShortage)
 }
 
 // rollTownFarmDay resets the player's and the town's Town Farm counters if

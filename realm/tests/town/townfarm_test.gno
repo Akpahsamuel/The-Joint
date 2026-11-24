@@ -9,9 +9,10 @@ import (
 	town "gno.land/r/tavern/town"
 )
 
-// The Town Farm: pubs buy from it at 130% of the market price, farms sell
-// grain and hops to it at 70%, within daily limits per player and for the
-// whole town (all or nothing).
+// The Town Farm: pubs buy from it at 130% of the market price rising to
+// 300% as the town buys more in a day, farms sell grain and hops to it at
+// 70%, within daily limits per business (and a town limit on what it buys
+// from farms). Limits are all or nothing.
 
 // tfToday is TownFarmToday as one comparable value.
 type tfToday struct{ day, sold, bought int64 }
@@ -32,8 +33,9 @@ func marketSupplies() [4]int64 {
 
 func TestTownFarmConstants(cur realm, t *testing.T) {
 	if town.TownFarmSellBps != 13000 || town.TownFarmBuyBps != 7000 ||
-		town.TownFarmDailySellGlobal != 300 || town.TownFarmDailyBuyGlobal != 600 ||
-		town.TownFarmDailyPerPlayer != 60 {
+		town.TownFarmSellMaxBps != 30000 || town.TownFarmSellRampUnits != 300 ||
+		town.TownFarmDailyBuyGlobal != 600 || town.TownFarmDailyPerPlayer != 60 ||
+		town.TownFarmDailyBuyPerPlayer != 120 || town.MaxBuyQty != 100 {
 		t.Fatalf("town farm constants changed")
 	}
 }
@@ -317,72 +319,53 @@ func TestBuyGoodPaysTownFarmSellPrice(cur realm, t *testing.T) {
 		if tf := townFarmToday(); tf != (tfToday{day, 0, 0}) {
 			t.Fatalf("setup: town farm already traded today: %+v", tf)
 		}
-		limit := int64(300)
+		ramp := int64(300)
 		if shortage {
-			limit = 150
+			ramp = 150
 		}
-		// pubs buy 60 grain each (at most 342 cg a unit at any supply, so it
-		// fits the start gold) until the town limit has 30 left
-		var pubs [6]address
-		bought := int64(0)
-		n := 0
-		for bought+60 <= limit-30 {
-			pubs[n] = user("tf-buy-" + string(rune('a'+n)) + ufmtBool(shortage))
-			testing.SetRealm(testing.NewUserRealm(pubs[n]))
+		// pubs buy 20 grain each (at most 3 x 342 cg a unit, so it fits the
+		// start gold) until the town bought past the ramp: the price climbs
+		// to 300% of the market and nobody is refused
+		sold := int64(0)
+		for n := 0; sold < ramp+40; n++ {
+			p := user("tf-buy-" + string(rune('a'+n)) + ufmtBool(shortage))
+			testing.SetRealm(testing.NewUserRealm(p))
 			town.CreateTavern(cross(cur), "Buyer Inn")
-			before := town.GetTavern(pubs[n].String())
+			before := town.GetTavern(p.String())
 			price := town.GoodPriceCg(town.GoodGrain)
-			unit := townmath.TownFarmSellCg(price, 13000)
+			s := sold
+			if s > ramp {
+				s = ramp
+			}
+			bps := 13000 + 17000*s/ramp
+			if got := town.TownFarmSellBpsToday(); got != bps {
+				t.Fatalf("sell bps %d after %d sold, want %d", got, sold, bps)
+			}
+			unit := townmath.TownFarmSellCg(price, bps)
 			s0 := marketSupplies()
-			town.BuyGood(cross(cur), town.GoodGrain, 60)
-			g := town.GetTavern(pubs[n].String())
-			if unit <= price || g.GoldCg != before.GoldCg-60*unit || g.ProfitTodayCg != before.ProfitTodayCg-60*unit ||
-				g.SeasonProfitCg != before.SeasonProfitCg-60*unit || g.Inv[town.GoodGrain] != 60 ||
-				g.TFDay != day || g.TFBought != 60 || g.TFSold != 0 {
-				t.Fatalf("buy 60 at %d (market %d): %+v -> %+v", unit, price, *before, *g)
+			_, d0 := town.GoldFlow()
+			town.BuyGood(cross(cur), town.GoodGrain, 20)
+			g := town.GetTavern(p.String())
+			if unit <= price || g.GoldCg != before.GoldCg-20*unit || g.ProfitTodayCg != before.ProfitTodayCg-20*unit ||
+				g.SeasonProfitCg != before.SeasonProfitCg-20*unit || g.Inv[town.GoodGrain] != 20 ||
+				g.TFDay != day || g.TFBought != 20 || g.TFSold != 0 {
+				t.Fatalf("buy 20 at %d (market %d): %+v -> %+v", unit, price, *before, *g)
+			}
+			if _, d1 := town.GoldFlow(); d1 != d0+20*unit {
+				t.Fatalf("destroyed %d -> %d, want +%d", d0, d1, 20*unit)
 			}
 			want := s0
-			want[town.GoodGrain] -= 60
+			want[town.GoodGrain] -= 20
 			if marketSupplies() != want {
 				t.Fatalf("supplies %v, want %v", marketSupplies(), want)
 			}
-			bought += 60
-			if tf := townFarmToday(); tf != (tfToday{day, bought, 0}) {
-				t.Fatalf("town farm today %+v, want %d sold", tf, bought)
+			sold += 20
+			if tf := townFarmToday(); tf != (tfToday{day, sold, 0}) {
+				t.Fatalf("town farm today %+v, want %d sold", tf, sold)
 			}
-			// per player: 60 a day
-			g0, tf0, s1 := town.GetTavern(pubs[n].String()), townFarmToday(), marketSupplies()
-			abortsContains(t, "town: town farm limit reached", func() { town.BuyGood(cross(cur), town.GoodHops, 1) })
-			if !sameAll(g0, town.GetTavern(pubs[n].String())) || townFarmToday() != tf0 || marketSupplies() != s1 {
-				t.Fatalf("refused buy changed state")
-			}
-			n++
 		}
-		if rem := limit - 30 - bought; rem > 0 {
-			mid := user("tf-buy-mid" + ufmtBool(shortage))
-			testing.SetRealm(testing.NewUserRealm(mid))
-			town.CreateTavern(cross(cur), "Mid Inn")
-			town.BuyGood(cross(cur), town.GoodGrain, rem)
-			bought += rem
-		}
-		if tf := townFarmToday(); tf != (tfToday{day, limit - 30, 0}) {
-			t.Fatalf("town farm today %+v, want %d sold", tf, limit-30)
-		}
-		// the last pub: 31 refused (30 would fit), 30 fine, then the town is full
-		last := user("tf-buy-last" + ufmtBool(shortage))
-		testing.SetRealm(testing.NewUserRealm(last))
-		town.CreateTavern(cross(cur), "Last Inn")
-		g0, tf0, s0 := town.GetTavern(last.String()), townFarmToday(), marketSupplies()
-		abortsContains(t, "town: town farm limit reached", func() { town.BuyGood(cross(cur), town.GoodGrain, 31) })
-		if !sameAll(g0, town.GetTavern(last.String())) || townFarmToday() != tf0 || marketSupplies() != s0 {
-			t.Fatalf("refused buy of 31 changed state")
-		}
-		town.BuyGood(cross(cur), town.GoodGrain, 30)
-		g0, tf0, s0 = town.GetTavern(last.String()), townFarmToday(), marketSupplies()
-		abortsContains(t, "town: town farm limit reached", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
-		if !sameAll(g0, town.GetTavern(last.String())) || townFarmToday() != tf0 || marketSupplies() != s0 ||
-			tf0 != (tfToday{day, limit, 0}) || g0.TFBought != 30 {
-			t.Fatalf("full town: %+v %+v", tf0, *g0)
+		if town.TownFarmSellBpsToday() != 30000 {
+			t.Fatalf("past the ramp: bps %d, want 30000", town.TownFarmSellBpsToday())
 		}
 	}
 
@@ -538,4 +521,215 @@ func TestTownFarmRoles(cur realm, t *testing.T) {
 	if !sameAll(fb, town.GetTavern(f.String())) {
 		t.Fatalf("farm changed")
 	}
+}
+
+// The sell price ramps from 130% to 300% of the market over
+// TownFarmSellRampUnits units a day (half of them on a shortage day).
+func TestSellRampRaisesPrice(cur realm, t *testing.T) {
+	for _, shortage := range []bool{false, true} {
+		ramp := int64(300)
+		if shortage {
+			ramp = 150
+		}
+		prev := int64(0)
+		for sold := int64(-5); sold <= 2*ramp; sold++ {
+			got := town.TownFarmSellBpsAt(sold, shortage)
+			s := sold
+			if s < 0 {
+				s = 0
+			}
+			if s > ramp {
+				s = ramp
+			}
+			if want := 13000 + 17000*s/ramp; got != want {
+				t.Fatalf("shortage %v sold %d: bps %d, want %d", shortage, sold, got, want)
+			}
+			if got < prev || got < 13000 || got > 30000 {
+				t.Fatalf("shortage %v sold %d: bps %d (prev %d)", shortage, sold, got, prev)
+			}
+			prev = got
+		}
+		if town.TownFarmSellBpsAt(0, shortage) != 13000 || town.TownFarmSellBpsAt(ramp, shortage) != 30000 ||
+			town.TownFarmSellBpsAt(1<<62, shortage) != 30000 {
+			t.Fatalf("shortage %v: ramp ends wrong", shortage)
+		}
+	}
+	if town.TownFarmSellBpsAt(75, true) != 21500 || town.TownFarmSellBpsAt(150, false) != 21500 ||
+		town.TownFarmSellBpsAt(150, true) != 30000 {
+		t.Fatalf("a shortage day must ramp twice as fast")
+	}
+	// at 300% the unit price is exactly 3 x market (townmath clamps at 30000)
+	for _, p := range []int64{131, 200, 263, 460} {
+		if townmath.TownFarmSellCg(p, town.TownFarmSellBpsAt(1000, false)) != 3*p {
+			t.Fatalf("market %d at the top of the ramp", p)
+		}
+	}
+	// the realm's live value follows the formula
+	_, sold, _ := town.TownFarmToday()
+	if town.TownFarmSellBpsToday() != town.TownFarmSellBpsAt(sold, town.EventToday().Kind == townmath.EventShortage) {
+		t.Fatalf("TownFarmSellBpsToday differs from the formula")
+	}
+}
+
+// Throwaway pubs buying all they can only make grain dearer: an honest pub
+// is never refused by a town-wide limit.
+func TestDustPubsCannotDenyGrain(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := (town.CurrentGameHour()/24+1)*24 + 3
+	day := h / 24
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+	if tf := townFarmToday(); tf != (tfToday{day, 0, 0}) {
+		t.Fatalf("setup: town farm already traded today: %+v", tf)
+	}
+
+	paid, base, qty := int64(0), int64(0), int64(0)
+	for i := 0; i < 5; i++ {
+		a := user("dust-pub-" + string(rune('a'+i)))
+		testing.SetRealm(testing.NewUserRealm(a))
+		town.CreateTavern(cross(cur), "Dust Inn")
+		// orders of 20 up to the 120 a day, while the gold lasts
+		for j := 0; j < 6; j++ {
+			market := town.GoodPriceCg(town.GoodGrain)
+			cost := 20 * townmath.TownFarmSellCg(market, town.TownFarmSellBpsToday())
+			g := town.GetTavern(a.String())
+			if cost > g.GoldCg {
+				abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodGrain, 20) })
+				break
+			}
+			_, d0 := town.GoldFlow()
+			town.BuyGood(cross(cur), town.GoodGrain, 20)
+			if _, d1 := town.GoldFlow(); d1-d0 != cost || town.GetTavern(a.String()).GoldCg != g.GoldCg-cost {
+				t.Fatalf("attacker %d paid %d, destroyed +%d", i, cost, d1-d0)
+			}
+			paid += cost
+			base += 20 * townmath.TownFarmSellCg(market, 13000)
+			qty += 20
+		}
+	}
+	if _, sold, _ := town.TownFarmToday(); sold != qty || qty < 100 {
+		t.Fatalf("setup: attackers bought %d (town says %d)", qty, sold)
+	}
+	if paid <= base {
+		t.Fatalf("attackers paid %d, no more than the base price %d", paid, base)
+	}
+	// an honest pub still buys, at the ramped price
+	o := user("dust-honest")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Honest Inn")
+	market := town.GoodPriceCg(town.GoodGrain)
+	unit := townmath.TownFarmSellCg(market, town.TownFarmSellBpsToday())
+	if unit <= townmath.TownFarmSellCg(market, 13000) {
+		t.Fatalf("setup: the ramp did not move (%d)", unit)
+	}
+	_, d0 := town.GoldFlow()
+	town.BuyGood(cross(cur), town.GoodGrain, 12)
+	g := town.GetTavern(o.String())
+	if _, d1 := town.GoldFlow(); g.Inv[town.GoodGrain] != 12 || g.GoldCg != town.GetParams().StartGoldCg-12*unit || d1-d0 != 12*unit {
+		t.Fatalf("honest pub: %+v (unit %d)", *g, unit)
+	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// A pub buys at most 120 units a day from the Town Farm, grain and hops
+// together, all or nothing; the limit is checked before the gold.
+func TestBuyGoodPerPlayerCap120(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := (town.CurrentGameHour()/24+1)*24 + 3
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+	if tf := townFarmToday(); tf != (tfToday{h / 24, 0, 0}) {
+		t.Fatalf("setup: town farm already traded today: %+v", tf)
+	}
+
+	o := user("cap120-pub")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Cap Inn")
+	town.BuyGood(cross(cur), town.GoodGrain, 60)
+	refuse := func(good int, qty int64, msg string) {
+		g0, tf0, s0 := town.GetTavern(o.String()), townFarmToday(), marketSupplies()
+		abortsContains(t, msg, func() { town.BuyGood(cross(cur), good, qty) })
+		if !sameAll(g0, town.GetTavern(o.String())) || townFarmToday() != tf0 || marketSupplies() != s0 {
+			t.Fatalf("refused buy of %d changed state", qty)
+		}
+	}
+	// 60 + 61 > 120 (grain and hops count together): refused by the limit,
+	// although the pub could not pay for it either
+	refuse(town.GoodHops, 61, "town farm limit reached")
+	refuse(town.GoodGrain, 61, "town farm limit reached")
+	// 60 more fits the limit: only the gold can refuse it
+	g := town.GetTavern(o.String())
+	cost := 60 * townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodHops), town.TownFarmSellBpsToday())
+	if cost > g.GoldCg {
+		refuse(town.GoodHops, 60, "not enough gold")
+		// a smaller order up to exactly 120 is still fine
+		town.BuyGood(cross(cur), town.GoodGrain, 10)
+		refuse(town.GoodGrain, 51, "town farm limit reached")
+	} else {
+		town.BuyGood(cross(cur), town.GoodHops, 60)
+		refuse(town.GoodGrain, 1, "town farm limit reached")
+	}
+	if g := town.GetTavern(o.String()); g.TFBought != g.Inv[town.GoodGrain]+g.Inv[town.GoodHops] || g.TFBought > 120 {
+		t.Fatalf("pub counters %+v", *g)
+	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// The ramp starts again at 130% each game day.
+func TestRampResetsOnNewDay(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := (town.CurrentGameHour()/24+1)*24 + 3
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+	if tf := townFarmToday(); tf != (tfToday{h / 24, 0, 0}) {
+		t.Fatalf("setup: town farm already traded today: %+v", tf)
+	}
+
+	o := user("ramp-reset-pub")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Ramp Inn")
+	town.BuyGood(cross(cur), town.GoodGrain, 40)
+	shortage := town.EventToday().Kind == townmath.EventShortage
+	if got := town.TownFarmSellBpsToday(); got != town.TownFarmSellBpsAt(40, shortage) || got <= 13000 {
+		t.Fatalf("after 40 sold: bps %d", got)
+	}
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h+24), 0)
+	testing.SetContext(ctx)
+	if got := town.TownFarmSellBpsToday(); got != 13000 {
+		t.Fatalf("next day before trades: bps %d, want 13000", got)
+	}
+	town.Settle(cross(cur), o.String()) // the day's sales first, so the buy settles nothing
+	g0 := town.GetTavern(o.String())
+	market := town.GoodPriceCg(town.GoodGrain)
+	town.BuyGood(cross(cur), town.GoodGrain, 5)
+	g := town.GetTavern(o.String())
+	if want := g0.GoldCg - 5*townmath.TownFarmSellCg(market, 13000); g.GoldCg != want || g.TFBought != 5 {
+		t.Fatalf("next day buy at 130%%: gold %d, want %d (%+v)", g.GoldCg, want, *g)
+	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
 }

@@ -155,9 +155,9 @@ func TestBuyGoodValidation(cur realm, t *testing.T) {
 }
 
 // Town grain is at most 230 cg (supply >= 1000 of 3000), 299 at the Town
-// Farm's 130%, so 60 grain (the daily limit per player) always fits the
-// 24000 cg start gold. The calm-market loops also skip shortage days (the
-// Town Farm's daily sales are halved on them).
+// Farm's opening 130%, so 60 grain fits the 24000 cg start gold on a day
+// the town has not bought much yet. The calm-market loops also skip
+// shortage days (the Town Farm's price ramps twice as fast on them).
 const calmGrainSupply int64 = 1000
 
 func TestBuyGoodCharges(cur realm, t *testing.T) {
@@ -194,7 +194,8 @@ func TestBuyGoodCharges(cur realm, t *testing.T) {
 	}
 	for _, q := range []int64{59, 1} {
 		before := town.GetTavern(o.String())
-		price := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), 13000)
+		// the Town Farm price at today's ramp (what the town bought today)
+		price := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsToday())
 		supply := town.MarketSupply(town.GoodGrain)
 		if q*price > before.GoldCg {
 			t.Fatalf("setup: %d grain at %d cg exceeds gold %d", q, price, before.GoldCg)
@@ -208,16 +209,16 @@ func TestBuyGoodCharges(cur realm, t *testing.T) {
 		if town.MarketSupply(town.GoodGrain) != supply-q {
 			t.Fatalf("supply %d, want %d", town.MarketSupply(town.GoodGrain), supply-q)
 		}
-		if townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), 13000) < price {
+		if townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsToday()) < price {
 			t.Fatalf("buying made grain cheaper")
 		}
 		if after.Stock != before.Stock || after.PriceCg != before.PriceCg {
 			t.Fatalf("buy changed stock or price")
 		}
 	}
-	// 60 bought today: the daily limit per player refuses one more
+	// 60 bought today: the daily limit per player (120) refuses 61 more
 	before := town.GetTavern(o.String())
-	abortsContains(t, "town farm limit reached", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
+	abortsContains(t, "town farm limit reached", func() { town.BuyGood(cross(cur), town.GoodGrain, 61) })
 	if !sameTavern(before, town.GetTavern(o.String())) {
 		t.Fatalf("refused buy changed state")
 	}
