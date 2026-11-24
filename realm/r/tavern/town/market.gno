@@ -89,6 +89,7 @@ func buyGood(actor address, good int, qty int64) {
 	}
 	rollTownFarmDay(t, day)
 	t.GoldCg -= cost
+	goldDestroyedCg += cost
 	t.ProfitTodayCg -= cost
 	t.SeasonProfitCg -= cost
 	t.Inv[good] += qty
@@ -130,6 +131,7 @@ func sellGood(actor address, good int, qty int64) {
 	pay := qty * townmath.TownFarmBuyCg(GoodPriceCg(good), TownFarmBuyBps)
 	rollTownFarmDay(t, day)
 	t.GoldCg += pay
+	goldCreatedCg += pay
 	t.Inv[good] -= qty
 	t.TFSold += qty
 	tfBoughtGlobal += qty

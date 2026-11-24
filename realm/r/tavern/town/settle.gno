@@ -200,6 +200,7 @@ func settleTavern(t *Tavern) {
 			}
 			tax := townmath.MulBps(t.GoldCg, bps)
 			t.GoldCg -= tax
+			goldDestroyedCg += tax
 			profit -= tax
 			t.LastTaxDay = day + 1
 		}
@@ -219,6 +220,7 @@ func settleTavern(t *Tavern) {
 			StaffBps: townmath.BpsOne,
 		})
 		t.GoldCg += out.RevenueCg
+		goldCreatedCg += out.RevenueCg
 		t.Stock = out.StockLeft
 		t.Rep = out.RepAfter
 		profit += out.RevenueCg

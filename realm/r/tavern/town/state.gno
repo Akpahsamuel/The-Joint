@@ -122,6 +122,12 @@ var (
 	tfDay          int64
 	tfSoldGlobal   int64
 	tfBoughtGlobal int64
+	// Gold flow (centigold): all gold the game created (customer revenue,
+	// Town Farm purchases from farms) and destroyed (tax, hires, Town Farm
+	// sales to pubs). Start capital is the baseline and is not counted, so
+	// the sum of all GoldCg = businesses * StartGoldCg + created - destroyed.
+	goldCreatedCg   int64
+	goldDestroyedCg int64
 )
 
 func init(cur realm) {

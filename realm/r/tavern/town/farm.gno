@@ -109,6 +109,31 @@ func RecountPriceWeight(limit int) int64 {
 	return sum
 }
 
+// GoldFlow returns all gold (centigold) the game has created (customer
+// revenue, Town Farm purchases from farms) and destroyed (tax, hires, Town
+// Farm sales to pubs). Start capital is not counted: the gold of all
+// businesses is businesses * StartGoldCg + created - destroyed. Read-only.
+func GoldFlow() (created, destroyed int64) {
+	return goldCreatedCg, goldDestroyedCg
+}
+
+// RecountGold sums GoldCg over the stored businesses (pubs and farms),
+// visiting at most limit of them (clamped to 1..2000). Read-only.
+func RecountGold(limit int) int64 {
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > maxRecount {
+		limit = maxRecount
+	}
+	sum := int64(0)
+	taverns.IterateByOffset(0, limit, func(_ string, v any) bool {
+		sum += v.(*Tavern).GoldCg
+		return false
+	})
+	return sum
+}
+
 // pubWeight is a pub's pull on the customer pool, measured against the fixed
 // ReferencePriceCg. Ads are not counted yet (level 0).
 func pubWeight(t *Tavern) int64 {

@@ -114,6 +114,7 @@ func hire(actor address) {
 		panic("town: not enough gold")
 	}
 	t.GoldCg -= HireCostCg
+	goldDestroyedCg += HireCostCg
 	t.ProfitTodayCg -= HireCostCg
 	t.SeasonProfitCg -= HireCostCg
 	t.HasBarmaid = true
