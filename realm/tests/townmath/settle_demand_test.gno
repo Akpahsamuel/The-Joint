@@ -95,6 +95,9 @@ func TestSettleRangeDemandCap(t *testing.T) {
 	eq(t, "RevenueCg", out.RevenueCg, 60000)
 	eq(t, "StockLeft", out.StockLeft, 0)
 	eq(t, "UnservedStock", out.UnservedStock, 140)
+	// Hours 1-10 give +2 each (+20); hours 11-24 give 14 * -8 (-112).
+	eq(t, "RepDelta", out.RepDelta, -92)
+	eq(t, "RepAfter", out.RepAfter, 268)
 }
 
 func TestSettleRangeDemandEmpty(t *testing.T) {
