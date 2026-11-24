@@ -44,9 +44,10 @@ func GetTavern(owner string) *Tavern {
 	return &c
 }
 
-// TavernCount returns the number of businesses (pubs and farms).
+// TavernCount returns the number of pubs (farms are not counted). Use
+// TownStats for both the pub and the farm count.
 func TavernCount() int {
-	return taverns.Size()
+	return int(pubCount)
 }
 
 func validateName(name string) {

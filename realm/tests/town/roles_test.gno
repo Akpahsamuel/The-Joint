@@ -49,6 +49,7 @@ func checkRecount(t *testing.T) {
 func TestCreateFarmOK(cur realm, t *testing.T) {
 	now := town.CurrentGameHour()
 	count := town.TavernCount()
+	_, farms0, _, _ := town.TownStats()
 	fa := user("farm-ok")
 	testing.SetRealm(testing.NewUserRealm(fa))
 	town.CreateFarm(cross(cur), "Green Acres")
@@ -70,8 +71,11 @@ func TestCreateFarmOK(cur realm, t *testing.T) {
 		town.ReferencePriceCg != 600 || town.FarmStartPlots > townmath.MaxFarmPlots {
 		t.Fatalf("role constants changed")
 	}
-	if town.TavernCount() != count+1 {
-		t.Fatalf("count = %d, want %d", town.TavernCount(), count+1)
+	// TavernCount counts pubs only: a farm leaves it unchanged
+	pubs, farms, _, _ := town.TownStats()
+	if town.TavernCount() != count || int(pubs) != count || farms != farms0+1 {
+		t.Fatalf("pub count %d (want %d), stats pubs %d farms %d (want farms %d)",
+			town.TavernCount(), count, pubs, farms, farms0+1)
 	}
 	checkRecount(t)
 }
@@ -297,10 +301,11 @@ func TestRecountMatchesIncremental(cur realm, t *testing.T) {
 	town.CreateFarm(cross(cur), "Recount C")
 	checkRecount(t)
 
-	// let hours pass so settlement moves reputation, then settle both pubs
+	// let a full game day pass: A (price 450, 18 ale, no brewing) sells out
+	// and turns customers away, so settlement must move its reputation
 	start := town.CurrentGameHour()
 	ctx := testing.GetContext()
-	ctx.Time = time.Unix(hourUnix(start+7), 0)
+	ctx.Time = time.Unix(hourUnix(start+24), 0)
 	testing.SetContext(ctx)
 	repA := town.GetTavern(a.String()).Rep
 	town.Settle(cross(cur), a.String())
@@ -308,7 +313,7 @@ func TestRecountMatchesIncremental(cur realm, t *testing.T) {
 	town.Settle(cross(cur), c.String())
 	ga := town.GetTavern(a.String())
 	if ga.Rep == repA {
-		t.Logf("note: rep of A did not move (%d)", repA)
+		t.Fatalf("setup: rep of A did not move (%d), the recount check proves nothing", repA)
 	}
 	if ga.Weight != expectWeight(ga.PriceCg, ga.Rep, ga.Seats, ga.HasBarmaid) {
 		t.Fatalf("A weight %d stale after settle (rep %d)", ga.Weight, ga.Rep)
@@ -340,8 +345,8 @@ func TestRecountStatsLimitClamp(cur realm, t *testing.T) {
 	if p0 != p1 || f0 != f1 || w0 != w1 || pr0 != pr1 {
 		t.Fatalf("RecountStats(5000) != RecountStats(2000)")
 	}
-	if int(p0+f0) != town.TavernCount() {
-		t.Fatalf("recount saw %d businesses, have %d", p0+f0, town.TavernCount())
+	if int(p0) != town.TavernCount() {
+		t.Fatalf("recount saw %d pubs, TavernCount %d", p0, town.TavernCount())
 	}
 }
 
