@@ -21,6 +21,9 @@ const (
 	MaxCrew = 3
 	// RestHours is how long a day off lasts: no bonus until then.
 	RestHours int64 = 12
+	// BonusSampleHour is the hour of day whose mood a settle uses for every
+	// hour of that game day (clamped into the hours the settle credits).
+	BonusSampleHour int64 = 20
 )
 
 // crewKeyWidth is the zero-padded width of crewHome keys (as in the
@@ -32,6 +35,10 @@ var (
 	// owner whose crew it is in. About 2 KB of deposit per entry, paid by
 	// the assigner and refunded when the entry is removed on unassign.
 	crewHome avl.Tree
+	// Cross-realm reads made by settlements (read-only counters for tests
+	// and audits): villagers.GetVillager and villagers.OwnerOf calls.
+	crewVillagerReads int64
+	crewOwnerReads    int64
 )
 
 // AssignVillager puts one of the caller's villagers in the caller's pub
@@ -188,6 +195,12 @@ func VillagerHome(id string) string {
 	return v.(string)
 }
 
+// CrewReads returns how many villagers.GetVillager and villagers.OwnerOf
+// calls settlements have made in total. Read-only.
+func CrewReads() (villagerReads, ownerReads int64) {
+	return crewVillagerReads, crewOwnerReads
+}
+
 // assertOwnCrew aborts unless id is in t's crew and actor owns it; it
 // returns the slot.
 func assertOwnCrew(t *Tavern, actor address, id string) int {
@@ -242,4 +255,79 @@ func canonicalID(id string) bool {
 // crewKey is the crewHome key of a canonical id.
 func crewKey(id string) string {
 	return "000000000000"[len(id):] + id
+}
+
+// crewMember is what a settle reads once about one crew slot.
+type crewMember struct {
+	active  bool // in the crew and still owned by the pub owner
+	restTo  int64
+	loyalty int64
+	needs   townmath.Needs
+	mods    townmath.TraitMods
+	needsAt int64
+}
+
+// loadCrew reads t's crew once for a settle: one villagers.OwnerOf per
+// filled slot, and one villagers.GetVillager per villager the pub owner
+// still owns (at most MaxCrew of each, none for an empty crew). It reports
+// whether any member is active.
+func loadCrew(t *Tavern, crew *[MaxCrew]crewMember) bool {
+	found := false
+	for i := 0; i < MaxCrew; i++ {
+		id := t.Crew[i]
+		if id == "" {
+			continue
+		}
+		crewOwnerReads++
+		if villagers.OwnerOf(id) != t.Owner {
+			continue // transferred: stale, brings nothing
+		}
+		crewVillagerReads++
+		v := villagers.GetVillager(id)
+		crew[i] = crewMember{
+			active:  true,
+			restTo:  t.CrewRestUntil[i],
+			loyalty: v.Loyalty,
+			needs:   v.Needs,
+			mods:    villagers.CombinedMods(v.Traits),
+			needsAt: v.NeedsAt,
+		}
+		found = true
+	}
+	return found
+}
+
+// dayMoods sets each active member's mood for the game day whose credited
+// hours are from..to: the mood at hour BonusSampleHour of that day, clamped
+// into from..to.
+func dayMoods(crew *[MaxCrew]crewMember, moods *[MaxCrew]int, day, from, to int64) {
+	sample := day*24 + BonusSampleHour
+	if sample < from {
+		sample = from
+	}
+	if sample > to {
+		sample = to
+	}
+	for i := 0; i < MaxCrew; i++ {
+		m := crew[i]
+		if !m.active {
+			continue
+		}
+		moods[i] = townmath.Mood(townmath.Decay(m.needs, m.mods, sample-m.needsAt))
+	}
+}
+
+// crewBonus is the extra customers t's active crew brings in game hour h:
+// the sum of townmath.RegularBonus over members not resting at h.
+func crewBonus(crew *[MaxCrew]crewMember, moods *[MaxCrew]int, h int64) int64 {
+	hod := int(h % 24)
+	sum := int64(0)
+	for i := 0; i < MaxCrew; i++ {
+		m := crew[i]
+		if !m.active || h < m.restTo {
+			continue
+		}
+		sum += townmath.RegularBonus(moods[i], m.loyalty, hod)
+	}
+	return sum
 }

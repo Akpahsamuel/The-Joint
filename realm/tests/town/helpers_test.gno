@@ -140,13 +140,29 @@ func expectMilli(v poolView, weight, from, now int64) []int64 {
 // share of each hour.
 func checkSettled(t *testing.T, v poolView, before, after *town.Tavern, hours int64) []int64 {
 	t.Helper()
-	now := after.LastHour
+	return checkSettledBonus(t, v, before, after, hours, nil)
+}
+
+// settledWant is what a settle must produce (see expectSettled).
+type settledWant struct {
+	gold, stock, rep, carry, today, dayStart, season, score, taxDay int64
+	dem, milli                                                    []int64
+}
+
+// expectSettled computes the settle of before for the last hours game hours
+// up to now, with the pool view v and bonus[i] extra customers in hour
+// now-hours+1+i, added after the carry step (nil: none).
+func expectSettled(t *testing.T, v poolView, before *town.Tavern, hours, now int64, bonus []int64) settledWant {
+	t.Helper()
 	from := now - hours + 1
 	milli := expectMilli(v, before.Weight, from, now)
 	carry := before.Carry
 	dem := make([]int64, len(milli))
 	for i := 0; i < len(milli); i++ {
 		dem[i], carry = townmath.CarryDemand(milli[i], carry)
+		if bonus != nil {
+			dem[i] += bonus[i]
+		}
 	}
 	seats := before.Seats
 	if seats < 0 {
@@ -200,11 +216,20 @@ func checkSettled(t *testing.T, v poolView, before, after *town.Tavern, hours in
 	if h <= now {
 		t.Fatalf("setup: %d hours span more than 3 game days", hours)
 	}
-	if after.GoldCg != gold || after.Stock != stock || after.Rep != rep || after.Carry != carry ||
-		after.ProfitTodayCg != today || after.SeasonProfitCg != season ||
-		after.SeasonScore != score || after.ScoreDayStart != dayStart || after.LastTaxDay != taxDay {
+	return settledWant{gold: gold, stock: stock, rep: rep, carry: carry, today: today, dayStart: dayStart,
+		season: season, score: score, taxDay: taxDay, dem: dem, milli: milli}
+}
+
+// checkSettledBonus is checkSettled with bonus[i] extra customers in the
+// i-th settled hour, added after the carry step (nil: none).
+func checkSettledBonus(t *testing.T, v poolView, before, after *town.Tavern, hours int64, bonus []int64) []int64 {
+	t.Helper()
+	w := expectSettled(t, v, before, hours, after.LastHour, bonus)
+	if after.GoldCg != w.gold || after.Stock != w.stock || after.Rep != w.rep || after.Carry != w.carry ||
+		after.ProfitTodayCg != w.today || after.SeasonProfitCg != w.season ||
+		after.SeasonScore != w.score || after.ScoreDayStart != w.dayStart || after.LastTaxDay != w.taxDay {
 		t.Fatalf("settled tavern = %+v\nwant gold %d stock %d rep %d carry %d today %d season %d score %d dayStart %d taxDay %d (demand %v)",
-			*after, gold, stock, rep, carry, today, season, score, dayStart, taxDay, dem)
+			*after, w.gold, w.stock, w.rep, w.carry, w.today, w.season, w.score, w.dayStart, w.taxDay, w.dem)
 	}
 	if after.PriceCg != before.PriceCg || after.Inv != before.Inv || after.Seats != before.Seats ||
 		after.HasBarmaid != before.HasBarmaid || after.Owner != before.Owner || after.Name != before.Name {
@@ -213,7 +238,7 @@ func checkSettled(t *testing.T, v poolView, before, after *town.Tavern, hours in
 	if after.Weight != expectWeight(after.PriceCg, after.Rep, after.Seats, after.HasBarmaid) {
 		t.Fatalf("weight %d not recomputed after settle", after.Weight)
 	}
-	return milli
+	return w.milli
 }
 
 // sumOf adds up a slice.

@@ -155,7 +155,8 @@ func NextSeasonScore(oldScore, dayStartScore, seasonProfitCg, rep int64) int64 {
 // or a LastHour ahead of the clock, credit nothing. Each missed hour's
 // customers are t's share of that hour's town pool (see ring.gno), from the
 // ring snapshot of that hour or the last known one before it; fractions of a
-// customer carry over in t.Carry. Staff is part of the weight, so the
+// customer carry over in t.Carry. The crew's regulars (crewBonus) are added
+// to each hour's whole customers after the carry step. Staff is part of the weight, so the
 // demand is not scaled again here. A dormant pub earns nothing and is left
 // unchanged, so an own action can still be refused after the settle without
 // having changed it (see settleDormant).
@@ -193,6 +194,11 @@ func settleTavern(t *Tavern) {
 	}
 	known := lastKnownSnapshot(&rg, h)
 	var calc poolCalc
+	// The crew is read once per settle (at most MaxCrew OwnerOf and
+	// GetVillager reads, none for an empty crew).
+	var crew [MaxCrew]crewMember
+	var moods [MaxCrew]int
+	hasCrew := loadCrew(t, &crew)
 	// 24 hours span at most 2 game days; the bound is a safety net
 	for i := 0; i < 3 && h <= now; i++ {
 		day := h / 24
@@ -219,11 +225,18 @@ func settleTavern(t *Tavern) {
 			t.LastTaxDay = day + 1
 		}
 		n := end - h + 1 // 1..24
+		if hasCrew {
+			dayMoods(&crew, &moods, day, h, end)
+		}
 		demands := make([]int64, n)
 		for j := int64(0); j < n; j++ {
 			known = snapshotFor(&rg, h+j, known)
 			milli := calc.shareMilli(int((h+j)%24), known, t.Weight, ev.BoostBps)
 			demands[j], t.Carry = townmath.CarryDemand(milli, t.Carry)
+			if hasCrew {
+				// regulars come on top of the pool share, after the carry
+				demands[j] += crewBonus(&crew, &moods, h+j)
+			}
 		}
 		out := townmath.SettleRangeDemand(demands, townmath.SettleIn{
 			PriceCg:  t.PriceCg,
