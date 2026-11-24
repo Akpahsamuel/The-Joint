@@ -528,8 +528,10 @@ func TestFarmHourlySettlesEqualOneSettle(cur realm, t *testing.T) {
 	b := town.GetTavern(once.String()).Inv[town.GoodGrain]
 	// 23 hours at 1.5 a plot-hour: 34.5 units, 34 stored either way
 	_, want, _ := townmath.HarvestCarry(1, townmath.CropGrain, 23, town.FarmStartGrain, town.FarmStorageCap, town.FarmShortageYieldBps, 0)
-	if b != want || a-b > 1 || b-a > 1 {
-		t.Fatalf("hourly settles %d, one settle %d (want %d)", a, b, want)
+	// with the carried remainder the two paths are exactly equal
+	if a != b || b != want || town.GetTavern(often.String()).Carry != town.GetTavern(once.String()).Carry {
+		t.Fatalf("hourly settles %d (carry %d), one settle %d (carry %d), want %d", a,
+			town.GetTavern(often.String()).Carry, b, town.GetTavern(once.String()).Carry, want)
 	}
 
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
