@@ -71,6 +71,7 @@ const (
 	HireCostCg int64 = 12000
 	MaxStock   int64 = 60
 	BrewGrain  int64 = 12 // grain used per brew
+	BrewHops   int64 = 3  // hops used per brew
 	BrewAle    int64 = 12 // ale stock made per brew
 )
 
@@ -121,8 +122,9 @@ func hire(actor address) {
 	reweigh(t, t.PriceCg)
 }
 
-// Brew turns 12 grain from the caller's inventory into 12 ale stock. It is
-// refused if stock would pass 60.
+// Brew turns 12 grain and 3 hops from the caller's inventory into 12 ale
+// stock. It is refused if grain (checked first) or hops are short, or if
+// stock would pass 60.
 func Brew(cur realm) {
 	brew(userActor(cur))
 }
@@ -135,10 +137,14 @@ func brew(actor address) {
 	if t.Inv[GoodGrain] < BrewGrain {
 		panic("town: not enough grain (a brew needs 12)")
 	}
+	if t.Inv[GoodHops] < BrewHops {
+		panic("town: not enough hops (a brew needs 3)")
+	}
 	if t.Stock+BrewAle > MaxStock {
 		panic("town: stock full (max 60)")
 	}
 	t.Inv[GoodGrain] -= BrewGrain
+	t.Inv[GoodHops] -= BrewHops
 	t.Stock += BrewAle
 }
 

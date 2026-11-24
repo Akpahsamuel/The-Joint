@@ -71,7 +71,8 @@ func MarketSupply(good int) int64 {
 // qty * townmath.TownFarmSellCg(GoodPriceCg(good), TownFarmSellBpsToday())
 // gold: the price ramps with what the town bought today (see
 // TownFarmSellBpsAt). Pubs only, at most TownFarmDailyBuyPerPlayer units a
-// day per pub. Direct user call only.
+// day per pub. Grain and hops only (ale is brewed, mead is not sold).
+// Direct user call only.
 func BuyGood(cur realm, good int, qty int64) {
 	buyGood(userActor(cur), good, qty)
 }
@@ -80,6 +81,9 @@ func BuyGood(cur realm, good int, qty int64) {
 func buyGood(actor address, good int, qty int64) {
 	assertNotPaused()
 	assertGood(good)
+	if good != GoodGrain && good != GoodHops {
+		panic("town: grain and hops only")
+	}
 	assertQty(qty)
 	t := mustTavern(actor.String())
 	assertPub(t)

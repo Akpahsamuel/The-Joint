@@ -144,9 +144,15 @@ func TestBuyGoodValidation(cur realm, t *testing.T) {
 	for _, g := range []int{-1, 4, 9, 1 << 30} {
 		abortsContains(t, "unknown good", func() { town.BuyGood(cross(cur), g, 1) })
 	}
-	// 60 mead (the daily Town Farm limit per player) at 130% of at least
-	// 723 cg costs far more than 24000 cg
-	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodMead, 60) })
+	// pubs buy only grain and hops
+	for _, g := range []int{town.GoodAle, town.GoodMead} {
+		abortsContains(t, "grain and hops only", func() { town.BuyGood(cross(cur), g, 1) })
+	}
+	// a fresh pub has used none of its 120 a day, so 100 hops pass the
+	// limit; at no less than 230 cg x 130% (more as the ramp climbs) they
+	// cost at least 29900 cg, more than the 24000 cg start gold: the gold
+	// check refuses them whatever the town bought today
+	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodHops, 100) })
 	if !sameTavern(before, town.GetTavern(o.String())) || town.MarketSupply(town.GoodGrain) != supply {
 		t.Fatalf("state changed after bad buys")
 	}
@@ -227,16 +233,24 @@ func TestBuyGoodCharges(cur realm, t *testing.T) {
 	town.SetSecondsPerGameHour(cross(cur), 60)
 }
 
-// Mead costs at least 723 cg at any supply, 939 at the Town Farm's 130%, so
-// 60 (the daily limit per player) never fits 24000 cg.
+// Hops cost at least 230 cg at any supply, 299 at the Town Farm's lowest
+// 130% (the ramp only raises it), so 100 (within a fresh pub's 120 a day)
+// never fit 24000 cg, whatever the shared daily counters hold.
 func TestBuyGoodNotEnoughGold(cur realm, t *testing.T) {
 	o := user("buy-poor")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Thin Inn")
 	before := town.GetTavern(o.String())
-	supply := town.MarketSupply(town.GoodMead)
-	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodMead, 60) })
-	if !sameTavern(before, town.GetTavern(o.String())) || town.MarketSupply(town.GoodMead) != supply {
+	if before.TFBought != 0 || townmath.TownFarmSellCg(townmath.PriceFromSupply(350, 8800), 13000)*100 <= before.GoldCg {
+		t.Fatalf("setup: 100 hops would be affordable")
+	}
+	supply := town.MarketSupply(town.GoodHops)
+	tf0, tfs0, tfb0 := town.TownFarmToday()
+	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodHops, 100) })
+	if tf1, tfs1, tfb1 := town.TownFarmToday(); tf1 != tf0 || tfs1 != tfs0 || tfb1 != tfb0 {
+		t.Fatalf("refused buy moved the town farm counters")
+	}
+	if !sameTavern(before, town.GetTavern(o.String())) || town.MarketSupply(town.GoodHops) != supply {
 		t.Fatalf("state changed after unaffordable buy")
 	}
 }
@@ -296,6 +310,7 @@ func TestBrewNeedsGrain(cur realm, t *testing.T) {
 	o := user("brew-grain")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Brew Inn")
+	town.BuyGood(cross(cur), town.GoodHops, town.BrewHops) // hops are not the shortfall here
 	before := town.GetTavern(o.String())
 	abortsContains(t, "not enough grain", func() { town.Brew(cross(cur)) })
 	if !sameTavern(before, town.GetTavern(o.String())) {
@@ -310,7 +325,7 @@ func TestBrewNeedsGrain(cur realm, t *testing.T) {
 	town.BuyGood(cross(cur), town.GoodGrain, 1)
 	town.Brew(cross(cur))
 	after := town.GetTavern(o.String())
-	if after.Inv[town.GoodGrain] != 0 || after.Stock != mid.Stock+12 {
+	if after.Inv[town.GoodGrain] != 0 || after.Inv[town.GoodHops] != 0 || after.Stock != mid.Stock+12 {
 		t.Fatalf("brew: %+v", *after)
 	}
 }
@@ -351,8 +366,9 @@ func TestBrewStockCap(cur realm, t *testing.T) {
 	o := user("brew-cap")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Full Inn")
-	// buy now, while the price is known to be low (60 x <= 299 cg; 60 is the
-	// daily Town Farm limit per player and all a brew to the cap can need)
+	// buy now, while the price is known to be low (60 x <= 299 cg; all the
+	// grain five brews to the cap can need); the hops come after the ale
+	// sales below have paid for them
 	town.BuyGood(cross(cur), town.GoodGrain, 60)
 	// sell until stock is a multiple of 12 (0 at the latest), so brewing can
 	// land exactly on the cap of 60
@@ -368,10 +384,12 @@ func TestBrewStockCap(cur realm, t *testing.T) {
 	if s%12 != 0 {
 		t.Fatalf("setup: stock %d never reached a multiple of 12", s)
 	}
-	// the brew past the cap must find 12 grain left, so it fails on the cap:
-	// at stock 0 the 60 grain all go into brews, so buy 12 more the next
-	// game day (a new daily limit; with no stock nothing sells meanwhile)
+	// the brew past the cap must find 12 grain and 3 hops left, so it fails
+	// on the cap: hops for every brew plus 3; at stock 0 the 60 grain all go
+	// into brews, so buy 12 more grain and the hops the next game day (a
+	// fresh ramp; with no stock nothing sells meanwhile)
 	grain := int64(60)
+	hops := (60-s)/12*town.BrewHops + town.BrewHops
 	if s == 0 {
 		ctx = testing.GetContext()
 		ctx.Time = time.Unix(hourUnix(end+24), 0)
@@ -382,11 +400,12 @@ func TestBrewStockCap(cur realm, t *testing.T) {
 			t.Fatalf("setup: stock changed while empty")
 		}
 	}
+	town.BuyGood(cross(cur), town.GoodHops, hops)
 	for town.GetTavern(o.String()).Stock < 60 { // at most 5 brews
 		town.Brew(cross(cur))
 	}
 	full := town.GetTavern(o.String())
-	if full.Stock != 60 || full.Inv[town.GoodGrain] != grain-(60-s) {
+	if full.Stock != 60 || full.Inv[town.GoodGrain] != grain-(60-s) || full.Inv[town.GoodHops] != town.BrewHops {
 		t.Fatalf("at cap: stock %d grain %d (from stock %d)", full.Stock, full.Inv[town.GoodGrain], s)
 	}
 	abortsContains(t, "stock full", func() { town.Brew(cross(cur)) })
@@ -400,21 +419,63 @@ func TestBrewStockCap(cur realm, t *testing.T) {
 
 // A brew that would pass 60 is refused (54 + 12 > 60).
 func TestBrewWouldOverflow(cur realm, t *testing.T) {
+	// 48 grain and 12 hops need a calm market and a fresh Town Farm ramp to
+	// fit the start gold: warm up on a helper tavern, as TestBrewStockCap does
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour(), 3) // night: no sales
+	w := user("brew-overflow-warm")
+	testing.SetRealm(testing.NewUserRealm(w))
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+	town.CreateTavern(cross(cur), "Over Warm Inn")
+	calm := false
+	for d := int64(0); d <= 15; d++ {
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(h), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), w.String())
+		if town.EventToday().Kind != townmath.EventShortage && town.MarketSupply(town.GoodGrain) >= calmGrainSupply {
+			calm = true
+			break
+		}
+		h += 24
+	}
+	if !calm {
+		t.Fatalf("setup: no calm grain market within 15 game days")
+	}
+
 	o := user("brew-overflow")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Over Inn")
+	// 48 grain first (ramp 13000 up to 15720 bps), then 12 hops at the
+	// ramped price: the setup must fit the start gold on a calm day
+	gp := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsToday())
+	hp := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodHops), town.TownFarmSellBpsAt(48, false))
+	if g := town.GetTavern(o.String()).GoldCg; 48*gp+12*hp > g {
+		t.Fatalf("setup: 48 grain at %d and 12 hops at %d exceed gold %d", gp, hp, g)
+	}
 	town.BuyGood(cross(cur), town.GoodGrain, 48)
+	town.BuyGood(cross(cur), town.GoodHops, 12)
 	town.Brew(cross(cur))
 	town.Brew(cross(cur))
 	town.Brew(cross(cur))
 	tv := town.GetTavern(o.String())
-	if tv.Stock != 54 || tv.Inv[town.GoodGrain] != 12 {
+	if tv.Stock != 54 || tv.Inv[town.GoodGrain] != 12 || tv.Inv[town.GoodHops] != 3 {
 		t.Fatalf("setup: %+v", *tv)
 	}
 	abortsContains(t, "stock full", func() { town.Brew(cross(cur)) })
 	if !sameTavern(tv, town.GetTavern(o.String())) {
 		t.Fatalf("state changed after overflowing brew")
 	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
 }
 
 func TestActionsNoTavern(cur realm, t *testing.T) {
@@ -465,6 +526,7 @@ func TestActionsRejectCoins(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Coin Inn")
 	town.BuyGood(cross(cur), town.GoodGrain, 12)
+	town.BuyGood(cross(cur), town.GoodHops, 3)
 	before := town.GetTavern(o.String())
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 1000000)))
 	abortsContains(t, "no coins", func() { town.Settle(cross(cur), o.String()) })
@@ -483,6 +545,7 @@ func TestPausedRejectsActions(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Sleepy Inn")
 	town.BuyGood(cross(cur), town.GoodGrain, 12)
+	town.BuyGood(cross(cur), town.GoodHops, 3)
 	before := town.GetTavern(o.String())
 	supply := town.MarketSupply(town.GoodGrain)
 
@@ -507,5 +570,82 @@ func TestPausedRejectsActions(cur realm, t *testing.T) {
 	town.Brew(cross(cur))
 	if town.GetTavern(o.String()).Stock != before.Stock+12 {
 		t.Fatalf("brew failed after unpause")
+	}
+}
+
+func TestBrewNeedsHops(cur realm, t *testing.T) {
+	o := user("brew-hops")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Hops Inn")
+	town.BuyGood(cross(cur), town.GoodGrain, 12)
+	before := town.GetTavern(o.String())
+	abortsContains(t, "town: not enough hops", func() { town.Brew(cross(cur)) })
+	town.BuyGood(cross(cur), town.GoodHops, 2)
+	mid := town.GetTavern(o.String())
+	abortsContains(t, "town: not enough hops", func() { town.Brew(cross(cur)) })
+	if !sameTavern(mid, town.GetTavern(o.String())) || mid.Inv[town.GoodGrain] != before.Inv[town.GoodGrain] {
+		t.Fatalf("state changed after brew with 2 hops")
+	}
+	// grain is checked first: no grain and no hops reports grain
+	p := user("brew-neither")
+	testing.SetRealm(testing.NewUserRealm(p))
+	town.CreateTavern(cross(cur), "Bare Inn")
+	abortsContains(t, "town: not enough grain", func() { town.Brew(cross(cur)) })
+	town.BuyGood(cross(cur), town.GoodHops, 3)
+	abortsContains(t, "town: not enough grain", func() { town.Brew(cross(cur)) })
+}
+
+func TestBrewConsumesGrainAndHops(cur realm, t *testing.T) {
+	if town.BrewGrain != 12 || town.BrewHops != 3 || town.BrewAle != 12 {
+		t.Fatalf("brew constants changed")
+	}
+	o := user("brew-both")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Both Inn")
+	town.BuyGood(cross(cur), town.GoodGrain, 30)
+	town.BuyGood(cross(cur), town.GoodHops, 7)
+	before := town.GetTavern(o.String())
+	town.Brew(cross(cur))
+	g := town.GetTavern(o.String())
+	if g.Inv[town.GoodGrain] != 18 || g.Inv[town.GoodHops] != 4 || g.Stock != before.Stock+12 ||
+		g.GoldCg != before.GoldCg || g.Inv[town.GoodAle] != 0 || g.Inv[town.GoodMead] != 0 {
+		t.Fatalf("brew: %+v -> %+v", *before, *g)
+	}
+	town.Brew(cross(cur))
+	g = town.GetTavern(o.String())
+	if g.Inv[town.GoodGrain] != 6 || g.Inv[town.GoodHops] != 1 || g.Stock != before.Stock+24 {
+		t.Fatalf("second brew: %+v", *g)
+	}
+	abortsContains(t, "not enough grain", func() { town.Brew(cross(cur)) })
+}
+
+func TestBuyGoodGrainAndHopsOnly(cur realm, t *testing.T) {
+	o := user("buy-two-goods")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Two Goods Inn")
+	before := town.GetTavern(o.String())
+	tf0, s0, b0 := town.TownFarmToday()
+	var sup [4]int64
+	for g := 0; g < 4; g++ {
+		sup[g] = town.MarketSupply(g)
+	}
+	for _, g := range []int{town.GoodAle, town.GoodMead} {
+		for _, q := range []int64{1, 50, 100} {
+			abortsContains(t, "town: grain and hops only", func() { town.BuyGood(cross(cur), g, q) })
+		}
+	}
+	tf1, s1, b1 := town.TownFarmToday()
+	if !sameTavern(before, town.GetTavern(o.String())) || tf1 != tf0 || s1 != s0 || b1 != b0 {
+		t.Fatalf("refused ale or mead buy changed state")
+	}
+	for g := 0; g < 4; g++ {
+		if town.MarketSupply(g) != sup[g] {
+			t.Fatalf("supply of %d moved", g)
+		}
+	}
+	town.BuyGood(cross(cur), town.GoodGrain, 1)
+	town.BuyGood(cross(cur), town.GoodHops, 1)
+	if g := town.GetTavern(o.String()); g.Inv[town.GoodGrain] != 1 || g.Inv[town.GoodHops] != 1 || g.TFBought != 2 {
+		t.Fatalf("grain and hops buys: %+v", *g)
 	}
 }

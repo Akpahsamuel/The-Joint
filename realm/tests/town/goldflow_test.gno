@@ -72,7 +72,10 @@ func TestGoldConservation(cur realm, t *testing.T) {
 			town.BuyGood(cross(cur), town.GoodGrain, 12)
 			bought = true
 		}
-		if ga := town.GetTavern(a.String()); ga.Inv[town.GoodGrain] >= 12 && ga.Stock <= 48 {
+		if ga := town.GetTavern(a.String()); ga.Inv[town.GoodHops] < 3 && ga.Stock <= 48 {
+			town.BuyGood(cross(cur), town.GoodHops, 3)
+		}
+		if ga := town.GetTavern(a.String()); ga.Inv[town.GoodGrain] >= 12 && ga.Inv[town.GoodHops] >= 3 && ga.Stock <= 48 {
 			town.Brew(cross(cur))
 		}
 		checkGold(t, "pub a")
@@ -197,7 +200,9 @@ func TestGoldFlowRefusedActions(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(p))
 	town.CreateTavern(cross(cur), "Refused Inn")
 	c, d := town.GoldFlow()
-	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodMead, 60) })
+	// 100 hops at no less than 299 cg each never fit a fresh pub's 24000 cg,
+	// and pass its daily limit of 120: refused by the gold check alone
+	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodHops, 100) })
 	abortsContains(t, "quantity", func() { town.BuyGood(cross(cur), town.GoodGrain, 0) })
 	if c2, d2 := town.GoldFlow(); c2 != c || d2 != d {
 		t.Fatalf("refused buys moved the flow")
