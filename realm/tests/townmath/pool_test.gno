@@ -19,12 +19,10 @@ func TestPoolPowMilliExact(t *testing.T) {
 
 func TestPoolPowMilliApprox(t *testing.T) {
 	v := townmath.PoolPowMilli(10, 2)
-	t.Logf("PoolPowMilli(10,2) = %d", v)
 	if v < 5600 || v > 5640 {
 		t.Fatalf("(10,2): got %d, want 5600..5640", v)
 	}
 	v = townmath.PoolPowMilli(1000, 2)
-	t.Logf("PoolPowMilli(1000,2) = %d", v)
 	if v < 177000 || v > 178500 {
 		t.Fatalf("(1000,2): got %d, want 177000..178500", v)
 	}
@@ -96,14 +94,13 @@ func TestPubWeight(t *testing.T) {
 
 	w = base
 	w.MarketCg = 0
-	if townmath.PubWeight(w) < 0 {
-		t.Fatalf("market 0 gave negative weight")
-	}
+	// Market 0 makes the price factor neutral (10000): 10000*11760/10000*5.
+	eq(t, "market 0", townmath.PubWeight(w), 58800)
 	w = base
 	w.PriceCg = 0
-	if townmath.PubWeight(w) < 0 {
-		t.Fatalf("price 0 gave negative weight")
-	}
+	w.MarketCg = 600
+	// Free menu price hits the 20000 price cap: 20000*11760/10000*5.
+	eq(t, "price 0", townmath.PubWeight(w), 117600)
 	w = townmath.WeightIn{}
 	eq(t, "zero value", townmath.PubWeight(w), 0)
 }
