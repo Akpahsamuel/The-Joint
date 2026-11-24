@@ -15,7 +15,8 @@ import (
 
 // sameAll is sameBusiness plus the farm and Town Farm fields.
 func sameAll(a, b *town.Tavern) bool {
-	return sameBusiness(a, b) && a.Crop == b.Crop
+	return sameBusiness(a, b) && a.Crop == b.Crop && a.TFDay == b.TFDay &&
+		a.TFSold == b.TFSold && a.TFBought == b.TFBought
 }
 
 // cropGood is the inventory slot a crop fills.

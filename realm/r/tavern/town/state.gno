@@ -82,7 +82,8 @@ const (
 // a customer (0..999 thousandths) a pub's pool share carries to the next
 // hour. AdLevel and AdEndHour are reserved for ads (0 until then).
 // Crop is what a farm grows (townmath.CropGrain or CropHops; 0, grain, by
-// default).
+// default). TFDay is the game day TFSold and TFBought count: the units this
+// business sold to and bought from the Town Farm on that day.
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
@@ -95,7 +96,7 @@ type Tavern struct {
 	ProfitTodayCg, SeasonProfitCg, SeasonScore, LastTaxDay int64
 	ScoreDayStart                                          int64
 	Role, Plots, Weight, Carry, AdLevel, AdEndHour         int64
-	Crop                                                   int64
+	Crop, TFDay, TFSold, TFBought                          int64
 }
 
 var (
@@ -116,6 +117,11 @@ var (
 	// safe in int64 for millions of pubs): the pool elasticity uses the
 	// weight-weighted average price totalPriceWeight / totalWeight
 	totalPriceWeight int64
+	// Town Farm counters of game day tfDay: units it sold to pubs and
+	// bought from farms. The first trade of another day resets them.
+	tfDay          int64
+	tfSoldGlobal   int64
+	tfBoughtGlobal int64
 )
 
 func init(cur realm) {
