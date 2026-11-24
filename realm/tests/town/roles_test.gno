@@ -337,10 +337,30 @@ func TestRecountStatsLimitClamp(cur realm, t *testing.T) {
 	o := user("clamp-pub")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Clamp Inn")
+	// a limit of 1 (and anything below, clamped to 1) visits exactly the
+	// business that sorts first, whatever it is: an active pub, a dormant
+	// pub (not in the totals) or a farm
+	first := town.BusinessOwners(0, 1)
+	if len(first) != 1 {
+		t.Fatalf("BusinessOwners(0, 1) = %v", first)
+	}
+	g := town.GetTavern(first[0])
+	var wp, wf, ww, wpr, wpw int64
+	switch {
+	case g.Role == town.RoleFarm:
+		wf = 1
+	case g.Dormant == 0:
+		wp, ww, wpr = 1, expectWeight(g.PriceCg, g.Rep, g.Seats, g.HasBarmaid), g.PriceCg
+		wpw = wpr * ww
+	}
 	for _, l := range []int{0, -5, 1} {
-		p, f, _, _ := town.RecountStats(l)
-		if p+f != 1 {
-			t.Fatalf("RecountStats(%d) counted %d businesses, want 1", l, p+f)
+		p, f, w, pr := town.RecountStats(l)
+		if p != wp || f != wf || w != ww || pr != wpr || p+f > 1 {
+			t.Fatalf("RecountStats(%d) = (%d %d %d %d), want the first business %s (%d %d %d %d)",
+				l, p, f, w, pr, first[0], wp, wf, ww, wpr)
+		}
+		if got := town.RecountPriceWeight(l); got != wpw {
+			t.Fatalf("RecountPriceWeight(%d) = %d, want %d", l, got, wpw)
 		}
 	}
 	p0, f0, w0, pr0 := town.RecountStats(2000)

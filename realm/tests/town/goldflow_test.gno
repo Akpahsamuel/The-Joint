@@ -227,7 +227,10 @@ func TestRecountGoldLimitClamp(cur realm, t *testing.T) {
 			t.Fatalf("RecountGold(%d) = %d, want RecountGold(1) = %d", l, got, one)
 		}
 	}
-	if one <= 0 || one > town.RecountGold(2000) {
+	if first := town.BusinessOwners(0, 1); len(first) != 1 || one != town.GetTavern(first[0]).GoldCg {
+		t.Fatalf("RecountGold(1) = %d is not the gold of the first business %v", one, first)
+	}
+	if one < 0 || one > town.RecountGold(2000) {
 		t.Fatalf("RecountGold(1) = %d", one)
 	}
 	if town.RecountGold(5000) != town.RecountGold(2000) {

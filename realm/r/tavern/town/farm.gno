@@ -129,6 +129,27 @@ func BusinessCount() int {
 	return taverns.Size()
 }
 
+// BusinessOwners returns up to count (clamped to 1..50) owner addresses of
+// stored businesses from offset (at least 0), in the order the recounts
+// visit them. Read-only.
+func BusinessOwners(offset, count int) []string {
+	if offset < 0 {
+		offset = 0
+	}
+	if count < 1 {
+		count = 1
+	}
+	if count > 50 {
+		count = 50
+	}
+	out := make([]string, 0, count)
+	taverns.IterateByOffset(offset, count, func(k string, _ any) bool {
+		out = append(out, k)
+		return false
+	})
+	return out
+}
+
 // RecountGold sums GoldCg over the stored businesses (pubs and farms),
 // visiting at most limit of them (clamped to 1..2000). Read-only.
 func RecountGold(limit int) int64 {
