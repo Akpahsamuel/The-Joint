@@ -304,3 +304,20 @@ Errors seen: `-no-examples` on gnodev breaks imports (run gnodev with examples);
 - GNOT cost is small: 16.6M gas is about 0.017 GNOT at 1 ugnot per 1000 gas.
 - OPEN: every settle that credits hours grows storage by about 460 to 550 bytes (also in the old realm). Probably the leaderboard slice or an avl rewrite. A leak at 0.05 GNOT per settle forever would be a real cost; being investigated.
 - OPEN, product risk: Adena's docs show no way to set gas for `DoContract`. If its default gas-wanted is below about 17M, every settle and SetPrice from the browser fails. Test on the first scratch deploy with the owner's extension.
+
+## Real gas of farms, Town Farm and deploys (v3 Task 14, local gnodev v1.8.0, throwaway keys, 10 s per game hour)
+
+| call | gas | storage |
+|---|---|---|
+| deploy townmath | 34.87M | 48507 B (4.85 GNOT deposit) |
+| deploy town | 68.95M | 106618 B (10.66 GNOT deposit) |
+| CreateTavern / CreateFarm | 8.46M / 6.83M-7.39M | 3448 B / 4410-4413 B |
+| BuyGood first / repeat / new day (incl. 24 h pub settle) | 11.62M / 10.70M / 17.45-17.72M | 80 B / 0 / 84 then 2 B |
+| SellGood first / repeat | 9.95M / 9.61M | 36 B / 0 |
+| SetCrop first / repeat | 7.88M / 7.54M | 48 B / 0 |
+| 24 h farm Settle | 9.62M | 2 B |
+| same-hour farm Settle | 5.25M | 0 |
+
+- Deploying town needs at least 80M gas-wanted (the earlier 60M figure is no longer enough); townmath at least 40M. Deposit for a full deploy is about 15.5 GNOT, and a new version name pays it again: budget the 300 GNOT wallet for at most a handful of full deploys.
+- Largest gameplay tx so far: 17.7M (under the 25M guard). Repeat calls add 0-6 bytes: no leak.
+- Method note: gnodev stamps the first block after an idle gap with the previous block's time; send a dummy tx first when timing hours.
