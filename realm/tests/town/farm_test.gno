@@ -36,13 +36,13 @@ func farmYieldBps(day int64) int64 {
 	return 10000
 }
 
-// expectHarvest returns what a farm with plots of crop and stock makes for
-// the hours lastHour+1..now (at most the last 24), split at day boundaries
-// with each day's stored event, and the stock after. Day seeds must already
-// be stored (call it after the settle).
-func expectHarvest(plots, crop, stock, lastHour, now int64) (made, after int64) {
+// expectHarvest returns what a farm with plots of crop, stock and carry
+// (1/10000 units) makes for the hours lastHour+1..now (at most the last 24),
+// split at day boundaries with each day's stored event, the stock after and
+// the carry after. Day seeds must already be stored (call it after the settle).
+func expectHarvest(plots, crop, stock, carry, lastHour, now int64) (made, after, carryAfter int64) {
 	if lastHour >= now {
-		return 0, stock
+		return 0, stock, carry
 	}
 	hours := now - lastHour
 	if hours > 24 {
@@ -50,18 +50,19 @@ func expectHarvest(plots, crop, stock, lastHour, now int64) (made, after int64) 
 	}
 	h := now - hours + 1
 	after = stock
+	carryAfter = carry
 	for seg := 0; seg < 3 && h <= now; seg++ {
 		day := h / 24
 		end := day*24 + 23
 		if end > now {
 			end = now
 		}
-		m, a := townmath.Harvest(plots, int(crop), end-h+1, after, town.FarmStorageCap, farmYieldBps(day))
+		var m int64
+		m, after, carryAfter = townmath.HarvestCarry(plots, int(crop), end-h+1, after, town.FarmStorageCap, farmYieldBps(day), carryAfter)
 		made += m
-		after = a
 		h = end + 1
 	}
-	return made, after
+	return made, after, carryAfter
 }
 
 func TestFarmConstants(cur realm, t *testing.T) {
@@ -140,8 +141,9 @@ func TestSetCropSettlesOldCropFirst(cur realm, t *testing.T) {
 	testing.SetContext(ctx)
 	town.SetCrop(cross(cur), townmath.CropHops)
 	g := town.GetTavern(f.String())
-	mg, ag := expectHarvest(1, townmath.CropGrain, town.FarmStartGrain, h, h+5)
-	if mg <= 0 || g.Inv[town.GoodGrain] != ag || g.Inv[town.GoodHops] != 0 || g.LastHour != h+5 {
+	// a crop change drops the fraction of the old crop (Carry back to 0)
+	mg, ag, _ := expectHarvest(1, townmath.CropGrain, town.FarmStartGrain, 0, h, h+5)
+	if mg <= 0 || g.Inv[town.GoodGrain] != ag || g.Inv[town.GoodHops] != 0 || g.LastHour != h+5 || g.Carry != 0 {
 		t.Fatalf("after 5 h of grain then SetCrop: %+v (want grain %d)", *g, ag)
 	}
 	ctx = testing.GetContext()
@@ -149,8 +151,8 @@ func TestSetCropSettlesOldCropFirst(cur realm, t *testing.T) {
 	testing.SetContext(ctx)
 	town.Settle(cross(cur), f.String())
 	g = town.GetTavern(f.String())
-	mh, ah := expectHarvest(1, townmath.CropHops, 0, h+5, h+9)
-	if mh <= 0 || g.Inv[town.GoodHops] != ah || g.Inv[town.GoodGrain] != ag {
+	mh, ah, ch := expectHarvest(1, townmath.CropHops, 0, 0, h+5, h+9)
+	if mh <= 0 || g.Inv[town.GoodHops] != ah || g.Inv[town.GoodGrain] != ag || g.Carry != ch {
 		t.Fatalf("after 4 h of hops: %+v (want hops %d grain %d)", *g, ah, ag)
 	}
 
@@ -210,8 +212,8 @@ func TestFarmHarvestsOverTime(cur realm, t *testing.T) {
 		before := town.GetTavern(f.String())
 		town.Settle(cross(cur), f.String())
 		g = town.GetTavern(f.String())
-		_, want := expectHarvest(1, townmath.CropGrain, before.Inv[town.GoodGrain], before.LastHour, g.LastHour)
-		if g.Inv[town.GoodGrain] != want {
+		_, want, wc := expectHarvest(1, townmath.CropGrain, before.Inv[town.GoodGrain], before.Carry, before.LastHour, g.LastHour)
+		if g.Inv[town.GoodGrain] != want || g.Carry != wc {
 			t.Fatalf("day %d: grain %d, want %d", d, g.Inv[town.GoodGrain], want)
 		}
 	}
@@ -248,8 +250,8 @@ func TestFarmAbandonedCapsAt24Hours(cur realm, t *testing.T) {
 	testing.SetContext(ctx)
 	town.Settle(cross(cur), f.String())
 	g := town.GetTavern(f.String())
-	made, want := expectHarvest(1, townmath.CropGrain, town.FarmStartGrain, now-24, now)
-	if made <= 0 || g.Inv[town.GoodGrain] != want || g.LastHour != now {
+	made, want, wc := expectHarvest(1, townmath.CropGrain, town.FarmStartGrain, 0, now-24, now)
+	if made <= 0 || g.Inv[town.GoodGrain] != want || g.LastHour != now || g.Carry != wc {
 		t.Fatalf("1000 h later: grain %d (want %d, made %d), last hour %d (want %d)",
 			g.Inv[town.GoodGrain], want, made, g.LastHour, now)
 	}
@@ -259,6 +261,7 @@ func TestFarmAbandonedCapsAt24Hours(cur realm, t *testing.T) {
 	// nothing else changed
 	g.Inv = before.Inv
 	g.LastHour = before.LastHour
+	g.Carry = before.Carry
 	if !sameAll(before, g) {
 		t.Fatalf("settle changed another field: %+v -> %+v", *before, *g)
 	}
@@ -377,9 +380,9 @@ func TestFarmSettleSplitsDaysByEvent(cur realm, t *testing.T) {
 			g := town.GetTavern(prev.String())
 			day := h / 24
 			// 11 hours (13..23) of yesterday, 13 hours (0..12) of today
-			m1, a1 := townmath.Harvest(1, townmath.CropGrain, 11, before.Inv[town.GoodGrain], town.FarmStorageCap, farmYieldBps(day-1))
-			m2, a2 := townmath.Harvest(1, townmath.CropGrain, 13, a1, town.FarmStorageCap, farmYieldBps(day))
-			if g.Inv[town.GoodGrain] != a2 || m1+m2 != a2-before.Inv[town.GoodGrain] || g.LastHour != h {
+			m1, a1, c1 := townmath.HarvestCarry(1, townmath.CropGrain, 11, before.Inv[town.GoodGrain], town.FarmStorageCap, farmYieldBps(day-1), before.Carry)
+			m2, a2, c2 := townmath.HarvestCarry(1, townmath.CropGrain, 13, a1, town.FarmStorageCap, farmYieldBps(day), c1)
+			if g.Inv[town.GoodGrain] != a2 || m1+m2 != a2-before.Inv[town.GoodGrain] || g.LastHour != h || g.Carry != c2 {
 				t.Fatalf("day %d: grain %d, want %d (yield %d then %d)", day, g.Inv[town.GoodGrain], a2,
 					farmYieldBps(day-1), farmYieldBps(day))
 			}
@@ -472,4 +475,63 @@ func TestFarmGetCopyHasNoPubFields(cur realm, t *testing.T) {
 		h.GoldCg != town.GetParams().StartGoldCg {
 		t.Fatalf("changing the copy changed state: %+v", *h)
 	}
+}
+
+// A third party settling a farm every hour of a shortage day gets the same
+// crop as one settle at the end of it (the fraction of a unit carries), so
+// frequent settles cannot grief a farm's yield.
+func TestFarmHourlySettlesEqualOneSettle(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := (town.CurrentGameHour()/24 + 1) * 24 // hour 0 of a fresh day
+
+	k := user("hourly-keeper")
+	testing.SetRealm(testing.NewUserRealm(k))
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+	town.CreateFarm(cross(cur), "Hourly Keeper")
+	found := false
+	for d := 0; d < 80; d++ {
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(h), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), k.String())
+		if town.EventToday().Kind == townmath.EventShortage {
+			found = true
+			break
+		}
+		h += 24
+	}
+	if !found {
+		t.Fatalf("setup: no shortage day within 80 days")
+	}
+	often := user("hourly-often")
+	once := user("hourly-once")
+	testing.SetRealm(testing.NewUserRealm(often))
+	town.CreateFarm(cross(cur), "Often Farm")
+	testing.SetRealm(testing.NewUserRealm(once))
+	town.CreateFarm(cross(cur), "Once Farm")
+	testing.SetRealm(testing.NewUserRealm(k))
+	for i := int64(1); i <= 23; i++ { // every hour of the shortage day
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(h+i), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), often.String())
+	}
+	town.Settle(cross(cur), once.String())
+	a := town.GetTavern(often.String()).Inv[town.GoodGrain]
+	b := town.GetTavern(once.String()).Inv[town.GoodGrain]
+	// 23 hours at 1.5 a plot-hour: 34.5 units, 34 stored either way
+	_, want, _ := townmath.HarvestCarry(1, townmath.CropGrain, 23, town.FarmStartGrain, town.FarmStorageCap, town.FarmShortageYieldBps, 0)
+	if b != want || a-b > 1 || b-a > 1 {
+		t.Fatalf("hourly settles %d, one settle %d (want %d)", a, b, want)
+	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
 }

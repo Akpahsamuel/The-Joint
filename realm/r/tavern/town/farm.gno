@@ -184,6 +184,9 @@ func setCrop(actor address, crop int) {
 	t := mustTavern(actor.String())
 	assertFarm(t)
 	settleFarm(t)
+	if t.Crop != int64(crop) {
+		t.Carry = 0 // a fraction of the old crop is not the new crop
+	}
 	t.Crop = int64(crop)
 }
 
@@ -191,7 +194,9 @@ func setCrop(actor address, crop int) {
 // a pub: a LastHour at or ahead of the clock credits nothing; otherwise the
 // last at most 24 hours are split at day boundaries (at most 3 segments) and
 // each segment harvests t.Crop with that day's yield (FarmShortageYieldBps on
-// a shortage day), up to FarmStorageCap. The harvest raises the town supply
+// a shortage day), up to FarmStorageCap. The fraction of a unit carries in
+// t.Carry (1/10000 units, 0..9999), so settling every hour makes the same
+// crop as settling once a day. The harvest raises the town supply
 // of the good. LastHour moves to the current hour. Farms are not taxed and
 // never touch the pub totals.
 func settleFarm(t *Tavern) {
@@ -219,8 +224,9 @@ func settleFarm(t *Tavern) {
 		if EventOnDay(day).Kind == townmath.EventShortage {
 			yield = FarmShortageYieldBps
 		}
-		made, after := townmath.Harvest(t.Plots, int(t.Crop), end-h+1, t.Inv[good], FarmStorageCap, yield)
+		made, after, carry := townmath.HarvestCarry(t.Plots, int(t.Crop), end-h+1, t.Inv[good], FarmStorageCap, yield, t.Carry)
 		t.Inv[good] = after
+		t.Carry = carry
 		raiseSupply(good, made)
 		h = end + 1
 	}

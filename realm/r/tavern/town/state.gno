@@ -78,9 +78,10 @@ const (
 // ScoreDayStart is SeasonScore when the current game day began; the day's
 // score gain is capped from it.
 // Plots is a farm's plot count. Weight is a pub's pull on the customer pool
-// as counted in totalWeight (always 0 for a farm). Carry is the fraction of
-// a customer (0..999 thousandths) a pub's pool share carries to the next
-// hour. AdLevel and AdEndHour are reserved for ads (0 until then).
+// as counted in totalWeight (always 0 for a farm). Carry is, for a pub, the
+// fraction of a customer (0..999 thousandths) its pool share carries to the
+// next hour; for a farm, the fraction of a crop unit (0..9999 ten-thousandths)
+// its harvest carries to the next settle. AdLevel and AdEndHour are reserved for ads (0 until then).
 // Crop is what a farm grows (townmath.CropGrain or CropHops; 0, grain, by
 // default). TFDay is the game day TFSold and TFBought count: the units this
 // business sold to and bought from the Town Farm on that day.

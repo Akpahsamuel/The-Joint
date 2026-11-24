@@ -377,8 +377,8 @@ func TestSettleFarmHarvests(cur realm, t *testing.T) {
 		t.Fatalf("farm settle did not seed the day")
 	}
 	after := town.GetTavern(fa.String())
-	made, want := expectHarvest(before.Plots, before.Crop, before.Inv[town.GoodGrain], h-24, h)
-	if made <= 0 || after.Inv[town.GoodGrain] != want || after.LastHour != h {
+	made, want, wc := expectHarvest(before.Plots, before.Crop, before.Inv[town.GoodGrain], before.Carry, h-24, h)
+	if made <= 0 || after.Inv[town.GoodGrain] != want || after.LastHour != h || after.Carry != wc {
 		t.Fatalf("farm settle: grain %d (want %d), last hour %d (want %d)",
 			after.Inv[town.GoodGrain], want, after.LastHour, h)
 	}
