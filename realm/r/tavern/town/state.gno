@@ -109,6 +109,10 @@ var (
 	farmCount    int64
 	totalWeight  int64 // sum of Weight over pubs
 	totalPriceCg int64 // sum of PriceCg over pubs
+	// sum of PriceCg * Weight over pubs (at most 1200 * 5.6e6 per pub, so
+	// safe in int64 for millions of pubs): the pool elasticity uses the
+	// weight-weighted average price totalPriceWeight / totalWeight
+	totalPriceWeight int64
 )
 
 func init(cur realm) {

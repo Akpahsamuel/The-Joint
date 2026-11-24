@@ -55,17 +55,18 @@ func nextHourOfDay(from int64, hod int64) int64 {
 	return from + ((hod-from%24)%24+24)%24
 }
 
-// poolSlot is one snapshot of the town totals (a ring slot, or the totals now).
+// poolSlot is one snapshot of the town totals (a ring slot, or the totals
+// now): pub count, total weight w and total price x weight pw.
 type poolSlot struct {
-	hour, pubs, w, price int64
-	set                  bool
+	hour, pubs, w, pw int64
+	set               bool
 }
 
 // poolView is what a settle reads: the town totals at the settle hour, the
 // 24 ring slots and the pool params. Capture it right before the settle.
 type poolView struct {
-	slots          [24]poolSlot
-	pubs, w, price int64
+	slots       [24]poolSlot
+	pubs, w, pw int64
 	k              int
 	scale          int64
 }
@@ -74,23 +75,29 @@ func viewPool() poolView {
 	var v poolView
 	for i := int64(0); i < 24; i++ {
 		h, p, w, pr, set := town.PoolSnapshot(i)
-		v.slots[i] = poolSlot{hour: h, pubs: p, w: w, price: pr, set: set}
+		v.slots[i] = poolSlot{hour: h, pubs: p, w: w, pw: pr, set: set}
 	}
-	v.pubs, _, v.w, v.price = town.TownStats()
+	v.pubs, _, v.w, _ = town.TownStats()
+	v.pw = town.TownPriceWeight()
 	v.k, v.scale = town.GetPoolParams()
 	return v
 }
 
 // poolHourMilli is a pub's share of one hour's pool, in thousandths of a
 // customer, from a snapshot s, written from the design formula: the pool for
-// s.pubs pubs, scaled by the price factor of the average price against the
-// reference price and by the day's event, split by weight.
+// s.pubs pubs, scaled by the price factor of the weight-weighted average
+// price (pw / w) against the reference price and by the day's event, split
+// by weight.
 func poolHourMilli(s poolSlot, weight int64, hod int, boostBps int64, k int, scale int64) int64 {
 	if s.pubs <= 0 {
 		return 0
 	}
 	pool := townmath.PoolCustomersMilli(hod, s.pubs, k, scale)
-	pool = townmath.MulBps(pool, townmath.PriceFactorBps(s.price/s.pubs, town.ReferencePriceCg))
+	avg := town.ReferencePriceCg // no weight: no elasticity (the share is 0 anyway)
+	if s.w > 0 {
+		avg = s.pw / s.w
+	}
+	pool = townmath.MulBps(pool, townmath.PriceFactorBps(avg, town.ReferencePriceCg))
 	pool = townmath.MulBps(pool, boostBps)
 	return townmath.PubShareMilli(pool, weight, s.w)
 }
@@ -102,7 +109,7 @@ func poolHourMilli(s poolSlot, weight int64, hod int, boostBps int64, k int, sca
 // into the slot of now (as the realm does).
 func expectMilli(v poolView, weight, from, now int64) []int64 {
 	slots := v.slots
-	cur := poolSlot{hour: now, pubs: v.pubs, w: v.w, price: v.price, set: true}
+	cur := poolSlot{hour: now, pubs: v.pubs, w: v.w, pw: v.pw, set: true}
 	if i := now % 24; !slots[i].set || slots[i].hour <= now {
 		slots[i] = cur
 	}

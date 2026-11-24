@@ -63,7 +63,7 @@ func TestTwoEqualPubsSplit(cur realm, t *testing.T) {
 		// both pubs together take at most the hour's pool
 		s := vp.slots[hr%24]
 		if !s.set || s.hour != hr {
-			s = poolSlot{pubs: vp.pubs, w: vp.w, price: vp.price}
+			s = poolSlot{pubs: vp.pubs, w: vp.w, pw: vp.pw}
 		}
 		if s.w <= 0 {
 			s.w = 1
@@ -77,8 +77,8 @@ func TestTwoEqualPubsSplit(cur realm, t *testing.T) {
 		}
 		// in a town of exactly two equal pubs: each gets less than a lone pub,
 		// together at least a lone pub
-		lone := poolHourMilli(poolSlot{pubs: 1, w: bp.Weight, price: 600}, bp.Weight, int(hr%24), boost, k, scale)
-		pair := poolHourMilli(poolSlot{pubs: 2, w: 2 * bp.Weight, price: 1200}, bp.Weight, int(hr%24), boost, k, scale)
+		lone := poolHourMilli(poolSlot{pubs: 1, w: bp.Weight, pw: 600 * bp.Weight}, bp.Weight, int(hr%24), boost, k, scale)
+		pair := poolHourMilli(poolSlot{pubs: 2, w: 2 * bp.Weight, pw: 2 * 600 * bp.Weight}, bp.Weight, int(hr%24), boost, k, scale)
 		if lone > 0 && (pair >= lone || 2*pair < lone) {
 			t.Fatalf("hour %d: pair share %d vs lone pool %d", hr, pair, lone)
 		}
@@ -159,17 +159,24 @@ func TestAveragePriceElasticity(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(f))
 	town.CreateTavern(cross(cur), "Elastic F")
 	v1 := viewPool()
+	_, _, _, price1 := town.TownStats()
+	// 700 keeps a real weight (price factor 6333 bps), so the weighted
+	// average moves
 	testing.SetRealm(testing.NewUserRealm(e))
-	town.SetPrice(cross(cur), 1100)
+	town.SetPrice(cross(cur), 700)
 	testing.SetRealm(testing.NewUserRealm(f))
-	town.SetPrice(cross(cur), 1100)
+	town.SetPrice(cross(cur), 700)
 	v2 := viewPool()
-	if v2.price-v1.price != 1000 || v2.pubs != v1.pubs {
-		t.Fatalf("price total moved by %d, want 1000", v2.price-v1.price)
+	if _, _, _, price2 := town.TownStats(); price2-price1 != 200 || v2.pubs != v1.pubs {
+		t.Fatalf("price total moved by %d, want 200", price2-price1)
 	}
-	// the town pool of an evening hour, from the totals before and after
-	all1 := poolHourMilli(poolSlot{pubs: v1.pubs, w: 1, price: v1.price}, 1, 19, 10000, v1.k, v1.scale)
-	all2 := poolHourMilli(poolSlot{pubs: v2.pubs, w: 1, price: v2.price}, 1, 19, 10000, v2.k, v2.scale)
+	if v2.pw/v2.w <= v1.pw/v1.w {
+		t.Fatalf("weighted average price did not rise: %d -> %d", v1.pw/v1.w, v2.pw/v2.w)
+	}
+	// the town pool of an evening hour, from the totals before and after (a
+	// weight equal to the total takes the whole pool)
+	all1 := poolHourMilli(poolSlot{pubs: v1.pubs, w: v1.w, pw: v1.pw}, v1.w, 19, 10000, v1.k, v1.scale)
+	all2 := poolHourMilli(poolSlot{pubs: v2.pubs, w: v2.w, pw: v2.pw}, v2.w, 19, 10000, v2.k, v2.scale)
 	if all2 >= all1 {
 		t.Fatalf("pool did not fall: %d -> %d milli", all1, all2)
 	}
@@ -184,7 +191,7 @@ func TestAveragePriceElasticity(cur realm, t *testing.T) {
 	milli := checkSettled(t, v, before, after, 3)
 	// the same hours without the pool elasticity give a different share, so
 	// the check above proves the realm applies it
-	if v.price/v.pubs == town.ReferencePriceCg {
+	if v.pw/v.w == town.ReferencePriceCg {
 		t.Fatalf("setup: average price is exactly the reference price")
 	}
 	noElastic := int64(0)
@@ -273,7 +280,8 @@ func TestRingStaleHourFallback(cur realm, t *testing.T) {
 	testing.SetContext(ctx)
 	testing.SetRealm(testing.NewUserRealm(b))
 	town.CreateTavern(cross(cur), "Ring B")
-	pB, _, wB, prB := town.TownStats()
+	pB, _, wB, _ := town.TownStats()
+	prB := town.TownPriceWeight()
 	if hh, pp, ww, pr, set := town.PoolSnapshot(x + 1); !set || hh != x+1 || pp != pB || ww != wB || pr != prB {
 		t.Fatalf("hour %d slot = (%d %d %d %d %v), want the totals (%d %d %d)", x+1, hh, pp, ww, pr, set, pB, wB, prB)
 	}
@@ -295,8 +303,8 @@ func TestRingStaleHourFallback(cur realm, t *testing.T) {
 	milli := checkSettled(t, v, before, town.GetTavern(a.String()), 5)
 
 	k, scale := town.GetPoolParams()
-	snapB := poolSlot{pubs: pB, w: wB, price: prB}
-	now := poolSlot{pubs: v.pubs, w: v.w, price: v.price}
+	snapB := poolSlot{pubs: pB, w: wB, pw: prB}
+	now := poolSlot{pubs: v.pubs, w: v.w, pw: v.pw}
 	for i := int64(0); i < 5; i++ {
 		hr := x + 1 + i
 		boost := town.EventOnDay(hr / 24).BoostBps
@@ -354,7 +362,8 @@ func TestSnapshotSkipsUnchangedWrite(cur realm, t *testing.T) {
 		t.Fatalf("price change wrote %d snapshots, want 1", town.SnapshotWrites()-w1)
 	}
 	_, pp, ww, pr, _ := town.PoolSnapshot(h)
-	p, _, w, tp := town.TownStats()
+	p, _, w, _ := town.TownStats()
+	tp := town.TownPriceWeight()
 	if pp != p || ww != w || pr != tp {
 		t.Fatalf("slot (%d %d %d) != totals (%d %d %d)", pp, ww, pr, p, w, tp)
 	}
@@ -539,7 +548,7 @@ func TestEventScalesPool(cur realm, t *testing.T) {
 	milli := checkSettled(t, v, before, after, 3)
 
 	// the same hours on a quiet day, same totals
-	snap := poolSlot{pubs: v.pubs, w: v.w, price: v.price}
+	snap := poolSlot{pubs: v.pubs, w: v.w, pw: v.pw}
 	for i := 0; i < 3; i++ {
 		quiet := poolHourMilli(snap, before.Weight, 9+i, 10000, v.k, v.scale)
 		lo := quiet*17000/10000 - 3
@@ -555,4 +564,198 @@ func TestEventScalesPool(cur realm, t *testing.T) {
 
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// unweightedHourMilli is poolHourMilli with the plain per-pub average price
+// (price total / pubs), the formula the weighted average replaced. Tests use
+// it only to show a scenario would expose the old exploit.
+func unweightedHourMilli(pubs, w, priceTotal, weight int64, hod int, k int, scale int64) int64 {
+	pool := townmath.PoolCustomersMilli(hod, pubs, k, scale)
+	pool = townmath.MulBps(pool, townmath.PriceFactorBps(priceTotal/pubs, town.ReferencePriceCg))
+	return townmath.PubShareMilli(pool, weight, w)
+}
+
+// Cheap dust pubs priced at 1200 have almost no weight, so with the
+// weight-weighted average they barely move the town's price: 3 of them
+// joining 10 honest pubs cost each honest pub less than 5 percent of its
+// demand (pool growth from the extra pubs included). The plain per-pub
+// average would have cost far more.
+func TestDustPubsDoNotStarvePool(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour(), 17)
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+
+	honest := []string{"dust-h0", "dust-h1", "dust-h2", "dust-h3", "dust-h4", "dust-h5", "dust-h6", "dust-h7", "dust-h8", "dust-h9"}
+	for i := 0; i < len(honest); i++ {
+		testing.SetRealm(testing.NewUserRealm(user(honest[i])))
+		town.CreateTavern(cross(cur), "Honest Inn")
+	}
+	h0 := user("dust-h0")
+	wh := town.GetTavern(h0.String()).Weight
+	vA := viewPool()
+	_, _, _, priceA := town.TownStats()
+
+	for _, d := range []string{"dust-d0", "dust-d1", "dust-d2"} {
+		testing.SetRealm(testing.NewUserRealm(user(d)))
+		town.CreateTavern(cross(cur), "Dust Inn")
+		town.SetPrice(cross(cur), 1200)
+		if dw := town.GetTavern(user(d).String()).Weight; dw*10 > wh {
+			t.Fatalf("setup: dust weight %d not tiny against %d", dw, wh)
+		}
+	}
+	vB := viewPool()
+	_, _, _, priceB := town.TownStats()
+	if vB.pubs != vA.pubs+3 {
+		t.Fatalf("setup: %d pubs joined, want 3", vB.pubs-vA.pubs)
+	}
+
+	for hod := 17; hod <= 21; hod++ {
+		before := poolHourMilli(poolSlot{pubs: vA.pubs, w: vA.w, pw: vA.pw}, wh, hod, 10000, vA.k, vA.scale)
+		after := poolHourMilli(poolSlot{pubs: vB.pubs, w: vB.w, pw: vB.pw}, wh, hod, 10000, vB.k, vB.scale)
+		if before <= 0 || after*100 < before*95 {
+			t.Fatalf("hour %d: honest share %d -> %d milli, fell 5%% or more", hod, before, after)
+		}
+		oldBefore := unweightedHourMilli(vA.pubs, vA.w, priceA, wh, hod, vA.k, vA.scale)
+		oldAfter := unweightedHourMilli(vB.pubs, vB.w, priceB, wh, hod, vB.k, vB.scale)
+		if oldAfter*100 >= oldBefore*95 {
+			t.Fatalf("setup: the plain average would also keep %d of %d milli; the scenario proves nothing", oldAfter, oldBefore)
+		}
+	}
+
+	// the realm settles an honest pub with the weighted average
+	before := town.GetTavern(h0.String())
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h+3), 0) // hours 18..20
+	testing.SetContext(ctx)
+	v := viewPool()
+	town.Settle(cross(cur), h0.String())
+	checkSettled(t, v, before, town.GetTavern(h0.String()), 3)
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// Pubs with the same price and reputation: the weighted average of their
+// prices is that price exactly (each adds price x weight and weight).
+func TestWeightedAverageEqualsPlainWhenEqual(cur realm, t *testing.T) {
+	_, _, w0, _ := town.TownStats()
+	pw0 := town.TownPriceWeight()
+	names := []string{"wavg-a", "wavg-b", "wavg-c"}
+	for i := 0; i < len(names); i++ {
+		testing.SetRealm(testing.NewUserRealm(user(names[i])))
+		town.CreateTavern(cross(cur), "Even Inn")
+		town.SetPrice(cross(cur), 750)
+	}
+	w := town.GetTavern(user("wavg-a").String()).Weight
+	for i := 1; i < len(names); i++ {
+		if town.GetTavern(user(names[i]).String()).Weight != w {
+			t.Fatalf("setup: unequal weights")
+		}
+	}
+	_, _, w1, _ := town.TownStats()
+	pw1 := town.TownPriceWeight()
+	if w1-w0 != 3*w || pw1-pw0 != 3*750*w || (pw1-pw0)/(w1-w0) != 750 {
+		t.Fatalf("weight delta %d price x weight delta %d (pub weight %d)", w1-w0, pw1-pw0, w)
+	}
+	// and in the test formula: a town of only these pubs averages 750
+	s := poolSlot{pubs: 3, w: 3 * w, pw: 3 * 750 * w}
+	k, scale := town.GetPoolParams()
+	want := townmath.MulBps(townmath.PoolCustomersMilli(19, 3, k, scale), townmath.PriceFactorBps(750, town.ReferencePriceCg))
+	if got := poolHourMilli(s, 3*w, 19, 10000, k, scale); got != want {
+		t.Fatalf("pool of equal pubs %d, want %d", got, want)
+	}
+}
+
+// Creates, price changes, hires and settles: the maintained price x weight
+// total always equals a full recount.
+func TestPriceWeightTotalNeverDrifts(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour(), 16)
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+
+	a := user("pw-a")
+	b := user("pw-b")
+	c := user("pw-c")
+	testing.SetRealm(testing.NewUserRealm(a))
+	town.CreateTavern(cross(cur), "Pw A")
+	town.SetPrice(cross(cur), 450)
+	checkRecount(t)
+	testing.SetRealm(testing.NewUserRealm(b))
+	town.CreateTavern(cross(cur), "Pw B")
+	town.Hire(cross(cur))
+	town.SetPrice(cross(cur), 950)
+	testing.SetRealm(testing.NewUserRealm(c))
+	town.CreateFarm(cross(cur), "Pw C")
+	checkRecount(t)
+
+	// a day of sales moves reputation (and so weights) on every settle
+	repA := town.GetTavern(a.String()).Rep
+	for i := int64(1); i <= 24; i += 4 {
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(h+i), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), a.String())
+		town.Settle(cross(cur), b.String())
+		checkRecount(t)
+	}
+	if town.GetTavern(a.String()).Rep == repA {
+		t.Fatalf("setup: reputation of A never moved")
+	}
+	testing.SetRealm(testing.NewUserRealm(a))
+	town.SetPrice(cross(cur), 1200)
+	testing.SetRealm(testing.NewUserRealm(b))
+	town.SetPrice(cross(cur), 200)
+	checkRecount(t)
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// The settle's cached pool calculator gives the same share as the
+// PoolCustomersMilli formula for several pub counts, k values and scales,
+// including the scale bounds.
+func TestCachedShareMatchesPoolFormula(cur realm, t *testing.T) {
+	k0, s0 := town.GetPoolParams()
+	pubs := []int64{1, 2, 2, 3, 10, 10, 37, 1, 250, 1000}
+	w := int64(58800)
+	tw := int64(400000)
+	pw := 610 * tw
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	for _, k := range []int{1, 2, 3} {
+		for _, sc := range []int64{town.MinPoolScaleBps, 10000, 17777, town.MaxPoolScaleBps} {
+			town.SetPoolK(cross(cur), k)
+			town.SetPoolScaleBps(cross(cur), sc)
+			for _, hod := range []int{0, 3, 12, 20} {
+				for _, boost := range []int64{7000, 10000, 17000} {
+					got := town.PoolSharesMilli(hod, pubs, tw, pw, w, boost)
+					for i := 0; i < len(pubs); i++ {
+						want := poolHourMilli(poolSlot{pubs: pubs[i], w: tw, pw: pw}, w, hod, boost, k, sc)
+						if got[i] != want {
+							t.Fatalf("k %d scale %d hour %d boost %d pubs %d: cached %d, formula %d",
+								k, sc, hod, boost, pubs[i], got[i], want)
+						}
+					}
+				}
+			}
+		}
+	}
+	if got := town.PoolSharesMilli(20, make([]int64, 100), tw, pw, w, 10000); len(got) != 64 {
+		t.Fatalf("list not bounded: %d", len(got))
+	}
+	town.SetPoolK(cross(cur), k0)
+	town.SetPoolScaleBps(cross(cur), s0)
 }

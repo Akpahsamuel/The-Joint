@@ -44,6 +44,9 @@ func checkRecount(t *testing.T) {
 	if p != rp || f != rf || w != rw || pr != rpr {
 		t.Fatalf("TownStats = (%d %d %d %d), recount = (%d %d %d %d)", p, f, w, pr, rp, rf, rw, rpr)
 	}
+	if pw, rpw := town.TownPriceWeight(), town.RecountPriceWeight(2000); pw != rpw {
+		t.Fatalf("TownPriceWeight = %d, recount = %d", pw, rpw)
+	}
 }
 
 func TestCreateFarmOK(cur realm, t *testing.T) {

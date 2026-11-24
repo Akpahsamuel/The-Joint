@@ -72,6 +72,35 @@ func RecountStats(limit int) (pubs, farms, totalW, totalPrice int64) {
 	return pubs, farms, totalW, totalPrice
 }
 
+// TownPriceWeight returns the sum of PriceCg * Weight over all pubs. The
+// pool elasticity uses TownPriceWeight / total weight as the town's average
+// price, so pubs with almost no weight barely move it. Read-only.
+func TownPriceWeight() int64 {
+	return totalPriceWeight
+}
+
+// RecountPriceWeight recomputes TownPriceWeight from the stored pubs, with
+// weights recomputed from scratch, visiting at most limit businesses (clamped
+// to 1..2000). Read-only; with limit at or above the business count it must
+// equal TownPriceWeight.
+func RecountPriceWeight(limit int) int64 {
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > maxRecount {
+		limit = maxRecount
+	}
+	sum := int64(0)
+	taverns.IterateByOffset(0, limit, func(_ string, v any) bool {
+		t := v.(*Tavern)
+		if t.Role == RolePub {
+			sum += t.PriceCg * pubWeight(t)
+		}
+		return false
+	})
+	return sum
+}
+
 // pubWeight is a pub's pull on the customer pool, measured against the fixed
 // ReferencePriceCg. Ads are not counted yet (level 0).
 func pubWeight(t *Tavern) int64 {
@@ -89,8 +118,8 @@ func pubWeight(t *Tavern) int64 {
 	})
 }
 
-// reweigh recomputes a pub's Weight and applies the deltas of weight and
-// price to the town totals. oldPriceCg is the price counted in totalPriceCg
+// reweigh recomputes a pub's Weight and applies the deltas of weight, price
+// and price x weight to the town totals. oldPriceCg is the price counted in totalPriceCg
 // before the change (pass t.PriceCg when the price did not change). Call it
 // after every change to price, reputation, seats or barmaid. It then records
 // the totals in the snapshot ring for the current hour. A farm keeps Weight
@@ -102,6 +131,7 @@ func reweigh(t *Tavern, oldPriceCg int64) {
 	w := pubWeight(t)
 	totalWeight += w - t.Weight
 	totalPriceCg += t.PriceCg - oldPriceCg
+	totalPriceWeight += t.PriceCg*w - oldPriceCg*t.Weight
 	t.Weight = w
 	writeSnapshot(CurrentGameHour()) // skipped when nothing changed
 }

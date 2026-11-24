@@ -31,6 +31,7 @@ func CreateTavern(cur realm, name string) {
 	pubCount++
 	totalWeight += t.Weight
 	totalPriceCg += t.PriceCg
+	totalPriceWeight += t.PriceCg * t.Weight
 	writeSnapshot(t.LastHour)
 }
 
