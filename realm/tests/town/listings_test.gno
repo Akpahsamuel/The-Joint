@@ -464,6 +464,25 @@ func TestBuyListingGuards(cur realm, t *testing.T) {
 	}
 	checkGold(t, "guards")
 
+	// the same pub, pruned after 48 idle hours: the inventory refusals of
+	// BuyGood and BuyListing leave it dormant with the totals unchanged
+	idleAt := town.CurrentGameHour() + town.IdleAfterHours
+	setHour(idleAt)
+	testing.SetRealm(testing.NewUserRealm(user("ts-cap-keeper")))
+	town.Prune(cross(cur), cp.String())
+	setHour(idleAt + 5)
+	testing.SetRealm(testing.NewUserRealm(cp))
+	dp, td := town.GetTavern(cp.String()), townTotals()
+	rest, ok := town.GetListing(big.ID)
+	if !ok || dp.Dormant != 1 || dp.Inv[town.GoodGrain]+rest.Qty <= 1000 {
+		t.Fatalf("setup: dormant cap pub %+v, listing left %d", *dp, rest.Qty)
+	}
+	abortsContains(t, "inventory full", func() { town.BuyGood(cross(cur), town.GoodGrain, 1001-dp.Inv[town.GoodGrain]) })
+	abortsContains(t, "inventory full", func() { town.BuyListing(cross(cur), big.ID, rest.Qty) })
+	if !sameFull(dp, town.GetTavern(cp.String())) || townTotals() != td || !sameListing(big.ID, rest) {
+		t.Fatalf("refused buys changed the dormant pub or the totals")
+	}
+
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetSecondsPerGameHour(cross(cur), 60)
 }
@@ -536,60 +555,57 @@ func TestCancelListing(cur realm, t *testing.T) {
 	}
 	abortsContains(t, "no such listing", func() { town.CancelListing(cross(cur), l.ID) })
 
-	// inventory full: the farm keeps listing its whole harvest (merging its
-	// listings into 200s when all 5 are open) until it holds more than
-	// 1000 grain in all; returning the last listings must then be refused
-	var mine []uint64
-	total := func() int64 {
-		s := town.GetTavern(f.String()).Inv[town.GoodGrain]
-		for _, id := range mine {
-			if g, ok := town.GetListing(id); ok {
-				s += g.Qty
+	// storage cap: escrow returns only within FarmStorageCap (120). Harvest
+	// the farm full, list 20 and 21, harvest it full again while they sit in
+	// escrow, list 20 more (100 left): returning 21 would make 121 and is
+	// refused, returning 20 makes exactly 120 and fits
+	full := func(from int64) int64 {
+		for d := from; d < from+10; d++ {
+			setHour(h + d*24)
+			town.Settle(cross(cur), f.String())
+			if town.GetTavern(f.String()).Inv[town.GoodGrain] == town.FarmStorageCap {
+				return d
 			}
 		}
-		return s
+		t.Fatalf("setup: farm never reached %d grain", town.FarmStorageCap)
+		return 0
 	}
-	for d := int64(2); d <= 45 && total() <= 1000; d++ {
-		setHour(h + d*24)
-		town.Settle(cross(cur), f.String())
-		if total() > 1000 {
-			break
-		}
-		if town.OpenListings(f.String()) == 5 {
-			for _, id := range mine {
-				town.CancelListing(cross(cur), id)
-			}
-			mine = nil
-		}
-		for town.OpenListings(f.String()) < 5 {
-			inv := town.GetTavern(f.String()).Inv[town.GoodGrain]
-			if inv <= 0 {
-				break
-			}
-			town.ListGoods(cross(cur), town.GoodGrain, min64(inv, 200), 500)
-			mine = append(mine, newestListing(t).ID)
-		}
+	d := full(2)
+	town.ListGoods(cross(cur), town.GoodGrain, 20, 500)
+	a := newestListing(t)
+	town.ListGoods(cross(cur), town.GoodGrain, 21, 500)
+	b := newestListing(t)
+	full(d + 1)
+	town.ListGoods(cross(cur), town.GoodGrain, 20, 500)
+	before := town.GetTavern(f.String())
+	if before.Inv[town.GoodGrain] != 100 {
+		t.Fatalf("setup: grain %d", before.Inv[town.GoodGrain])
 	}
-	if total() <= 1000 {
-		t.Fatalf("setup: only %d grain in all", total())
+	abortsContains(t, "inventory full", func() { town.CancelListing(cross(cur), b.ID) })
+	if !sameFull(before, town.GetTavern(f.String())) || !sameListing(b.ID, b) {
+		t.Fatalf("refused cancel changed state")
 	}
-	refused := false
-	for _, id := range mine {
-		g, _ := town.GetListing(id)
-		inv := town.GetTavern(f.String()).Inv[town.GoodGrain]
-		if inv+g.Qty <= 1000 {
-			town.CancelListing(cross(cur), id)
-			continue
-		}
-		before := town.GetTavern(f.String())
-		abortsContains(t, "inventory full", func() { town.CancelListing(cross(cur), id) })
-		if !sameFull(before, town.GetTavern(f.String())) || !sameListing(id, g) {
-			t.Fatalf("refused cancel changed state")
-		}
-		refused = true
+	town.CancelListing(cross(cur), a.ID)
+	if g := town.GetTavern(f.String()); g.Inv[town.GoodGrain] != 120 || g.OpenListings != before.OpenListings-1 {
+		t.Fatalf("cancel to exactly the cap: grain %d", g.Inv[town.GoodGrain])
 	}
-	if !refused {
-		t.Fatalf("no cancel was refused")
+	if _, ok := town.GetListing(a.ID); ok {
+		t.Fatalf("cancelled listing still open")
+	}
+	// at the cap nothing comes back, not even 1 unit
+	town.ListGoods(cross(cur), town.GoodGrain, 1, 500)
+	one := newestListing(t)
+	town.CancelListing(cross(cur), one.ID) // 119 + 1 fits
+	town.ListGoods(cross(cur), town.GoodGrain, 1, 500)
+	one = newestListing(t)
+	setHour(h + (d+30)*24) // harvests back to 120 with the unit in escrow
+	town.Settle(cross(cur), f.String())
+	if town.GetTavern(f.String()).Inv[town.GoodGrain] != 120 {
+		t.Fatalf("setup: farm not full again")
+	}
+	abortsContains(t, "inventory full", func() { town.CancelListing(cross(cur), one.ID) })
+	if !sameListing(one.ID, one) || !sameListing(b.ID, b) {
+		t.Fatalf("refused cancels changed the listings")
 	}
 	checkGold(t, "cancel")
 

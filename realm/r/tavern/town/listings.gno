@@ -93,13 +93,13 @@ func BuyListing(cur realm, id uint64, qty int64) {
 func buyListing(actor address, id uint64, qty int64) {
 	assertNotPaused()
 	l := mustListing(id)
-	if qty < 1 || qty > l.Qty {
-		panic("town: quantity must be 1 to what the listing has left")
-	}
 	t := mustTavern(actor.String())
 	assertPub(t)
 	if l.Seller == actor {
 		panic("town: cannot buy your own listing")
+	}
+	if qty < 1 || qty > l.Qty {
+		panic("town: quantity must be 1 to what the listing has left")
 	}
 	seller := mustTavern(l.Seller.String())
 	settleTavern(t)
@@ -126,8 +126,8 @@ func buyListing(actor address, id uint64, qty int64) {
 }
 
 // CancelListing closes the caller's listing id and returns what is left of
-// it to the farm's inventory (aborts if that would pass MaxInv). The farm is
-// settled first. Seller only. Direct user call only.
+// it to the farm's inventory (aborts if that would pass FarmStorageCap). The
+// farm is settled first. Seller only. Direct user call only.
 func CancelListing(cur realm, id uint64) {
 	cancelListing(userActor(cur), id)
 }
@@ -140,8 +140,10 @@ func cancelListing(actor address, id uint64) {
 	}
 	t := mustTavern(actor.String())
 	settleFarm(t)
-	if t.Inv[l.Good]+l.Qty > MaxInv {
-		panic("town: inventory full (max 1000 per good)")
+	// escrow comes back only within the farm's storage cap, so listing and
+	// cancelling never stores more than a harvest could
+	if t.Inv[l.Good]+l.Qty > FarmStorageCap {
+		panic("town: inventory full (a farm stores at most 120 per good)")
 	}
 	t.Inv[l.Good] += l.Qty
 	t.OpenListings--
