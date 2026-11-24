@@ -9,6 +9,7 @@ const (
 	MaxFarmCatchUpHours = 24
 	MaxFarmPlots        = 50
 	MaxAdLevel          = 5
+	MaxAdHours          = 24
 	AdLevelBps          = 500
 	AdUnitCostCg        = 100
 )
@@ -32,7 +33,10 @@ func Harvest(plots int64, crop int, hours, stock, storageCap, yieldBps int64) (m
 	}
 	gross := plots * rate * hours
 	made = MulBps(gross, clamp(yieldBps, 0, 2*BpsOne))
-	room := storageCap - stock
+	if storageCap < 0 {
+		storageCap = 0
+	}
+	room := storageCap - stock // both >= 0, cannot wrap
 	if room < 0 {
 		room = 0
 	}
@@ -40,9 +44,11 @@ func Harvest(plots int64, crop int, hours, stock, storageCap, yieldBps int64) (m
 	return made, stock + made
 }
 
-// TownFarmSellCg is what the Town Farm pays a player for one unit of a good
-// (market price lifted by sellBps, which is clamped to 10000..30000). At
-// least 1.
+// TownFarmSellCg is the price a player PAYS the Town Farm for one unit of a
+// good. The Town Farm sells above market: marketCg * sellBps, with sellBps
+// clamped to 10000..30000 (default 13000, so 130% of market). Never below 1,
+// and a market price <= 0 gives 1. The realm must pass a fixed constant such
+// as 13000, never a caller-supplied value.
 func TownFarmSellCg(marketCg, sellBps int64) int64 {
 	v := MulBps(marketCg, clamp(sellBps, BpsOne, 3*BpsOne))
 	if v < 1 {
@@ -51,8 +57,12 @@ func TownFarmSellCg(marketCg, sellBps int64) int64 {
 	return v
 }
 
-// TownFarmBuyCg is what a player pays the Town Farm for one unit of a good
-// (market price cut by buyBps, which is clamped to 1000..10000). At least 1.
+// TownFarmBuyCg is the price the Town Farm PAYS a player for one unit of a
+// good. The Town Farm buys below market: marketCg * buyBps, with buyBps
+// clamped to 1000..10000 (default 7000, so 70% of market). Never below 1,
+// and a market price <= 0 gives 1. The realm must pass a fixed constant such
+// as 7000, never a caller-supplied value. Because the farm pays less than it
+// charges, buying and reselling to the farm always loses gold.
 func TownFarmBuyCg(marketCg, buyBps int64) int64 {
 	v := MulBps(marketCg, clamp(buyBps, BpsOne/10, BpsOne))
 	if v < 1 {
@@ -62,12 +72,19 @@ func TownFarmBuyCg(marketCg, buyBps int64) int64 {
 }
 
 // Capped returns how much of amount still fits under limit given used so far.
-// Never negative and never more than amount.
+// Never negative and never more than amount. Negative limit or used count as
+// 0, so extreme inputs cannot wrap.
 func Capped(amount, limit, used int64) int64 {
 	if amount <= 0 {
 		return 0
 	}
-	room := limit - used
+	if limit < 0 {
+		limit = 0
+	}
+	if used < 0 {
+		used = 0
+	}
+	room := limit - used // both >= 0, cannot wrap
 	if room <= 0 {
 		return 0
 	}
@@ -81,5 +98,5 @@ func AdWeightBps(level int64) int64 {
 
 // AdCostCg is the gold cost of running an ad level for the given hours.
 func AdCostCg(level, hours int64) int64 {
-	return clamp(level, 0, MaxAdLevel) * clamp(hours, 0, 24) * AdUnitCostCg
+	return clamp(level, 0, MaxAdLevel) * clamp(hours, 0, MaxAdHours) * AdUnitCostCg
 }

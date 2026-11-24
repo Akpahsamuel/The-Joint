@@ -69,6 +69,17 @@ func TestHarvestSafeEdges(t *testing.T) {
 	eq(t, "negative cap made", made, 0)
 	eq(t, "negative cap after", after, 0)
 
+	// Extreme negative caps must not wrap when stock is positive.
+	made, after = townmath.Harvest(2, g, 10, 5, -(1 << 62), 10000)
+	eq(t, "huge negative cap made", made, 0)
+	eq(t, "huge negative cap after", after, 5)
+	made, after = townmath.Harvest(2, g, 10, 5, -9223372036854775807, 10000)
+	eq(t, "min-ish cap made", made, 0)
+	eq(t, "min-ish cap after", after, 5)
+	made, after = townmath.Harvest(2, g, 10, 9223372036854775807, -9223372036854775807, 10000)
+	eq(t, "max stock min-ish cap made", made, 0)
+	eq(t, "max stock min-ish cap after", after, 9223372036854775807)
+
 	made, after = townmath.Harvest(2, g, -5, 7, 1000, 10000)
 	eq(t, "negative hours made", made, 0)
 	eq(t, "negative hours after", after, 7)
@@ -101,6 +112,10 @@ func TestCapped(t *testing.T) {
 	eq(t, "(-5,100,0)", townmath.Capped(-5, 100, 0), 0)
 	eq(t, "(0,100,0)", townmath.Capped(0, 100, 0), 0)
 	eq(t, "(50,-10,0)", townmath.Capped(50, -10, 0), 0)
+	// Extreme opposite-sign inputs must not wrap.
+	eq(t, "max limit, negative used", townmath.Capped(50, 9223372036854775807, -5), 50)
+	eq(t, "negative limit, positive used", townmath.Capped(50, -9223372036854775807, 5), 0)
+	eq(t, "max limit, min-ish used", townmath.Capped(50, 9223372036854775807, -9223372036854775807), 50)
 }
 
 func TestAd(t *testing.T) {
@@ -116,4 +131,5 @@ func TestAd(t *testing.T) {
 	eq(t, "cost (9,1)", townmath.AdCostCg(9, 1), 500)
 	eq(t, "cost (-2,6)", townmath.AdCostCg(-2, 6), 0)
 	eq(t, "cost (2,-6)", townmath.AdCostCg(2, -6), 0)
+	eq(t, "max ad hours", townmath.MaxAdHours, 24)
 }
