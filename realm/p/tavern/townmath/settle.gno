@@ -31,8 +31,9 @@ func min64(a, b int64) int64 {
 	return b
 }
 
-// SettleHour settles a single hour of day. Seats, stock and the potential
-// customer count are floored at zero, so nothing negative is ever served.
+// SettleHour settles a single hour of day. The potential customer count comes
+// from the formulas below, then SettleHourDemand applies the seat and stock
+// limits. Nothing negative is ever served.
 func SettleHour(hour int, in SettleIn) SettleOut {
 	potential := HourCurve(hour)
 	potential = potential * PriceFactorBps(in.PriceCg, in.MarketCg) / BpsOne
@@ -40,8 +41,15 @@ func SettleHour(hour int, in SettleIn) SettleOut {
 	potential = potential * in.EventBps / BpsOne
 	potential = potential * in.StaffBps / BpsOne
 	potential += in.RegularBonus
-	if potential < 0 {
-		potential = 0
+	return SettleHourDemand(in, potential)
+}
+
+// SettleHourDemand settles one hour for a given customer demand instead of
+// the formula potential. A negative demand counts as zero. Seats, stock and
+// price are floored at zero, and at most Seats*2 customers are served.
+func SettleHourDemand(in SettleIn, demand int64) SettleOut {
+	if demand < 0 {
+		demand = 0
 	}
 
 	seats := in.Seats
@@ -57,7 +65,7 @@ func SettleHour(hour int, in SettleIn) SettleOut {
 		price = 0
 	}
 
-	capped := min64(potential, seats*2)
+	capped := min64(demand, seats*2)
 	served := min64(capped, stock)
 	unserved := capped - served
 	repDelta := served/5 - unserved*4/5
@@ -85,6 +93,33 @@ func SettleRange(startHour int, hours int64, in SettleIn) SettleOut {
 	cur := in
 	for i := int64(0); i < hours; i++ {
 		out := SettleHour(startHour+int(i), cur)
+		total.Served += out.Served
+		total.UnservedStock += out.UnservedStock
+		total.RevenueCg += out.RevenueCg
+		total.RepDelta += out.RepDelta
+		total.StockLeft = out.StockLeft
+		total.RepAfter = out.RepAfter
+		total.HoursApplied++
+		cur.Stock = out.StockLeft
+		cur.Rep = out.RepAfter
+	}
+	return total
+}
+
+// SettleRangeDemand settles one hour per entry of demands, carrying stock and
+// reputation from each hour to the next like SettleRange. At most
+// MaxCatchUpHours entries are used and HoursApplied counts them. A negative
+// entry counts as zero customers but still uses its hour. An empty or nil
+// slice returns the input stock and reputation unchanged.
+func SettleRangeDemand(demands []int64, in SettleIn) SettleOut {
+	n := int64(len(demands))
+	if n > MaxCatchUpHours {
+		n = MaxCatchUpHours
+	}
+	total := SettleOut{StockLeft: in.Stock, RepAfter: in.Rep}
+	cur := in
+	for i := int64(0); i < n; i++ {
+		out := SettleHourDemand(cur, demands[i])
 		total.Served += out.Served
 		total.UnservedStock += out.UnservedStock
 		total.RevenueCg += out.RevenueCg
