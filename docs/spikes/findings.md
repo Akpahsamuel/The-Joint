@@ -258,3 +258,29 @@ Unverified, OWNER-PENDING (test with the owner's extension on Onyx):
 - Go-in-Gno compatibility of the shared formulas: only `1+1 == 2` was run. The real check is Task 1 (townmath).
 - Test VM vs chain differences seen: the test VM does not credit realm balance on SetOriginSend, and overspend in the test banker is an uncatchable Go panic. Others not enumerated.
 - `gno doc` does not work with the release binary unless GNOROOT points at a clone.
+
+## Snapshot ring spike (v3 Task 11, local gnodev v1.8.0, throwaway key, scratch realm)
+
+Scratch realm: pub record of 18 int64 fields plus a 12-byte name in an avl.Tree keyed by a 40-char address string; incremental pubCount and totalWeight; a `[24]snapshot{Hour, Pubs, TotalWeight int64; Set bool}` ring indexed by hour%24. Gas in millions; deposit = bytes x 100 ugnot. Tree depth about 6 at 51 pubs, about 8 at 204.
+
+| measurement | gas | storage bytes | deposit (GNOT) |
+|---|---|---|---|
+| deploy of the scratch realm | 10.57M (needs -gas-wanted above 10M) | 27838 | 2.78 |
+| Touch, first-ever write of a ring slot | 5.59M | 33 first slot, then 2 each | 0.003 / 0.0002 |
+| Touch, new hour into a written slot, or same hour again | 5.29M | 0 | 0 |
+| Settle with ring, 24 h, pub already modified | 6.40M | 0 | 0 |
+| Settle with ring, 24 h, fresh pub, depth 6 / 8 | 6.73M / 7.05M | 19 / 18 | 0.002 |
+| Settle with ring, 1 h, depth 6 / 8 | 4.70M / 5.02M | 0 | 0 |
+| fallback Settle (no ring), 24 h, modified pub | 4.49M | 0 | 0 |
+| fallback 24 h fresh pub, depth 6 / 8 | 4.83M / 5.00M | 18 | 0.002 |
+| CreatePub 1st / 2nd / 10th / 50th / 204th | 4.01M / 4.25M / 6.49M / 7.49M / 8.58M | 3082 / 4064 / 4089 / 4096 / 4118 | 0.31 / 0.41 / 0.41 / 0.41 / 0.41 |
+| 100 Touches over hours 100..199 | 5.59M first 24 then 5.29M | 81 total, then 0 | 0.008 |
+| 20 ring Settles, 24 h, ONE tx / 20 txs | 27.99M / 155.7M | 792 / 696 | |
+| 20 fallback Settles, 24 h, ONE tx / 20 txs | 23.83M / 103.4M | 744 / 606 | |
+| CreateMany, 40 pubs in one tx | about 39M (about 1M per pub vs 7.5M to 8.6M separately) | 4106 per pub | 0.41 per pub |
+
+Conclusions: storage stops growing once the ring is full (about 100 bytes in total). The ring costs +0.65M gas per Touch (+13 to 19%), about +2M per 24-hour settle in its own tx (+40%), only about +0.2M per extra pub inside a batch. Batching 20 settles in one tx is 4.3x to 5.6x cheaper in gas; storage is the same. A pub record costs about 4.1 KB, or 0.41 GNOT, paid by the signer: every new player needs about 0.5 GNOT of faucet funds before CreateTavern or CreateFarm. CreatePub gas grows about 0.5M per doubling of pub count. Cost in GNOT is tiny (gas 1 ugnot per 1000 gas, so +2M gas is about 0.002 GNOT).
+
+Gas headroom is the risk: one 24-hour ring settle already uses 6.4M to 7.05M of a 10M gas-wanted with only a placeholder formula; the real settle plus a trade in the same tx may not fit. Cuts not yet measured: skip the ring write when the slot already holds the same values (a write costs 0.65M even if unchanged), and batch settles through the operator layer. FALLBACK RULE: if the integrated real settle exceeds about 9M gas on gnodev, fall back to the per-pub formula with a gentle shrink.
+
+Errors seen: `-no-examples` on gnodev breaks imports (run gnodev with examples); a 10M gas-wanted fails a deploy of this size (use 15M or more; deploy of the real town realm will need more); SettleMany of 20 pubs at 24 h needs about 26M gas; use -max-deposit 1000000000ugnot. Not measured: the real settle formula, Onyx, real clock hours, concurrent callers, other-realm batches, lower -max-deposit values, per-hour slot read cost.
