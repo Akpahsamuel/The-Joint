@@ -57,3 +57,85 @@ func validateName(name string) {
 		}
 	}
 }
+
+// Bounds and costs for tavern actions.
+const (
+	MinPriceCg int64 = 200
+	MaxPriceCg int64 = 1200
+	HireCostCg int64 = 12000
+	MaxStock   int64 = 60
+	BrewGrain  int64 = 12 // grain used per brew
+	BrewAle    int64 = 12 // ale stock made per brew
+)
+
+// Every gold-only action has a public crossing wrapper that takes the actor
+// from the direct user call, and an internal function that takes the actor
+// address and applies the rules: validate, settle, check, mutate.
+
+// SetPrice sets the caller's menu price for ale, 200 to 1200 centigold.
+func SetPrice(cur realm, priceCg int64) {
+	setPrice(userActor(cur), priceCg)
+}
+
+func setPrice(actor address, priceCg int64) {
+	assertNotPaused()
+	if priceCg < MinPriceCg || priceCg > MaxPriceCg {
+		panic("town: price must be 200 to 1200 centigold")
+	}
+	t := mustTavern(actor.String())
+	settleTavern(t)
+	t.PriceCg = priceCg
+}
+
+// Hire hires a barmaid for 12000 centigold, once per tavern. A barmaid
+// raises customer demand by 25%.
+func Hire(cur realm) {
+	hire(userActor(cur))
+}
+
+func hire(actor address) {
+	assertNotPaused()
+	t := mustTavern(actor.String())
+	settleTavern(t)
+	if t.HasBarmaid {
+		panic("town: tavern already has a barmaid")
+	}
+	if t.GoldCg < HireCostCg {
+		panic("town: not enough gold")
+	}
+	t.GoldCg -= HireCostCg
+	t.ProfitTodayCg -= HireCostCg
+	t.SeasonProfitCg -= HireCostCg
+	t.HasBarmaid = true
+}
+
+// Brew turns 12 grain from the caller's inventory into 12 ale stock. It is
+// refused if stock would pass 60.
+func Brew(cur realm) {
+	brew(userActor(cur))
+}
+
+func brew(actor address) {
+	assertNotPaused()
+	t := mustTavern(actor.String())
+	settleTavern(t)
+	if t.Inv[GoodGrain] < BrewGrain {
+		panic("town: not enough grain (a brew needs 12)")
+	}
+	if t.Stock+BrewAle > MaxStock {
+		panic("town: stock full (max 60)")
+	}
+	t.Inv[GoodGrain] -= BrewGrain
+	t.Stock += BrewAle
+}
+
+// userActor returns the caller of a gold-only action after checking it is a
+// direct user call with no coins attached.
+func userActor(cur realm) address {
+	prev := cur.Previous()
+	if !prev.IsUserCall() {
+		panic("town: must be a direct user call")
+	}
+	assertNoSend()
+	return prev.Address()
+}

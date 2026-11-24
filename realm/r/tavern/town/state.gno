@@ -54,6 +54,10 @@ type Params struct {
 }
 
 // Tavern is one player's tavern. Money is in centigold (Cg).
+// LastHour is the last game hour settled. ProfitTodayCg is the profit of the
+// game day LastHour/24. LastTaxDay is 1 + the last game day taxed (0 = never).
+// ScoreDayStart is SeasonScore when the current game day began; the day's
+// score gain is capped from it.
 type Tavern struct {
 	Owner                                                  address
 	Name                                                   string
@@ -62,6 +66,7 @@ type Tavern struct {
 	HasBarmaid, HasNeon                                    bool
 	LastHour                                               int64
 	ProfitTodayCg, SeasonProfitCg, SeasonScore, LastTaxDay int64
+	ScoreDayStart                                          int64
 }
 
 var (
@@ -72,7 +77,7 @@ var (
 	// SetSecondsPerGameHour re-anchors so a speed change never re-maps past time.
 	hourBase   int64
 	anchorUnix int64
-	taverns     avl.Tree // owner address string -> *Tavern
+	taverns    avl.Tree // owner address string -> *Tavern
 )
 
 func init(cur realm) {
@@ -117,4 +122,3 @@ func GameClock() (int64, int64) {
 func GenesisUnix() int64 {
 	return genesisUnix
 }
-
