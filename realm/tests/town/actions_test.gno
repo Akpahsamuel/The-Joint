@@ -161,9 +161,9 @@ func TestBuyGoodValidation(cur realm, t *testing.T) {
 }
 
 // Town grain is at most 230 cg (supply >= 1000 of 3000), 299 at the Town
-// Farm's opening 130%, so 60 grain fits the 24000 cg start gold on a day
-// the town has not bought much yet. The calm-market loops also skip
-// shortage days (the Town Farm's price ramps twice as fast on them).
+// Farm's opening 130%, so 60 grain fits the 24000 cg start gold on a fresh
+// day for the pub. The calm-market loops also skip shortage days (the
+// pub's own price ramps twice as fast on them).
 const calmGrainSupply int64 = 1000
 
 func TestBuyGoodCharges(cur realm, t *testing.T) {
@@ -201,7 +201,7 @@ func TestBuyGoodCharges(cur realm, t *testing.T) {
 	for _, q := range []int64{59, 1} {
 		before := town.GetTavern(o.String())
 		// the Town Farm price at today's ramp (what the town bought today)
-		price := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsToday())
+		price := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsFor(o.String()))
 		supply := town.MarketSupply(town.GoodGrain)
 		if q*price > before.GoldCg {
 			t.Fatalf("setup: %d grain at %d cg exceeds gold %d", q, price, before.GoldCg)
@@ -215,7 +215,7 @@ func TestBuyGoodCharges(cur realm, t *testing.T) {
 		if town.MarketSupply(town.GoodGrain) != supply-q {
 			t.Fatalf("supply %d, want %d", town.MarketSupply(town.GoodGrain), supply-q)
 		}
-		if townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsToday()) < price {
+		if townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsFor(o.String())) < price {
 			t.Fatalf("buying made grain cheaper")
 		}
 		if after.Stock != before.Stock || after.PriceCg != before.PriceCg {
@@ -288,7 +288,9 @@ func TestSupplyDrifts(cur realm, t *testing.T) {
 	o := user("drift-owner")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Drift Inn")
-	town.BuyGood(cross(cur), town.GoodHops, 50)
+	// 30 hops cost at most 30 x 598 cg (460 cg market at the lowest supply
+	// x 130% on the first order of a day), far below the 24000 cg start gold
+	town.BuyGood(cross(cur), town.GoodHops, 30)
 	low := town.MarketSupply(town.GoodHops)
 	ctx = testing.GetContext()
 	ctx.Time = time.Unix(hourUnix(h+5), 0)
@@ -400,6 +402,12 @@ func TestBrewStockCap(cur realm, t *testing.T) {
 			t.Fatalf("setup: stock changed while empty")
 		}
 	}
+	// the hops come after 60 grain (and the 12 more on a later day), at the
+	// ramped price for the pub's own units: they must fit what is left
+	hopsCg := hops * townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodHops), town.TownFarmSellBpsFor(o.String()))
+	if g := town.GetTavern(o.String()).GoldCg; hopsCg > g {
+		t.Fatalf("setup: %d hops (%d cg) exceed gold %d", hops, hopsCg, g)
+	}
 	town.BuyGood(cross(cur), town.GoodHops, hops)
 	for town.GetTavern(o.String()).Stock < 60 { // at most 5 brews
 		town.Brew(cross(cur))
@@ -455,7 +463,7 @@ func TestBrewWouldOverflow(cur realm, t *testing.T) {
 	town.CreateTavern(cross(cur), "Over Inn")
 	// 48 grain first (ramp 13000 up to 15720 bps), then 12 hops at the
 	// ramped price: the setup must fit the start gold on a calm day
-	gp := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsToday())
+	gp := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsFor(o.String()))
 	hp := townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodHops), town.TownFarmSellBpsAt(48, false))
 	if g := town.GetTavern(o.String()).GoldCg; 48*gp+12*hp > g {
 		t.Fatalf("setup: 48 grain at %d and 12 hops at %d exceed gold %d", gp, hp, g)
@@ -602,6 +610,14 @@ func TestBrewConsumesGrainAndHops(cur realm, t *testing.T) {
 	o := user("brew-both")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Both Inn")
+	// the worst case is a shortage day (the ramp climbs twice as fast): 30
+	// grain at the opening price, then 7 hops after 30 used, must fit the
+	// start gold whatever the market holds
+	grainCg := 30 * townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodGrain), town.TownFarmSellBpsFor(o.String()))
+	hopsCg := 7 * townmath.TownFarmSellCg(town.GoodPriceCg(town.GoodHops), town.TownFarmSellBpsAt(30, true))
+	if g := town.GetTavern(o.String()).GoldCg; grainCg+hopsCg > g {
+		t.Fatalf("setup: 30 grain (%d cg) and 7 hops (%d cg) exceed gold %d", grainCg, hopsCg, g)
+	}
 	town.BuyGood(cross(cur), town.GoodGrain, 30)
 	town.BuyGood(cross(cur), town.GoodHops, 7)
 	before := town.GetTavern(o.String())

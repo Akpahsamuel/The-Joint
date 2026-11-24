@@ -10,8 +10,8 @@ import "gno.land/p/tavern/townmath"
 //
 // The Town Farm is the realm's own trader. Pubs buy from it at a price that
 // starts at TownFarmSellBps of the market price and ramps up to
-// TownFarmSellMaxBps as the town buys more that day (no global cap, so
-// nobody can lock others out; buying a lot only makes it dearer). Farms
+// TownFarmSellMaxBps as that pub itself buys more that day (no global cap
+// and no shared ramp: nobody can lock others out or make them pay more). Farms
 // sell grain and hops to it at TownFarmBuyBps within a hard daily town
 // limit. Both directions have a daily limit per business. A trade over a
 // limit is refused whole (all or nothing).
@@ -29,11 +29,12 @@ const (
 const (
 	// pubs pay 130% of the market price before the town bought anything today
 	TownFarmSellBps int64 = 13000
-	// the most pubs pay: 300% of the market price
-	TownFarmSellMaxBps int64 = 30000
-	// units the town buys in a game day before the price reaches
-	// TownFarmSellMaxBps (half of it on a shortage day: the price climbs faster)
-	TownFarmSellRampUnits int64 = 300
+	// the most pubs pay: 200% of the market price
+	TownFarmSellMaxBps int64 = 20000
+	// units a pub buys in a game day before its own price reaches
+	// TownFarmSellMaxBps (half of it on a shortage day: the price climbs
+	// faster); the same as the pub's daily allowance
+	TownFarmSellRampUnits int64 = 120
 	// farms get 70% of the market price
 	TownFarmBuyBps int64 = 7000
 	// units the Town Farm buys from farms per game day (a hard town limit)
@@ -68,10 +69,10 @@ func MarketSupply(good int) int64 {
 }
 
 // BuyGood buys qty (1 to 100) units of good from the Town Farm for
-// qty * townmath.TownFarmSellCg(GoodPriceCg(good), TownFarmSellBpsToday())
-// gold: the price ramps with what the town bought today (see
-// TownFarmSellBpsAt). Pubs only, at most TownFarmDailyBuyPerPlayer units a
-// day per pub. Grain and hops only (ale is brewed, mead is not sold).
+// qty * townmath.TownFarmSellCg(GoodPriceCg(good), bps) gold, where bps is
+// TownFarmSellBpsAt of the units this pub bought today before the order (the
+// whole order pays the price at the start of the order). Pubs only, at most
+// TownFarmDailyBuyPerPlayer units a day per pub. Grain and hops only (ale is brewed, mead is not sold).
 // Direct user call only.
 func BuyGood(cur realm, good int, qty int64) {
 	buyGood(userActor(cur), good, qty)
@@ -92,10 +93,12 @@ func buyGood(actor address, good int, qty int64) {
 		panic("town: inventory full (max 1000 per good)")
 	}
 	day := CurrentGameHour() / 24
-	assertPlayerRoom(qty, playerTFUsed(t, day, t.TFBought), TownFarmDailyBuyPerPlayer)
-	// the whole order pays one unit price, from what the town bought before
-	// it (all or nothing); the order itself then moves the ramp
-	cost := qty * townmath.TownFarmSellCg(GoodPriceCg(good), TownFarmSellBpsToday())
+	used := playerTFUsed(t, day, t.TFBought)
+	assertPlayerRoom(qty, used, TownFarmDailyBuyPerPlayer)
+	// the whole order pays one unit price, from what this pub bought before
+	// it today (all or nothing); the order itself then moves its ramp
+	bps := TownFarmSellBpsAt(used, EventOnDay(day).Kind == townmath.EventShortage)
+	cost := qty * townmath.TownFarmSellCg(GoodPriceCg(good), bps)
 	if cost > t.GoldCg {
 		panic("town: not enough gold")
 	}
@@ -182,33 +185,36 @@ func assertPlayerRoom(qty, used, limit int64) {
 }
 
 // TownFarmSellBpsAt is the Town Farm's sell price in bps of the market price
-// after the town bought sold units today: TownFarmSellBps + (TownFarmSellMaxBps
-// - TownFarmSellBps) * min(sold, ramp) / ramp, where ramp is
-// TownFarmSellRampUnits, halved on a shortage day. Never above
-// TownFarmSellMaxBps; a negative sold counts as 0. Pure.
-func TownFarmSellBpsAt(sold int64, shortage bool) int64 {
+// for a pub that bought used units from it today: TownFarmSellBps +
+// (TownFarmSellMaxBps - TownFarmSellBps) * min(used, ramp) / ramp, where ramp
+// is TownFarmSellRampUnits, halved on a shortage day. Never above
+// TownFarmSellMaxBps; a negative used counts as 0. Pure.
+func TownFarmSellBpsAt(used int64, shortage bool) int64 {
 	ramp := TownFarmSellRampUnits
 	if shortage {
 		ramp /= 2
 	}
-	if sold < 0 {
-		sold = 0
+	if used < 0 {
+		used = 0
 	}
-	if sold > ramp {
-		sold = ramp
+	if used > ramp {
+		used = ramp
 	}
-	bps := TownFarmSellBps + (TownFarmSellMaxBps-TownFarmSellBps)*sold/ramp
-	if bps > TownFarmSellMaxBps {
-		bps = TownFarmSellMaxBps
-	}
-	return bps
+	return TownFarmSellBps + (TownFarmSellMaxBps-TownFarmSellBps)*used/ramp
 }
 
-// TownFarmSellBpsToday is TownFarmSellBpsAt for what the town bought today
-// and today's event. Read-only.
-func TownFarmSellBpsToday() int64 {
-	day, sold, _ := TownFarmToday()
-	return TownFarmSellBpsAt(sold, EventOnDay(day).Kind == townmath.EventShortage)
+// TownFarmSellBpsFor is the sell price (bps of the market price) the pub of
+// owner would pay for its next order now: TownFarmSellBpsAt of its own units
+// bought today and today's event. 13000 for an owner with no business or no
+// buys today. It uses the last stored event of today (a settle stores it).
+// Read-only.
+func TownFarmSellBpsFor(owner string) int64 {
+	day := CurrentGameHour() / 24
+	used := int64(0)
+	if t := GetTavern(owner); t != nil {
+		used = playerTFUsed(t, day, t.TFBought)
+	}
+	return TownFarmSellBpsAt(used, EventOnDay(day).Kind == townmath.EventShortage)
 }
 
 // rollTownFarmDay resets the player's and the town's Town Farm counters if
