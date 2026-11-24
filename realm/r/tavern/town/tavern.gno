@@ -85,11 +85,11 @@ func SetPrice(cur realm, priceCg int64) {
 
 func setPrice(actor address, priceCg int64) {
 	assertNotPaused()
+	t := mustTavern(actor.String())
+	assertPub(t)
 	if priceCg < MinPriceCg || priceCg > MaxPriceCg {
 		panic("town: price must be 200 to 1200 centigold")
 	}
-	t := mustTavern(actor.String())
-	assertPub(t)
 	settleTavern(t)
 	ownerActs(t) // every check passed: a dormant pub rejoins here
 	old := t.PriceCg

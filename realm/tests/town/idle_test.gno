@@ -13,10 +13,7 @@ import (
 // The idle pass: a pub whose owner has not acted for 48 game hours can be
 // pruned by anyone. It is settled first, then leaves the town totals and
 // earns nothing until its owner's next own action rejoins it.
-//
-// Pub names here start with "pr" or later letters: their addresses then sort
-// after the other tests' businesses, so a dormant pub is never the first key
-// a RecountStats(1) visits.
+
 
 // sameFull is sameAll plus the idle and listing fields.
 func sameFull(a, b *town.Tavern) bool {
@@ -598,6 +595,212 @@ func TestTotalsNeverNegativeAfterPrune(cur realm, t *testing.T) {
 		town.SetPrice(cross(cur), 200+round*500) // rejoins
 		check("after rejoin")
 	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// Every own action refused on a dormant pub leaves it dormant: the refusal
+// happens after the pub is loaded and settled, before the rejoin, so the
+// pub (Dormant, LastHour, LastActionHour) and the totals are unchanged.
+// (BuyGood's per-pub daily limit cannot be hit by a dormant pub: it counts
+// only today's buys, and a dormant pub has not acted for 48 hours. The
+// inventory-full refusals are in TestBuyListingGuards.)
+func TestDormantRefusedActions(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	fastClock()
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour()+1, 3)
+	setHour(h)
+
+	f := user("pr-refuse-farm")
+	a := user("pr-refuse-poor")
+	b := user("pr-refuse-empty")
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.CreateFarm(cross(cur), "Refuse Farm")
+	setHour(h + 24)
+	town.Settle(cross(cur), f.String())
+	town.ListGoods(cross(cur), town.GoodGrain, 20, 2000)
+	dear := newestListing(t)
+	town.ListGoods(cross(cur), town.GoodGrain, 12, 50)
+	cheap := newestListing(t)
+	// A: price 200 (sells little before the prune), 8 dear grain and 12
+	// cheap grain bought: under the hire cost, 12 grain and no hops
+	testing.SetRealm(testing.NewUserRealm(a))
+	town.CreateTavern(cross(cur), "Refuse Poor")
+	town.SetPrice(cross(cur), 200)
+	town.BuyListing(cross(cur), dear.ID, 8)
+	town.BuyListing(cross(cur), cheap.ID, 12)
+	testing.SetRealm(testing.NewUserRealm(b))
+	town.CreateTavern(cross(cur), "Refuse Empty")
+	k := user("pr-refuse-keeper")
+	testing.SetRealm(testing.NewUserRealm(k))
+	setHour(h + 72)
+	town.Prune(cross(cur), a.String())
+	town.Prune(cross(cur), b.String())
+
+	setHour(h + 100) // 28 dormant hours, an evening included
+	a0, b0, t0 := town.GetTavern(a.String()), town.GetTavern(b.String()), townTotals()
+	if a0.Dormant != 1 || b0.Dormant != 1 || a0.GoldCg >= town.HireCostCg || a0.Inv[town.GoodGrain] < town.BrewGrain ||
+		a0.Inv[town.GoodHops] != 0 || b0.Inv[town.GoodGrain] != 0 {
+		t.Fatalf("setup: %+v / %+v", *a0, *b0)
+	}
+	check := func(step string) {
+		t.Helper()
+		if !sameFull(a0, town.GetTavern(a.String())) || !sameFull(b0, town.GetTavern(b.String())) || townTotals() != t0 {
+			t.Fatalf("refused %s changed a dormant pub or the totals", step)
+		}
+	}
+	testing.SetRealm(testing.NewUserRealm(a))
+	abortsContains(t, "price must be", func() { town.SetPrice(cross(cur), 1300) })
+	check("SetPrice")
+	abortsContains(t, "not enough gold", func() { town.Hire(cross(cur)) })
+	check("Hire")
+	abortsContains(t, "not enough hops", func() { town.Brew(cross(cur)) })
+	check("Brew without hops")
+	// 100 hops cost at least 29900 cg
+	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodHops, 100) })
+	check("BuyGood")
+	left, _ := town.GetListing(dear.ID)
+	q := a0.GoldCg/2000 + 1
+	if q > left.Qty {
+		t.Fatalf("setup: %d dear grain left, need %d", left.Qty, q)
+	}
+	abortsContains(t, "not enough gold", func() { town.BuyListing(cross(cur), dear.ID, q) })
+	check("BuyListing over the gold")
+	abortsContains(t, "quantity must be 1 to what the listing has left", func() { town.BuyListing(cross(cur), dear.ID, left.Qty+1) })
+	check("BuyListing over the remaining")
+	testing.SetRealm(testing.NewUserRealm(b))
+	abortsContains(t, "not enough grain", func() { town.Brew(cross(cur)) })
+	check("Brew without grain")
+	checkRecount(t)
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// BuyListing is an own action: it rejoins a dormant pub with no credit for
+// the dormant hours.
+func TestBuyListingRejoins(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	fastClock()
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour()+1, 3)
+	setHour(h)
+
+	f := user("pr-bl-farm")
+	p := user("pr-bl-pub")
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.CreateFarm(cross(cur), "Rejoin Farm")
+	setHour(h + 24)
+	town.Settle(cross(cur), f.String())
+	town.ListGoods(cross(cur), town.GoodGrain, 30, 90)
+	l := newestListing(t)
+	testing.SetRealm(testing.NewUserRealm(p))
+	town.CreateTavern(cross(cur), "Rejoin Lister")
+	k := user("pr-bl-keeper")
+	testing.SetRealm(testing.NewUserRealm(k))
+	setHour(h + 72)
+	town.Settle(cross(cur), p.String())
+	t0, g0 := townTotals(), town.GetTavern(p.String())
+	town.Prune(cross(cur), p.String())
+	if townTotals() != (totals{t0.pubs - 1, t0.farms, t0.w - g0.Weight, t0.price - g0.PriceCg, t0.pw - g0.PriceCg*g0.Weight}) {
+		t.Fatalf("prune deltas")
+	}
+
+	now := h + 100 // dormant hours include an evening
+	setHour(now)
+	s0 := town.GetTavern(f.String())
+	testing.SetRealm(testing.NewUserRealm(p))
+	town.BuyListing(cross(cur), l.ID, 10)
+	// the buy moves no weight: the totals are those before the prune
+	if got := townTotals(); got != t0 {
+		t.Fatalf("totals %+v, want those before the prune %+v", got, t0)
+	}
+	a := town.GetTavern(p.String())
+	if a.Dormant != 0 || a.LastActionHour != now || a.LastHour != now || a.GoldCg != g0.GoldCg-900 ||
+		a.Stock != g0.Stock || a.Rep != g0.Rep || a.SeasonScore != g0.SeasonScore || a.Carry != g0.Carry ||
+		a.Inv[town.GoodGrain] != g0.Inv[town.GoodGrain]+10 || a.Weight != g0.Weight {
+		t.Fatalf("after the rejoining buy: %+v (before the prune %+v)", *a, *g0)
+	}
+	fee := townmath.MulBps(900, town.ListingFeeBps)
+	if s := town.GetTavern(f.String()); s.GoldCg != s0.GoldCg+900-fee {
+		t.Fatalf("seller gold %d -> %d", s0.GoldCg, s.GoldCg)
+	}
+	checkRecount(t)
+	checkGold(t, "rejoining buy")
+	// idle again 48 hours later: prunable again (and the town is left as
+	// it was, without this pub in the totals)
+	testing.SetRealm(testing.NewUserRealm(k))
+	setHour(now + town.IdleAfterHours)
+	town.Prune(cross(cur), p.String())
+	checkRecount(t)
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// The owner's own Settle is an own action: it resets the idle clock and
+// rejoins a dormant pub once. A third party's or a realm's Settle does
+// neither.
+func TestOwnerSettleCountsAsAction(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	fastClock()
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour()+1, 3)
+	setHour(h)
+
+	o := user("pr-self-settle")
+	k := user("pr-self-keeper")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Self Settle")
+	setHour(h + 40)
+	town.Settle(cross(cur), o.String())
+	if g := town.GetTavern(o.String()); g.LastActionHour != h+40 || g.LastHour != h+40 {
+		t.Fatalf("own settle: last action %d last hour %d", g.LastActionHour, g.LastHour)
+	}
+	testing.SetRealm(testing.NewUserRealm(k))
+	setHour(h + 48)
+	abortsContains(t, "town: not idle", func() { town.Prune(cross(cur), o.String()) })
+	setHour(h + 88)
+	town.Settle(cross(cur), o.String())
+	t0, g0 := townTotals(), town.GetTavern(o.String())
+	town.Prune(cross(cur), o.String())
+
+	// a realm's settle does not rejoin
+	setHour(h + 120)
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/dev/other"))
+	town.Settle(cross(cur), o.String())
+	if g := town.GetTavern(o.String()); g.Dormant != 1 || g.LastActionHour != h+40 || g.LastHour != h+120 {
+		t.Fatalf("realm settle: %+v", *g)
+	}
+	testing.SetRealm(testing.NewUserRealm(k))
+	town.Settle(cross(cur), o.String())
+	if g := town.GetTavern(o.String()); g.Dormant != 1 || g.LastActionHour != h+40 {
+		t.Fatalf("third-party settle rejoined: %+v", *g)
+	}
+
+	setHour(h + 121)
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.Settle(cross(cur), o.String())
+	if got := townTotals(); got != t0 {
+		t.Fatalf("totals %+v, want those before the prune %+v", got, t0)
+	}
+	a := town.GetTavern(o.String())
+	if a.Dormant != 0 || a.LastActionHour != h+121 || a.LastHour != h+121 || a.GoldCg != g0.GoldCg ||
+		a.Stock != g0.Stock || a.Rep != g0.Rep || a.SeasonScore != g0.SeasonScore || a.Weight != g0.Weight {
+		t.Fatalf("own settle rejoin: %+v (before the prune %+v)", *a, *g0)
+	}
+	town.Settle(cross(cur), o.String()) // again: no second rejoin
+	if townTotals() != t0 {
+		t.Fatalf("a second own settle moved the totals")
+	}
+	testing.SetRealm(testing.NewUserRealm(k))
+	setHour(h + 121 + 47)
+	abortsContains(t, "town: not idle", func() { town.Prune(cross(cur), o.String()) })
+	setHour(h + 121 + 48)
+	town.Prune(cross(cur), o.String()) // leaves the town as it was
+	checkRecount(t)
 
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetSecondsPerGameHour(cross(cur), 60)

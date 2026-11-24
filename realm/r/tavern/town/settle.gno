@@ -50,7 +50,8 @@ var (
 // Settle settles owner's pub or farm up to the current game hour (a farm
 // harvests its crop; a dormant pub earns nothing and only its LastHour
 // moves). Anyone may call it, including other realms; it only credits what
-// the rules already owe.
+// the rules already owe. The owner's own direct call on a pub is an own
+// action: it moves LastActionHour and rejoins a dormant pub.
 func Settle(cur realm, owner string) {
 	assertNoSend()
 	assertNotPaused()
@@ -60,6 +61,10 @@ func Settle(cur realm, owner string) {
 		return
 	}
 	settleTavern(t)
+	if prev := cur.Previous(); prev.IsUserCall() && prev.Address() == t.Owner {
+		ownerActs(t) // the owner's own settle is an own action: it rejoins
+		return
+	}
 	if t.Dormant != 0 {
 		settleDormant(t, CurrentGameHour())
 	}

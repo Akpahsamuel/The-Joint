@@ -88,7 +88,7 @@ const (
 // Dormant is 1 for a pub the idle pass removed from the town totals (0
 // otherwise; farms are never dormant). LastActionHour is the game hour of
 // the owner's last own action (creation, SetPrice, Hire, Brew, BuyGood,
-// BuyListing); a third party's Settle never moves it. OpenListings is the
+// BuyListing, the owner's own Settle); a third party's Settle never moves it. OpenListings is the
 // number of the seller's listings still open.
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
