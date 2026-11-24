@@ -210,7 +210,7 @@ Deploying a package (`gnokey maketx addpkg`, local gnodev, throwaway key, a tiny
 - `-gas-wanted 5000000` succeeded: GAS USED 3,027,409, STORAGE DELTA 1790 bytes, deposit 179000ugnot (0.179 GNOT). `-gas-wanted 500000` failed with `out of gas error`; gnokey suggested 3,178,790 (used + 5%).
 - A package containing only `_test.gno` files is rejected: `package has no production .gno files`.
 - Two attempts at 2,900,000 and 3,030,000 failed for reasons not diagnosed, so use 3.2M or more for a tiny package. Real packages are larger: measure each with `-simulate only` on Onyx before the real addpkg, and use at least 10M for the town realm.
-- Gas for `Settle` is not measured yet; Task 6 measures it.
+- Gas for `Settle` (test VM only, Task 6): a 1000-hour abandoned settle costs about 2.4M gas more than a same-hour settle (whole test 6.17M vs 3.77M baseline); the 24-hour cap bounds it. Real on-chain gas is measured at the first deploy (Task 7).
 
 Implications:
 - Each avl entry costs about 2 KB of storage whatever the value size, about 8x a slice element or map entry for 200 B of payload. A tavern record in an avl tree locks about 0.31 GNOT, paid by the tx signer (the player on a direct call).
