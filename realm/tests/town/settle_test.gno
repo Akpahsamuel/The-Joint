@@ -559,3 +559,59 @@ func TestLeaderboardOnlyOwnerEntry(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetSecondsPerGameHour(cross(cur), 60)
 }
+
+// The day seed store is a ring of the last 4 game days: older days drop out.
+func TestSeedRingBounded(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+400000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	first := town.CurrentGameHour()/24 + 1
+
+	o := user("ring-owner")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Ring Inn")
+	for d := first; d < first+10; d++ {
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(d*24+3), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), o.String())
+	}
+	last := first + 9
+	for d := last - 3; d <= last; d++ {
+		if _, ok := town.DaySeed(d); !ok {
+			t.Fatalf("day %d (within the window) has no seed", d)
+		}
+	}
+	stored := 0
+	for d := first; d <= last; d++ {
+		if _, ok := town.DaySeed(d); ok {
+			stored++
+		}
+	}
+	if stored != 4 {
+		t.Fatalf("%d of the last 10 days hold a seed, want 4", stored)
+	}
+	if _, ok := town.DaySeed(last - 4); ok {
+		t.Fatalf("day %d outside the window still has a seed", last-4)
+	}
+	// outside the window: the no-event value, no panic
+	for _, d := range []int64{last - 4, last - 100, 0, -1, -1 << 62} {
+		e := town.EventOnDay(d)
+		if e.Kind != townmath.EventNone || e.BoostBps != 10000 || e.GrainMulBps != 10000 || e.TaxBps != 0 {
+			t.Fatalf("EventOnDay(%d) = %+v, want no event", d, e)
+		}
+	}
+	// day 0 is a real day number, not an empty slot: it is not stored here
+	if _, ok := town.DaySeed(0); ok {
+		t.Fatalf("day 0 reported a seed it never had")
+	}
+	if s, _ := town.DaySeed(last); town.LastSeed() != s {
+		t.Fatalf("LastSeed is not the newest day seed")
+	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}

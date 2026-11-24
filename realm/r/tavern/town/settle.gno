@@ -2,9 +2,7 @@ package town
 
 import (
 	"chain/runtime"
-	"strconv"
 
-	"gno.land/p/nt/avl/v0"
 	"gno.land/p/tavern/townmath"
 )
 
@@ -13,7 +11,9 @@ import (
 // Settling a tavern applies the game hours LastHour+1..now, at most the last
 // townmath.MaxCatchUpHours (24) of them, split at game-day boundaries so each
 // day uses its own event. A day's event comes from a per-day seed stored by
-// the first mutating call of that day.
+// the first mutating call of that day, in a fixed ring of the last SeedRing
+// days (settlement reads at most the current and the previous day), so seed
+// storage stays constant.
 
 const (
 	// DailyScoreCap is the most a tavern's season score can grow in one game day.
@@ -25,11 +25,21 @@ const (
 	// MaxSeats bounds the seats used in settlement.
 	MaxSeats int64 = 50
 	maxRep   int64 = 500
+	// SeedRing is how many recent game days keep their seed.
+	SeedRing = 4
 )
 
+// seedSlot holds one day's seed; Set tells an empty slot from day 0.
+type seedSlot struct {
+	Day  int64
+	Seed uint64
+	Set  bool
+}
+
 var (
-	daySeeds avl.Tree // zero-padded game day -> uint64 seed
-	lastSeed uint64   // most recently stored seed (valid when daySeeds is not empty)
+	seeds    [SeedRing]seedSlot // slot day % SeedRing
+	seeded   bool               // any seed stored yet
+	lastSeed uint64             // most recently stored seed (valid when seeded)
 	top      []townmath.Entry
 )
 
@@ -57,22 +67,23 @@ func EventOnDay(day int64) townmath.Event {
 	return townmath.EventForDay(s, day)
 }
 
-// DaySeed returns the stored seed of a game day.
+// DaySeed returns the stored seed of a game day. Only the last SeedRing
+// days that were touched keep a seed.
 func DaySeed(day int64) (uint64, bool) {
 	if day < 0 {
 		return 0, false
 	}
-	v := daySeeds.Get(dayKey(day))
-	if v == nil {
+	sl := seeds[day%SeedRing]
+	if !sl.Set || sl.Day != day {
 		return 0, false
 	}
-	return v.(uint64), true
+	return sl.Seed, true
 }
 
 // LastSeed returns the seed the next new day seed chains from: the most
 // recently stored day seed, or the deploy time before any day was seeded.
 func LastSeed() uint64 {
-	if daySeeds.Size() == 0 {
+	if !seeded {
 		return uint64(genesisUnix)
 	}
 	return lastSeed
@@ -211,27 +222,21 @@ func submitScore(t *Tavern) {
 
 // ensureDaySeed stores the current game day's seed if no call has yet.
 func ensureDaySeed() {
-	day := CurrentGameHour() / 24
-	key := dayKey(day)
-	if daySeeds.Has(key) {
+	day := CurrentGameHour() / 24 // never negative
+	sl := seeds[day%SeedRing]
+	if sl.Set && sl.Day >= day {
+		// already seeded, or the slot holds a newer day (block time behind
+		// it): never replace a newer seed, so a day's event cannot change
 		return
 	}
 	s := townmath.Mix(LastSeed() ^ uint64(runtime.ChainHeight()))
-	daySeeds.Set(key, s)
+	seeds[day%SeedRing] = seedSlot{Day: day, Seed: s, Set: true} // replaces an older day
 	lastSeed = s
+	seeded = true
 }
 
 func noEvent() townmath.Event {
 	return townmath.Event{Kind: townmath.EventNone, BoostBps: townmath.BpsOne, GrainMulBps: townmath.BpsOne}
-}
-
-// dayKey zero-pads a non-negative day to 12 digits so avl order is day order.
-func dayKey(day int64) string {
-	s := strconv.FormatInt(day, 10)
-	for len(s) < 12 { // bounded: at most 12 iterations
-		s = "0" + s
-	}
-	return s
 }
 
 // mustTavern returns the stored tavern of owner (a pointer into state).

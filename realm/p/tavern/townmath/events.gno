@@ -20,7 +20,8 @@ const (
 )
 
 // Event is the town-wide modifier for one game day. BoostBps scales customer
-// demand, GrainMulBps scales the grain price, TaxBps is a tax on revenue.
+// demand, GrainMulBps scales the grain price, TaxBps is a tax on a tavern's
+// gold (the town realm deducts it once per tax day).
 // Hours is 24 for every real event (it lasts the whole game day) and 0 for
 // EventNone.
 type Event struct {

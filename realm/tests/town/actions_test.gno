@@ -59,10 +59,29 @@ func TestHireBoostsSettle(cur realm, t *testing.T) {
 	town.SetSecondsPerGameHour(cross(cur), 10)
 	// hour 10 is quiet: neither seats nor stock cap the extra customers
 	h := nextHourOfDay(town.CurrentGameHour(), 9)
+
+	// a rival day (demand x0.7) rounds 4 customers down to 2 with or without
+	// the barmaid; step to a day that is not one (each settle seeds the day)
+	// (a helper tavern does the stepping, so the tested one starts fresh)
+	w := user("hire-boost-warm")
+	testing.SetRealm(testing.NewUserRealm(w))
 	ctx = testing.GetContext()
 	ctx.Time = time.Unix(hourUnix(h), 0)
 	testing.SetContext(ctx)
-
+	town.CreateTavern(cross(cur), "Warm Inn")
+	for d := 0; d < 15; d++ {
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(h), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), w.String())
+		if town.EventToday().Kind != townmath.EventRival {
+			break
+		}
+		h += 24
+	}
+	if town.EventToday().Kind == townmath.EventRival {
+		t.Fatalf("setup: 15 rival days in a row")
+	}
 	o := user("hire-boost")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Busy Inn")
@@ -121,23 +140,48 @@ func TestBuyGoodValidation(cur realm, t *testing.T) {
 	abortsContains(t, "unknown good", func() { town.MarketSupply(-2) })
 }
 
+// Town grain is at most 230 cg (supply >= 1000 of 3000) and the day is no
+// shortage day, so 100 grain always fits the 24000 cg start gold.
+const calmGrainSupply int64 = 1000
+
 func TestBuyGoodCharges(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+100000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour(), 3) // night: no sales
+
 	o := user("buy-charges")
 	testing.SetRealm(testing.NewUserRealm(o))
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
 	town.CreateTavern(cross(cur), "Grain Inn")
-	town.Settle(cross(cur), o.String()) // stores today's seed, so the grain price read below is final
-	for _, q := range []int64{1, 100} {
+	// step one game day at a time (each settle stores the day's seed and the
+	// supply drift) until the market is calm
+	calm := false
+	for d := int64(0); d <= 15; d++ {
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(h+d*24), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), o.String())
+		if town.EventToday().Kind != townmath.EventShortage && town.MarketSupply(town.GoodGrain) >= calmGrainSupply {
+			calm = true
+			break
+		}
+	}
+	if !calm {
+		t.Fatalf("setup: no calm grain market within 15 game days (event %+v, supply %d)",
+			town.EventToday(), town.MarketSupply(town.GoodGrain))
+	}
+	for _, q := range []int64{100, 1} {
 		before := town.GetTavern(o.String())
 		price := town.GoodPriceCg(town.GoodGrain)
 		supply := town.MarketSupply(town.GoodGrain)
 		if q*price > before.GoldCg {
-			// shared market state can make 100 grain dearer than the start
-			// gold; qty 100 must then pass validation and fail only on gold
-			abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodGrain, q) })
-			if !sameTavern(before, town.GetTavern(o.String())) {
-				t.Fatalf("state changed after unaffordable buy")
-			}
-			continue
+			t.Fatalf("setup: %d grain at %d cg exceeds gold %d", q, price, before.GoldCg)
 		}
 		town.BuyGood(cross(cur), town.GoodGrain, q)
 		after := town.GetTavern(o.String())
@@ -145,12 +189,8 @@ func TestBuyGoodCharges(cur realm, t *testing.T) {
 			after.ProfitTodayCg != before.ProfitTodayCg-q*price {
 			t.Fatalf("buy %d at %d: %+v -> %+v", q, price, *before, *after)
 		}
-		wantSupply := supply - q
-		if wantSupply < 0 {
-			wantSupply = 0
-		}
-		if town.MarketSupply(town.GoodGrain) != wantSupply {
-			t.Fatalf("supply %d, want %d", town.MarketSupply(town.GoodGrain), wantSupply)
+		if town.MarketSupply(town.GoodGrain) != supply-q {
+			t.Fatalf("supply %d, want %d", town.MarketSupply(town.GoodGrain), supply-q)
 		}
 		if town.GoodPriceCg(town.GoodGrain) < price {
 			t.Fatalf("buying made grain cheaper")
@@ -158,6 +198,22 @@ func TestBuyGoodCharges(cur realm, t *testing.T) {
 		if after.Stock != before.Stock || after.PriceCg != before.PriceCg {
 			t.Fatalf("buy changed stock or price")
 		}
+	}
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+// Mead costs at least 724 cg at any supply, so 100 never fits 24000 cg.
+func TestBuyGoodNotEnoughGold(cur realm, t *testing.T) {
+	o := user("buy-poor")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Thin Inn")
+	before := town.GetTavern(o.String())
+	supply := town.MarketSupply(town.GoodMead)
+	abortsContains(t, "not enough gold", func() { town.BuyGood(cross(cur), town.GoodMead, 100) })
+	if !sameTavern(before, town.GetTavern(o.String())) || town.MarketSupply(town.GoodMead) != supply {
+		t.Fatalf("state changed after unaffordable buy")
 	}
 }
 
@@ -245,13 +301,36 @@ func TestBrewStockCap(cur realm, t *testing.T) {
 	testing.SetContext(ctx)
 	town.SetSecondsPerGameHour(cross(cur), 10)
 	h := nextHourOfDay(town.CurrentGameHour(), 17)
+
+	// warm up the market on a helper tavern until grain is calm (see
+	// TestBuyGoodCharges), one game day per step
+	w := user("brew-cap-warm")
+	testing.SetRealm(testing.NewUserRealm(w))
 	ctx = testing.GetContext()
 	ctx.Time = time.Unix(hourUnix(h), 0)
 	testing.SetContext(ctx)
+	town.CreateTavern(cross(cur), "Warm Inn")
+	calm := false
+	for d := int64(0); d <= 15; d++ {
+		ctx = testing.GetContext()
+		ctx.Time = time.Unix(hourUnix(h), 0)
+		testing.SetContext(ctx)
+		town.Settle(cross(cur), w.String())
+		if town.EventToday().Kind != townmath.EventShortage && town.MarketSupply(town.GoodGrain) >= calmGrainSupply {
+			calm = true
+			break
+		}
+		h += 24
+	}
+	if !calm {
+		t.Fatalf("setup: no calm grain market within 15 game days")
+	}
 
 	o := user("brew-cap")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Full Inn")
+	// buy now, while the price is known to be low (72 x <= 230 cg)
+	town.BuyGood(cross(cur), town.GoodGrain, 72)
 	// sell until stock is a multiple of 12 (0 at the latest), so brewing can
 	// land exactly on the cap of 60
 	for i := int64(1); i <= 48 && town.GetTavern(o.String()).Stock%12 != 0; i++ {
@@ -264,7 +343,6 @@ func TestBrewStockCap(cur realm, t *testing.T) {
 	if s%12 != 0 {
 		t.Fatalf("setup: stock %d never reached a multiple of 12", s)
 	}
-	town.BuyGood(cross(cur), town.GoodGrain, 72)
 	for town.GetTavern(o.String()).Stock < 60 { // at most 5 brews
 		town.Brew(cross(cur))
 	}
