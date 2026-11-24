@@ -410,3 +410,84 @@ func TestRefuseCoinsEverywhere(cur realm, t *testing.T) {
 		t.Fatalf("town mint in a paid tx: owner %s", villagers.OwnerOf(id2))
 	}
 }
+
+// SetTown takes only a realm path. Checks run in the order admin, coins,
+// empty, prefix, already set, so a bad prefix is refused even after the town
+// was set and never changes it.
+func TestSetTownRealmPath(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(user("vs-prefix-mallory")))
+	abortsContains(t, "villagers: admin only", func() { villagers.SetTown(cross(cur), "gno.land/p/dev/x") })
+
+	testing.SetRealm(testing.NewUserRealm(villagers.Admin()))
+	before := villagers.GetTown()
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 1)))
+	abortsContains(t, "takes no coins", func() { villagers.SetTown(cross(cur), "gno.land/p/dev/x") })
+	testing.SetOriginSend(chain.NewCoins())
+	for _, p := range []string{"gno.land/p/dev/x", "gno.land/r", "gno.land/rx/dev", "r/dev/x", "x/gno.land/r/dev", "GNO.LAND/r/dev/x", " gno.land/r/dev/x"} {
+		abortsContains(t, "villagers: town must be a realm path", func() { villagers.SetTown(cross(cur), p) })
+	}
+	if villagers.GetTown() != before {
+		t.Fatalf("refused SetTown calls changed the town: %q -> %q", before, villagers.GetTown())
+	}
+	townReady(cur, t)
+	// set now: a bad prefix still reports the prefix, a good one "already set"
+	abortsContains(t, "villagers: town must be a realm path", func() { villagers.SetTown(cross(cur), "gno.land/p/dev/x") })
+	abortsContains(t, "villagers: town already set", func() { villagers.SetTown(cross(cur), "gno.land/r/dev/x") })
+	if villagers.GetTown() != fakeTown {
+		t.Fatalf("GetTown = %q, want %q", villagers.GetTown(), fakeTown)
+	}
+}
+
+// The restricted functions take hours 0..MaxHour only; a bad hour aborts
+// before any write. Reads take any hour without overflow.
+func TestBadHourRefused(cur realm, t *testing.T) {
+	owner := user("vh-owner")
+	testing.SetRealm(testing.NewUserRealm(villagers.Admin()))
+	townReady(cur, t)
+	if villagers.MaxHour != 1_000_000_000 {
+		t.Fatalf("MaxHour = %d", villagers.MaxHour)
+	}
+	testing.SetRealm(testing.NewCodeRealm(fakeTown))
+	id := villagers.MintFor(cross(cur), owner, 4242, 500)
+	before := villagers.GetVillager(id)
+	n := villagers.Count()
+	const minInt64 = -9223372036854775808
+	const maxInt64 = 9223372036854775807
+	for _, h := range []int64{-1, minInt64, villagers.MaxHour + 1, maxInt64} {
+		abortsContains(t, "villagers: bad hour", func() { villagers.MintFor(cross(cur), owner, 1, h) })
+		abortsContains(t, "villagers: bad hour", func() { villagers.ApplyRound(cross(cur), id, h) })
+		abortsContains(t, "villagers: bad hour", func() { villagers.ApplyDayOff(cross(cur), id, h) })
+	}
+	if villagers.Count() != n {
+		t.Fatalf("refused mints changed the count: %d -> %d", n, villagers.Count())
+	}
+	if after := villagers.GetVillager(id); !sameVillager(before, after) {
+		t.Fatalf("refused calls changed the villager: %s -> %s", showVillager(before), showVillager(after))
+	}
+	// The town check still comes first.
+	testing.SetRealm(testing.NewUserRealm(owner))
+	abortsContains(t, "villagers: town only", func() { villagers.MintFor(cross(cur), owner, 1, -1) })
+
+	// Reads at extreme hours do not overflow: before NeedsAt is 0 hours,
+	// far after is the 48-hour cap.
+	mods := villagers.CombinedMods(before.Traits)
+	if got := villagers.NeedsNow(id, minInt64); got != before.Needs {
+		t.Fatalf("NeedsNow(min int64) = %+v, want %+v", got, before.Needs)
+	}
+	if got, want := villagers.NeedsNow(id, maxInt64), townmath.Decay(before.Needs, mods, 48); got != want {
+		t.Fatalf("NeedsNow(max int64) = %+v, want %+v", got, want)
+	}
+
+	// The bounds themselves are accepted.
+	testing.SetRealm(testing.NewCodeRealm(fakeTown))
+	edge := villagers.MintFor(cross(cur), owner, 2, 0)
+	villagers.ApplyRound(cross(cur), edge, villagers.MaxHour)
+	villagers.ApplyDayOff(cross(cur), edge, villagers.MaxHour)
+	if v := villagers.GetVillager(edge); v.NeedsAt != villagers.MaxHour {
+		t.Fatalf("NeedsAt = %d after a call at MaxHour", v.NeedsAt)
+	}
+	top := villagers.GetVillager(villagers.MintFor(cross(cur), owner, 3, villagers.MaxHour))
+	if top.NeedsAt != villagers.MaxHour {
+		t.Fatalf("mint at MaxHour: NeedsAt %d", top.NeedsAt)
+	}
+}

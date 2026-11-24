@@ -9,6 +9,7 @@ package villagers
 import (
 	"chain/runtime/unsafe"
 	"strconv"
+	"strings"
 
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/grc721/v0"
@@ -22,6 +23,10 @@ const (
 	MaxLoyalty   int64 = 10
 	StartNeed    int64 = 8000
 )
+
+// MaxHour is the largest game hour the restricted functions accept (about
+// 317 years at 10 seconds per game hour).
+const MaxHour int64 = 1_000_000_000
 
 // MaxPage is the largest page Villagers returns.
 const MaxPage = 50
@@ -76,7 +81,8 @@ func Admin() address {
 }
 
 // SetTown stores the town realm's package path, the only caller allowed to
-// use the restricted functions. Admin only; it can be called once.
+// use the restricted functions. Admin only; it can be called once. The path
+// must be a realm path (prefix "gno.land/r/").
 func SetTown(cur realm, path string) {
 	if !admin.OwnedBy(cur.Previous().Address()) {
 		panic("villagers: admin only")
@@ -84,6 +90,9 @@ func SetTown(cur realm, path string) {
 	assertNoSend()
 	if path == "" {
 		panic("villagers: town path is empty")
+	}
+	if !strings.HasPrefix(path, "gno.land/r/") {
+		panic("villagers: town must be a realm path")
 	}
 	if townPath != "" {
 		panic("villagers: town already set")
@@ -180,11 +189,13 @@ func SetApprovalForAll(cur realm, operator address, approved bool) {
 	}
 }
 
-// needsAt projects v's needs to hoursNow (no write).
+// needsAt projects v's needs to hoursNow (no write). An hour at or before
+// NeedsAt counts as 0 elapsed hours. NeedsAt is in 0..MaxHour, so the
+// subtraction runs only when hoursNow > NeedsAt >= 0 and cannot overflow.
 func needsAt(v *Villager, hoursNow int64) townmath.Needs {
-	elapsed := hoursNow - v.NeedsAt
-	if elapsed < 0 {
-		elapsed = 0
+	elapsed := int64(0)
+	if hoursNow > v.NeedsAt {
+		elapsed = hoursNow - v.NeedsAt
 	}
 	return townmath.Decay(v.Needs, CombinedMods(v.Traits), elapsed)
 }

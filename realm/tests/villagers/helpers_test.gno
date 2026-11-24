@@ -13,7 +13,7 @@ import (
 // uses its own addresses and tolerates villagers minted by other tests.
 //
 // SetTown can be called once per realm instance. TestRestrictedOnlyTown
-// (restricted_test.gno, which sorts first) is the only test that needs the
+// (a_restricted_test.gno, which sorts first) is the only test that needs the
 // town unset; every other test calls townReady, which sets the town to
 // fakeTown only when GetTown() is still empty and otherwise checks that the
 // stored path is fakeTown. So any test passes alone and in the full suite.

@@ -19,6 +19,7 @@ import (
 // returns its token id (the next sequential decimal id).
 func MintFor(cur realm, to address, seed uint64, hoursNow int64) string {
 	assertTown(cur)
+	assertHour(hoursNow)
 	if !to.IsValid() {
 		panic("villagers: invalid address")
 	}
@@ -49,6 +50,7 @@ func MintFor(cur realm, to address, seed uint64, hoursNow int64) string {
 // +4000 thirst (capped) and loyalty +1 up to MaxLoyalty.
 func ApplyRound(cur realm, id string, hoursNow int64) {
 	assertTown(cur)
+	assertHour(hoursNow)
 	v := mustGet(id)
 	n := townmath.BuyRound(needsAt(v, hoursNow))
 	settle(v, n, hoursNow)
@@ -61,6 +63,7 @@ func ApplyRound(cur realm, id string, hoursNow int64) {
 // +5000 energy (capped).
 func ApplyDayOff(cur realm, id string, hoursNow int64) {
 	assertTown(cur)
+	assertHour(hoursNow)
 	v := mustGet(id)
 	settle(v, townmath.DayOff(needsAt(v, hoursNow)), hoursNow)
 }
@@ -72,6 +75,14 @@ func settle(v *Villager, n townmath.Needs, hoursNow int64) {
 	v.Needs = n
 	if hoursNow > v.NeedsAt {
 		v.NeedsAt = hoursNow
+	}
+}
+
+// assertHour aborts unless 0 <= hoursNow <= MaxHour. Every stored NeedsAt
+// passed this check, so hoursNow - NeedsAt cannot overflow.
+func assertHour(hoursNow int64) {
+	if hoursNow < 0 || hoursNow > MaxHour {
+		panic("villagers: bad hour")
 	}
 }
 
