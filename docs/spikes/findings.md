@@ -284,3 +284,23 @@ Conclusions: storage stops growing once the ring is full (about 100 bytes in tot
 Gas headroom is the risk: one 24-hour ring settle already uses 6.4M to 7.05M of a 10M gas-wanted with only a placeholder formula; the real settle plus a trade in the same tx may not fit. Cuts not yet measured: skip the ring write when the slot already holds the same values (a write costs 0.65M even if unchanged), and batch settles through the operator layer. FALLBACK RULE: if the integrated real settle exceeds about 9M gas on gnodev, fall back to the per-pub formula with a gentle shrink.
 
 Errors seen: `-no-examples` on gnodev breaks imports (run gnodev with examples); a 10M gas-wanted fails a deploy of this size (use 15M or more; deploy of the real town realm will need more); SettleMany of 20 pubs at 24 h needs about 26M gas; use -max-deposit 1000000000ugnot. Not measured: the real settle formula, Onyx, real clock hours, concurrent callers, other-realm batches, lower -max-deposit values, per-hour slot read cost.
+
+## Real gas of the pool realm (v3 Task 13, local gnodev v1.8.0, throwaway keys, 10 s per game hour)
+
+"Old" is the realm before the pool (commit 7fb3364) deployed on the same chain.
+
+| operation | new (pool + ring) | old (per-pub formula) |
+|---|---|---|
+| 24-hour Settle, 1 pub (first call, includes the day seed) | 15.58M | 12.27M |
+| 24-hour Settle, 30 pubs | 16.61M (16.06M for another pub) | 13.15M |
+| Settle in the same hour (credits nothing) | 5.46M | 4.68M |
+| CreateTavern, 1st pub / 30th pub | 8.14M / 11.10M | 7.05M / 10.0M |
+| SetPrice, same hour / when it also settles hours | 9.60M / about 14.9M | 8.4M / 11.8M |
+| deploy townmath | 33.0M gas, 47318 bytes | |
+| deploy town | 52.7M gas, 83537 bytes | |
+
+- A 30M gas-wanted is NOT enough to deploy either package. Use at least 60M for town and 40M for townmath, and always run `-simulate only` against Onyx first.
+- Any settle that credits at least one hour costs 13 to 14M regardless of pub count: per-transaction overhead dominates. The pool adds about 3.4M (about +25%) per settle, independent of the number of pubs.
+- GNOT cost is small: 16.6M gas is about 0.017 GNOT at 1 ugnot per 1000 gas.
+- OPEN: every settle that credits hours grows storage by about 460 to 550 bytes (also in the old realm). Probably the leaderboard slice or an avl rewrite. A leak at 0.05 GNOT per settle forever would be a real cost; being investigated.
+- OPEN, product risk: Adena's docs show no way to set gas for `DoContract`. If its default gas-wanted is below about 17M, every settle and SetPrice from the browser fails. Test on the first scratch deploy with the owner's extension.
