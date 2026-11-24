@@ -324,3 +324,6 @@ Errors seen: `-no-examples` on gnodev breaks imports (run gnodev with examples);
 
 ### Update after the Task 14 fix round (hops in Brew, price ramp, carried harvest remainder)
 Deploy: townmath 36.44M gas / 49,890 B; town 71.92M gas / 108,213 B (about 15.8 GNOT of deposit for a full deploy; use at least 90M gas-wanted for town). BuyGood 11.0M repeat, 16.0-18.7M when it also settles; Brew with hops 6.8M repeat; farm Settle 8.9M; largest gameplay tx 18.68M. Repeat calls add 0 bytes; a pub's first call of a day adds 24-144 bytes once. SetCrop: 0 grain, 1 hops.
+
+### Update after Task 15 (idle pass and listings, local gnodev, 10 s per game hour)
+Deploy: townmath 36.44M gas / 49,890 B; town 86.95M gas / 126,625 B (12.7 GNOT deposit; about 17.7 GNOT for a full deploy). Use at least 100M gas-wanted for town. Prune 17.53M (includes a 24-hour settle) / +112 B; ListGoods 9.7-11.0M / about +2-3 KB per listing record; BuyListing full fill 16.16M / -3050 B (refund); CancelListing 10.60M / -3041 B (refund); SetPrice that rejoins a dormant pub 10.28M / 0. Largest tx 17.5M.
