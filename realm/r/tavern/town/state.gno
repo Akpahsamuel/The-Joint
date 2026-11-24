@@ -88,8 +88,10 @@ const (
 // Dormant is 1 for a pub the idle pass removed from the town totals (0
 // otherwise; farms are never dormant). LastActionHour is the game hour of
 // the owner's last own action (creation, SetPrice, Hire, Brew, BuyGood,
-// BuyListing, the owner's own Settle); a third party's Settle never moves it. OpenListings is the
-// number of the seller's listings still open.
+// BuyListing, the crew actions, the owner's own Settle); a third party's Settle never moves it. OpenListings is the
+// number of the seller's listings still open. Crew holds a pub's crew
+// villager ids ("" = empty slot) and CrewRestUntil the game hour each slot's
+// day off ends (see crew.gno).
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
@@ -104,6 +106,8 @@ type Tavern struct {
 	Role, Plots, Weight, Carry, AdLevel, AdEndHour         int64
 	Crop, TFDay, TFSold, TFBought                          int64
 	Dormant, LastActionHour, OpenListings                  int64
+	Crew                                                   [MaxCrew]string
+	CrewRestUntil                                          [MaxCrew]int64
 }
 
 var (
