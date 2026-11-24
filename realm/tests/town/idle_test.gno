@@ -18,9 +18,10 @@ import (
 // after the other tests' businesses, so a dormant pub is never the first key
 // a RecountStats(1) visits.
 
-// sameFull is sameAll plus the idle fields.
+// sameFull is sameAll plus the idle and listing fields.
 func sameFull(a, b *town.Tavern) bool {
-	return sameAll(a, b) && a.Dormant == b.Dormant && a.LastActionHour == b.LastActionHour
+	return sameAll(a, b) && a.Dormant == b.Dormant && a.LastActionHour == b.LastActionHour &&
+		a.OpenListings == b.OpenListings
 }
 
 // totals is the town totals as one comparable value.
