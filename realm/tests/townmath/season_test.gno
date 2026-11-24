@@ -156,3 +156,48 @@ func TestUpdateTopEdges(t *testing.T) {
 		t.Fatalf("input mutated")
 	}
 }
+
+// InsertTop must give exactly UpdateTop's board on pseudo-random sequences
+// (repeat owners, ties, lower and higher scores, empty owners), for several
+// board sizes, while writing only inside its fixed buffer.
+func TestInsertTopMatchesUpdateTop(t *testing.T) {
+	names := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", ""}
+	for _, n := range []int{1, 2, 3, 10} {
+		var model []townmath.Entry
+		buf := make([]townmath.Entry, n)
+		length := 0
+		x := uint64(n) * 7919
+		for step := 0; step < 600; step++ {
+			x = townmath.Mix(x)
+			e := townmath.Entry{Owner: names[x%uint64(len(names))], Score: int64((x >> 8) % 12)}
+			model = townmath.UpdateTop(model, e, n)
+			length = townmath.InsertTop(buf, length, e)
+			if length != len(model) {
+				t.Fatalf("n=%d step %d: length %d, UpdateTop %d", n, step, length, len(model))
+			}
+			for i := 0; i < length; i++ {
+				if buf[i] != model[i] {
+					t.Fatalf("n=%d step %d: entry %d = %v, UpdateTop %v", n, step, i, buf[i], model[i])
+				}
+			}
+			for i := length; i < n; i++ {
+				if buf[i] != (townmath.Entry{}) {
+					t.Fatalf("n=%d step %d: stale entry %d = %v", n, step, i, buf[i])
+				}
+			}
+		}
+	}
+}
+
+func TestInsertTopEdges(t *testing.T) {
+	if got := townmath.InsertTop(nil, 3, townmath.Entry{"a", 1}); got != 0 {
+		t.Fatalf("empty buffer: %d", got)
+	}
+	buf := make([]townmath.Entry, 2)
+	if got := townmath.InsertTop(buf, -4, townmath.Entry{"a", 1}); got != 1 || buf[0] != (townmath.Entry{"a", 1}) {
+		t.Fatalf("negative length: %d %v", got, buf)
+	}
+	if got := townmath.InsertTop(buf, 9, townmath.Entry{"", 99}); got != 2 {
+		t.Fatalf("length clamp / empty owner: %d", got)
+	}
+}

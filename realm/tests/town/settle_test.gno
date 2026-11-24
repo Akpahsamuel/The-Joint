@@ -624,3 +624,19 @@ func TestSeedRingBounded(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetSecondsPerGameHour(cross(cur), 60)
 }
+
+// Top returns a copy: changing it does not change the stored leaderboard.
+func TestTopReturnsCopy(cur realm, t *testing.T) {
+	a := town.Top()
+	if len(a) == 0 {
+		t.Fatalf("setup: empty leaderboard")
+	}
+	if len(a) > town.TopN {
+		t.Fatalf("leaderboard longer than TopN: %d", len(a))
+	}
+	keep := a[0]
+	a[0] = townmath.Entry{Owner: "mallory", Score: 1 << 40}
+	if b := town.Top(); b[0] != keep {
+		t.Fatalf("stored entry changed through the copy: %v", b[0])
+	}
+}

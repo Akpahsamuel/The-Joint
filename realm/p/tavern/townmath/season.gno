@@ -83,3 +83,64 @@ func UpdateTop(top []Entry, e Entry, n int) []Entry {
 	}
 	return out
 }
+
+// InsertTop applies e to the leaderboard held in buf[:length] in place and
+// returns the new length. The result buf[:new length] is exactly
+// UpdateTop(buf[:length], e, len(buf)): the owner's old entries are removed,
+// e is inserted after every entry with a score >= e.Score, and the list is
+// cut to len(buf). It allocates nothing, so a realm can keep its board in a
+// fixed array and update it with element writes. length is clamped to
+// 0..len(buf); an entry with an empty owner changes nothing. Loops are
+// bounded by len(buf).
+func InsertTop(buf []Entry, length int, e Entry) int {
+	n := len(buf)
+	if n <= 0 {
+		return 0
+	}
+	if length < 0 {
+		length = 0
+	}
+	if length > n {
+		length = n
+	}
+	if e.Owner == "" {
+		return length
+	}
+	// remove every old entry of the owner, keeping the order of the rest
+	k := 0
+	for i := 0; i < length; i++ {
+		if buf[i].Owner == e.Owner {
+			continue
+		}
+		if k != i {
+			buf[k] = buf[i]
+		}
+		k++
+	}
+	for i := k; i < length; i++ {
+		buf[i] = Entry{}
+	}
+	length = k
+	pos := length
+	for i := 0; i < length; i++ {
+		if buf[i].Score < e.Score {
+			pos = i
+			break
+		}
+	}
+	if pos >= n {
+		return length // full and e ranks last: dropped, as UpdateTop cuts it
+	}
+	end := length
+	if end == n {
+		end = n - 1 // the last entry falls off
+	}
+	for j := end; j > pos; j-- {
+		buf[j] = buf[j-1]
+	}
+	buf[pos] = e
+	if length < n {
+		length++
+	}
+	return length
+}

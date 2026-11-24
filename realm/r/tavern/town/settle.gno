@@ -40,7 +40,11 @@ var (
 	seeds    [SeedRing]seedSlot // slot day % SeedRing
 	seeded   bool               // any seed stored yet
 	lastSeed uint64             // most recently stored seed (valid when seeded)
-	top      []townmath.Entry
+	// The leaderboard lives in a fixed array updated in place (element
+	// writes), so a settle never stores a new slice: assigning a fresh slice
+	// every settle grew storage by about 465 bytes each time.
+	top    [TopN]townmath.Entry
+	topLen int // entries in use, 0..TopN
 )
 
 // Settle settles owner's tavern up to the current game hour. Anyone may call
@@ -96,8 +100,10 @@ func LastSeed() uint64 {
 
 // Top returns a copy of the live leaderboard (at most TopN entries).
 func Top() []townmath.Entry {
-	out := make([]townmath.Entry, len(top))
-	copy(out, top)
+	out := make([]townmath.Entry, topLen)
+	for i := 0; i < topLen; i++ { // topLen <= TopN
+		out[i] = top[i]
+	}
 	return out
 }
 
@@ -227,18 +233,31 @@ func settleTavern(t *Tavern) {
 
 // submitScore puts t's score on the leaderboard. The entry never falls
 // (max of the listed and the new score) and only t's own entry changes.
+// An owner already listed with the same score changes nothing (no write).
+// Otherwise townmath.InsertTop updates the fixed array in place, with the
+// same result as townmath.UpdateTop.
 func submitScore(t *Tavern) {
 	owner := t.Owner.String()
 	s := t.SeasonScore
-	for i := 0; i < len(top); i++ { // len(top) <= TopN
-		if top[i].Owner == owner && top[i].Score > s {
-			s = top[i].Score
+	listed := false
+	for i := 0; i < topLen; i++ { // topLen <= TopN
+		if top[i].Owner == owner {
+			listed = true
+			if top[i].Score > s {
+				s = top[i].Score
+			}
+			if top[i].Score == s {
+				return // unchanged
+			}
 		}
 	}
 	if s <= 0 {
 		return
 	}
-	top = townmath.UpdateTop(top, townmath.Entry{Owner: owner, Score: s}, TopN)
+	if !listed && topLen == TopN && top[TopN-1].Score >= s {
+		return // would rank below a full board: InsertTop would drop it
+	}
+	topLen = townmath.InsertTop(top[:], topLen, townmath.Entry{Owner: owner, Score: s})
 }
 
 // ensureDaySeed stores the current game day's seed if no call has yet.
