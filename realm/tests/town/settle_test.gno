@@ -33,12 +33,13 @@ func TestSettleCreditsSales(cur realm, t *testing.T) {
 	ctx = testing.GetContext()
 	ctx.Time = time.Unix(hourUnix(h+2), 0)
 	testing.SetContext(ctx)
+	v := viewPool()
 	town.Settle(cross(cur), o.String())
 	after := town.GetTavern(o.String())
 	if after.LastHour != h+2 {
 		t.Fatalf("LastHour = %d, want %d", after.LastHour, h+2)
 	}
-	checkSettled(t, before, after, 19, 2, 10000)
+	checkSettled(t, v, before, after, 2)
 	if after.GoldCg == before.GoldCg && town.EventOnDay(h/24).TaxBps == 0 {
 		t.Fatalf("two evening hours sold nothing")
 	}
@@ -69,13 +70,14 @@ func TestSettleAbandoned(cur realm, t *testing.T) {
 	ctx = testing.GetContext()
 	ctx.Time = time.Unix(hourUnix(h+1000), 0)
 	testing.SetContext(ctx)
+	v := viewPool()
 	town.Settle(cross(cur), o.String())
 	after := town.GetTavern(o.String())
 	if after.LastHour != h+1000 {
 		t.Fatalf("LastHour = %d, want %d", after.LastHour, h+1000)
 	}
 	// exactly 24 hours credited: hours 0..23 of the last day
-	checkSettled(t, before, after, 0, 24, 10000)
+	checkSettled(t, v, before, after, 24)
 
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetSecondsPerGameHour(cross(cur), 60)
@@ -173,12 +175,13 @@ func TestSettleAnyoneCanCall(cur realm, t *testing.T) {
 	testing.SetContext(ctx)
 	stranger := user("anyone-stranger")
 	testing.SetRealm(testing.NewUserRealm(stranger))
+	v := viewPool()
 	town.Settle(cross(cur), o.String())
 	after := town.GetTavern(o.String())
 	if after.LastHour != h+2 {
 		t.Fatalf("third-party settle did not settle the owner: LastHour %d", after.LastHour)
 	}
-	checkSettled(t, before, after, 19, 2, 10000) // also: price and inventory unchanged
+	checkSettled(t, v, before, after, 2) // also: price and inventory unchanged
 	if town.GetTavern(stranger.String()) != nil {
 		t.Fatalf("stranger got a tavern")
 	}
@@ -191,12 +194,13 @@ func TestSettleAnyoneCanCall(cur realm, t *testing.T) {
 	ctx.Time = time.Unix(hourUnix(h+3), 0)
 	testing.SetContext(ctx)
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/dev/keeper"))
+	v = viewPool()
 	town.Settle(cross(cur), o.String())
 	again := town.GetTavern(o.String())
 	if again.LastHour != h+3 {
 		t.Fatalf("realm caller settle did not settle: LastHour %d", again.LastHour)
 	}
-	checkSettled(t, after, again, 21, 1, 10000)
+	checkSettled(t, v, after, again, 1)
 
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetSecondsPerGameHour(cross(cur), 60)
@@ -383,13 +387,19 @@ func TestTaxOncePerDay(cur realm, t *testing.T) {
 	ctx = testing.GetContext()
 	ctx.Time = time.Unix(hourUnix((day+1)*24+1), 0)
 	testing.SetContext(ctx)
+	v := viewPool()
 	town.Settle(cross(cur), o.String())
 	t3 := town.GetTavern(o.String())
-	// hours 6..23 of the tax day (no second tax), then hours 0..1 of the next day
-	mkt := town.GoodPriceCg(town.GoodAle)
-	in1 := townmath.SettleIn{PriceCg: t2.PriceCg, MarketCg: mkt, Rep: t2.Rep, Stock: t2.Stock, Seats: t2.Seats,
-		EventBps: town.EventOnDay(day).BoostBps, StaffBps: 10000}
-	o1 := townmath.SettleRange(6, 18, in1)
+	// hours 6..23 of the tax day (no second tax), then hours 0..1 of the next
+	// day, with the pool demand of those 20 hours (carry runs across the days)
+	milli := expectMilli(v, t2.Weight, day*24+6, (day+1)*24+1)
+	dem := make([]int64, len(milli))
+	carry := t2.Carry
+	for i := 0; i < len(milli); i++ {
+		dem[i], carry = townmath.CarryDemand(milli[i], carry)
+	}
+	in1 := townmath.SettleIn{PriceCg: t2.PriceCg, Rep: t2.Rep, Stock: t2.Stock, Seats: t2.Seats}
+	o1 := townmath.SettleRangeDemand(dem[:18], in1)
 	ev2 := town.EventOnDay(day + 1)
 	gold := t2.GoldCg + o1.RevenueCg
 	score1 := town.NextSeasonScore(t2.SeasonScore, t2.ScoreDayStart, t2.SeasonProfitCg+o1.RevenueCg, o1.RepAfter)
@@ -397,10 +407,9 @@ func TestTaxOncePerDay(cur realm, t *testing.T) {
 	if ev2.TaxBps > 0 {
 		tax2 = townmath.MulBps(gold, ev2.TaxBps)
 	}
-	in2 := townmath.SettleIn{PriceCg: t2.PriceCg, MarketCg: mkt, Rep: o1.RepAfter, Stock: o1.StockLeft, Seats: t2.Seats,
-		EventBps: ev2.BoostBps, StaffBps: 10000}
-	o2 := townmath.SettleRange(0, 2, in2)
-	if t3.ProfitTodayCg != o2.RevenueCg-tax2 || t3.GoldCg != gold-tax2+o2.RevenueCg ||
+	in2 := townmath.SettleIn{PriceCg: t2.PriceCg, Rep: o1.RepAfter, Stock: o1.StockLeft, Seats: t2.Seats}
+	o2 := townmath.SettleRangeDemand(dem[18:], in2)
+	if t3.ProfitTodayCg != o2.RevenueCg-tax2 || t3.GoldCg != gold-tax2+o2.RevenueCg || t3.Carry != carry ||
 		t3.SeasonProfitCg != t2.SeasonProfitCg+o1.RevenueCg+o2.RevenueCg-tax2 ||
 		t3.ScoreDayStart != score1 || t3.Stock != o2.StockLeft || t3.Rep != o2.RepAfter {
 		t.Fatalf("across the day boundary: %+v\nwant today %d gold %d dayStart %d", *t3,

@@ -38,6 +38,29 @@ func SetPotBps(cur realm, bps int64) {
 	params.PotBps = bps
 }
 
+// SetPoolK sets the pool exponent step count (1 to 3: N^0.5, N^0.75,
+// N^0.875). Admin only. It applies to every hour settled after the change,
+// including missed hours not yet settled.
+func SetPoolK(cur realm, k int) {
+	assertAdmin(cur)
+	assertNoSend()
+	if k < MinPoolK || k > MaxPoolK {
+		panic("town: pool k must be 1 to 3")
+	}
+	poolK = k
+}
+
+// SetPoolScaleBps sets the customer pool scale in basis points (5000 to
+// 30000). Admin only. Like SetPoolK it applies to hours settled after it.
+func SetPoolScaleBps(cur realm, bps int64) {
+	assertAdmin(cur)
+	assertNoSend()
+	if bps < MinPoolScaleBps || bps > MaxPoolScaleBps {
+		panic("town: pool scale must be 5000 to 30000")
+	}
+	poolScaleBps = bps
+}
+
 // SetPaused pauses or resumes all game actions. Reads keep working. Admin only.
 func SetPaused(cur realm, p bool) {
 	assertAdmin(cur)

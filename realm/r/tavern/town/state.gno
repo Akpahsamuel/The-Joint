@@ -78,8 +78,9 @@ const (
 // ScoreDayStart is SeasonScore when the current game day began; the day's
 // score gain is capped from it.
 // Plots is a farm's plot count. Weight is a pub's pull on the customer pool
-// as counted in totalWeight (always 0 for a farm). Carry, AdLevel and
-// AdEndHour are reserved for pool settlement and ads (0 until then).
+// as counted in totalWeight (always 0 for a farm). Carry is the fraction of
+// a customer (0..999 thousandths) a pub's pool share carries to the next
+// hour. AdLevel and AdEndHour are reserved for ads (0 until then).
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {

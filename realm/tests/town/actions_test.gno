@@ -49,7 +49,8 @@ func TestHire(cur realm, t *testing.T) {
 	}
 }
 
-// A barmaid raises demand: settlement uses StaffBps 12500.
+// A barmaid raises demand: the pub's weight uses StaffBps 12500, so its
+// share of the pool grows.
 func TestHireBoostsSettle(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	_, a0 := town.GameClock()
@@ -60,9 +61,9 @@ func TestHireBoostsSettle(cur realm, t *testing.T) {
 	// hour 10 is quiet: neither seats nor stock cap the extra customers
 	h := nextHourOfDay(town.CurrentGameHour(), 9)
 
-	// a rival day (demand x0.7) rounds 4 customers down to 2 with or without
-	// the barmaid; step to a day that is not one (each settle seeds the day)
-	// (a helper tavern does the stepping, so the tested one starts fresh)
+	// step to a day that is not a rival day (x0.7 on the pool), so the hour's
+	// share stays large enough to show the barmaid (each settle seeds the
+	// day; a helper tavern does the stepping, so the tested one starts fresh)
 	w := user("hire-boost-warm")
 	testing.SetRealm(testing.NewUserRealm(w))
 	ctx = testing.GetContext()
@@ -90,13 +91,24 @@ func TestHireBoostsSettle(cur realm, t *testing.T) {
 	ctx = testing.GetContext()
 	ctx.Time = time.Unix(hourUnix(h+1), 0)
 	testing.SetContext(ctx)
+	v := viewPool()
 	town.Settle(cross(cur), o.String())
 	after := town.GetTavern(o.String())
-	checkSettled(t, before, after, 10, 1, 12500)
-	in := townmath.SettleIn{PriceCg: before.PriceCg, MarketCg: town.GoodPriceCg(town.GoodAle), Rep: before.Rep,
-		Stock: before.Stock, Seats: before.Seats, EventBps: town.EventToday().BoostBps, StaffBps: 10000}
-	if townmath.SettleRange(10, 1, in).StockLeft == after.Stock {
-		t.Fatalf("setup: barmaid made no difference at hour 10")
+	milli := checkSettled(t, v, before, after, 1)
+	// the same hour without the barmaid: a smaller weight, in a smaller total
+	plain := expectWeight(before.PriceCg, before.Rep, before.Seats, false)
+	if plain >= before.Weight {
+		t.Fatalf("setup: barmaid weight %d not above plain %d", before.Weight, plain)
+	}
+	vp := v
+	vp.w -= before.Weight - plain
+	noBarmaid := expectMilli(vp, plain, h+1, h+1)
+	if milli[0] <= noBarmaid[0] {
+		t.Fatalf("barmaid demand %d milli not above %d without", milli[0], noBarmaid[0])
+	}
+	// neither seats nor stock cap hour 10, so the realm served the whole share
+	if (before.Stock-after.Stock)*1000+after.Carry != milli[0] {
+		t.Fatalf("served %d carry %d, want %d milli", before.Stock-after.Stock, after.Carry, milli[0])
 	}
 
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))

@@ -20,7 +20,7 @@ const (
 	DailyScoreCap int64 = 5000
 	// TopN is the leaderboard length.
 	TopN = 10
-	// BarmaidStaffBps is the demand multiplier with a barmaid (10000 without).
+	// BarmaidStaffBps is the weight multiplier with a barmaid (10000 without).
 	BarmaidStaffBps int64 = 12500
 	// MaxSeats bounds the seats used in settlement.
 	MaxSeats int64 = 50
@@ -136,23 +136,23 @@ func NextSeasonScore(oldScore, dayStartScore, seasonProfitCg, rep int64) int64 {
 }
 
 // settleTavern applies the elapsed game hours to t. Hours already settled,
-// or a LastHour ahead of the clock, credit nothing.
+// or a LastHour ahead of the clock, credit nothing. Each missed hour's
+// customers are t's share of that hour's town pool (see ring.gno), from the
+// ring snapshot of that hour or the last known one before it; fractions of a
+// customer carry over in t.Carry. Staff is part of the weight, so the
+// demand is not scaled again here.
 func settleTavern(t *Tavern) {
 	ensureDaySeed()
 	touchMarket()
 	now := CurrentGameHour()
 	last := t.LastHour
 	if last >= now {
+		writeSnapshot(now)
 		return
 	}
 	hours := now - last
 	if hours > townmath.MaxCatchUpHours {
 		hours = townmath.MaxCatchUpHours
-	}
-	marketCg := GoodPriceCg(GoodAle)
-	staff := townmath.BpsOne
-	if t.HasBarmaid {
-		staff = BarmaidStaffBps
 	}
 	seats := t.Seats
 	if seats < 0 {
@@ -163,6 +163,15 @@ func settleTavern(t *Tavern) {
 	}
 	profitDay := last / 24
 	h := now - hours + 1
+	// Read the ring once, with the start-of-settle snapshot of now applied to
+	// the copy only: the reweigh at the end stores the slot of now (one ring
+	// write per settle instead of two; the stored result is the same).
+	rg := ring
+	if s := rg[now%ringSize]; !s.Set || s.Hour <= now {
+		rg[now%ringSize] = currentSnapshot(now)
+	}
+	known := lastKnownSnapshot(&rg, h)
+	var calc poolCalc
 	// 24 hours span at most 2 game days; the bound is a safety net
 	for i := 0; i < 3 && h <= now; i++ {
 		day := h / 24
@@ -187,14 +196,20 @@ func settleTavern(t *Tavern) {
 			profit -= tax
 			t.LastTaxDay = day + 1
 		}
-		out := townmath.SettleRange(int(h%24), end-h+1, townmath.SettleIn{
+		n := end - h + 1 // 1..24
+		demands := make([]int64, n)
+		for j := int64(0); j < n; j++ {
+			known = snapshotFor(&rg, h+j, known)
+			milli := calc.shareMilli(int((h+j)%24), known, t.Weight, ev.BoostBps)
+			demands[j], t.Carry = townmath.CarryDemand(milli, t.Carry)
+		}
+		out := townmath.SettleRangeDemand(demands, townmath.SettleIn{
 			PriceCg:  t.PriceCg,
-			MarketCg: marketCg,
 			Rep:      t.Rep,
 			Stock:    t.Stock,
 			Seats:    seats,
-			EventBps: ev.BoostBps,
-			StaffBps: staff,
+			EventBps: townmath.BpsOne,
+			StaffBps: townmath.BpsOne,
 		})
 		t.GoldCg += out.RevenueCg
 		t.Stock = out.StockLeft

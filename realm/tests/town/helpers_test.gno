@@ -55,56 +55,167 @@ func nextHourOfDay(from int64, hod int64) int64 {
 	return from + ((hod-from%24)%24+24)%24
 }
 
-// checkSettled asserts that after equals before settled for hours game hours
-// starting at hour of day startHod, all inside the game day of after.LastHour,
-// with the given staff multiplier. It reads the market price and the day's
-// event from the realm (both are unchanged by the settle that just ran).
-func checkSettled(t *testing.T, before, after *town.Tavern, startHod int, hours, staffBps int64) {
+// poolSlot is one snapshot of the town totals (a ring slot, or the totals now).
+type poolSlot struct {
+	hour, pubs, w, price int64
+	set                  bool
+}
+
+// poolView is what a settle reads: the town totals at the settle hour, the
+// 24 ring slots and the pool params. Capture it right before the settle.
+type poolView struct {
+	slots          [24]poolSlot
+	pubs, w, price int64
+	k              int
+	scale          int64
+}
+
+func viewPool() poolView {
+	var v poolView
+	for i := int64(0); i < 24; i++ {
+		h, p, w, pr, set := town.PoolSnapshot(i)
+		v.slots[i] = poolSlot{hour: h, pubs: p, w: w, price: pr, set: set}
+	}
+	v.pubs, _, v.w, v.price = town.TownStats()
+	v.k, v.scale = town.GetPoolParams()
+	return v
+}
+
+// poolHourMilli is a pub's share of one hour's pool, in thousandths of a
+// customer, from a snapshot s, written from the design formula: the pool for
+// s.pubs pubs, scaled by the price factor of the average price against the
+// reference price and by the day's event, split by weight.
+func poolHourMilli(s poolSlot, weight int64, hod int, boostBps int64, k int, scale int64) int64 {
+	if s.pubs <= 0 {
+		return 0
+	}
+	pool := townmath.PoolCustomersMilli(hod, s.pubs, k, scale)
+	pool = townmath.MulBps(pool, townmath.PriceFactorBps(s.price/s.pubs, town.ReferencePriceCg))
+	pool = townmath.MulBps(pool, boostBps)
+	return townmath.PubShareMilli(pool, weight, s.w)
+}
+
+// expectMilli returns a pub's milli share for each hour from..now. Each
+// hour uses the ring slot written for that exact hour, else the last known
+// snapshot; the last known snapshot starts as the latest slot at or before
+// from, or the totals if there is none. The settle first writes the totals
+// into the slot of now (as the realm does).
+func expectMilli(v poolView, weight, from, now int64) []int64 {
+	slots := v.slots
+	cur := poolSlot{hour: now, pubs: v.pubs, w: v.w, price: v.price, set: true}
+	if i := now % 24; !slots[i].set || slots[i].hour <= now {
+		slots[i] = cur
+	}
+	known := cur
+	best := int64(-1)
+	for j := 0; j < 24; j++ {
+		if s := slots[j]; s.set && s.hour <= from && s.hour > best {
+			best = s.hour
+			known = s
+		}
+	}
+	out := []int64{}
+	for h := from; h <= now; h++ {
+		s := slots[h%24]
+		if !s.set || s.hour != h {
+			s = known
+		}
+		known = s
+		out = append(out, poolHourMilli(s, weight, int(h%24), town.EventOnDay(h/24).BoostBps, v.k, v.scale))
+	}
+	return out
+}
+
+// checkSettled asserts that after equals before settled for the last hours
+// game hours up to after.LastHour (at most 3 day segments), with the pool
+// demand of the view v captured right before the settle. Day events come
+// from the realm (the settle stored the seeds it needed). It returns the milli
+// share of each hour.
+func checkSettled(t *testing.T, v poolView, before, after *town.Tavern, hours int64) []int64 {
 	t.Helper()
-	day := after.LastHour / 24
-	ev := town.EventOnDay(day)
-	in := townmath.SettleIn{
-		PriceCg:  before.PriceCg,
-		MarketCg: town.GoodPriceCg(town.GoodAle),
-		Rep:      before.Rep,
-		Stock:    before.Stock,
-		Seats:    before.Seats,
-		EventBps: ev.BoostBps,
-		StaffBps: staffBps,
+	now := after.LastHour
+	from := now - hours + 1
+	milli := expectMilli(v, before.Weight, from, now)
+	carry := before.Carry
+	dem := make([]int64, len(milli))
+	for i := 0; i < len(milli); i++ {
+		dem[i], carry = townmath.CarryDemand(milli[i], carry)
 	}
-	out := townmath.SettleRange(startHod, hours, in)
-	gold := before.GoldCg
-	profit := int64(0)
-	taxDay := before.LastTaxDay
-	if ev.TaxBps > 0 && before.LastTaxDay != day+1 {
-		tax := townmath.MulBps(gold, ev.TaxBps)
-		gold -= tax
-		profit -= tax
-		taxDay = day + 1
+	seats := before.Seats
+	if seats < 0 {
+		seats = 0
 	}
-	gold += out.RevenueCg
-	profit += out.RevenueCg
-	today := profit
-	dayStart := before.SeasonScore
-	if before.LastHour/24 == day {
-		today += before.ProfitTodayCg
-		dayStart = before.ScoreDayStart
+	if seats > town.MaxSeats {
+		seats = town.MaxSeats
 	}
-	season := before.SeasonProfitCg + profit
-	score := town.NextSeasonScore(before.SeasonScore, dayStart, season, out.RepAfter)
-	if out.HoursApplied != hours && hours <= townmath.MaxCatchUpHours {
-		t.Fatalf("expected %d hours applied, got %d", hours, out.HoursApplied)
+	gold, stock, rep := before.GoldCg, before.Stock, before.Rep
+	today, dayStart := before.ProfitTodayCg, before.ScoreDayStart
+	season, score, taxDay := before.SeasonProfitCg, before.SeasonScore, before.LastTaxDay
+	profitDay := before.LastHour / 24
+	h := from
+	idx := int64(0)
+	for seg := 0; seg < 3 && h <= now; seg++ {
+		day := h / 24
+		end := day*24 + 23
+		if end > now {
+			end = now
+		}
+		if day != profitDay {
+			today = 0
+			dayStart = score
+			profitDay = day
+		}
+		ev := town.EventOnDay(day)
+		profit := int64(0)
+		if ev.TaxBps > 0 && taxDay != day+1 && gold > 0 {
+			tax := townmath.MulBps(gold, ev.TaxBps)
+			gold -= tax
+			profit -= tax
+			taxDay = day + 1
+		}
+		n := end - h + 1
+		out := townmath.SettleRangeDemand(dem[idx:idx+n], townmath.SettleIn{
+			PriceCg: before.PriceCg, Rep: rep, Stock: stock, Seats: seats,
+		})
+		if out.HoursApplied != n {
+			t.Fatalf("expected %d hours applied, got %d", n, out.HoursApplied)
+		}
+		gold += out.RevenueCg
+		stock = out.StockLeft
+		rep = out.RepAfter
+		profit += out.RevenueCg
+		today += profit
+		season += profit
+		score = town.NextSeasonScore(score, dayStart, season, rep)
+		idx += n
+		h = end + 1
 	}
-	if after.GoldCg != gold || after.Stock != out.StockLeft || after.Rep != out.RepAfter ||
+	if h <= now {
+		t.Fatalf("setup: %d hours span more than 3 game days", hours)
+	}
+	if after.GoldCg != gold || after.Stock != stock || after.Rep != rep || after.Carry != carry ||
 		after.ProfitTodayCg != today || after.SeasonProfitCg != season ||
 		after.SeasonScore != score || after.ScoreDayStart != dayStart || after.LastTaxDay != taxDay {
-		t.Fatalf("settled tavern = %+v\nwant gold %d stock %d rep %d today %d season %d score %d dayStart %d taxDay %d (event %+v)",
-			*after, gold, out.StockLeft, out.RepAfter, today, season, score, dayStart, taxDay, ev)
+		t.Fatalf("settled tavern = %+v\nwant gold %d stock %d rep %d carry %d today %d season %d score %d dayStart %d taxDay %d (demand %v)",
+			*after, gold, stock, rep, carry, today, season, score, dayStart, taxDay, dem)
 	}
 	if after.PriceCg != before.PriceCg || after.Inv != before.Inv || after.Seats != before.Seats ||
 		after.HasBarmaid != before.HasBarmaid || after.Owner != before.Owner || after.Name != before.Name {
 		t.Fatalf("settle changed a field it must not: %+v -> %+v", *before, *after)
 	}
+	if after.Weight != expectWeight(after.PriceCg, after.Rep, after.Seats, after.HasBarmaid) {
+		t.Fatalf("weight %d not recomputed after settle", after.Weight)
+	}
+	return milli
+}
+
+// sumOf adds up a slice.
+func sumOf(xs []int64) int64 {
+	s := int64(0)
+	for i := 0; i < len(xs); i++ {
+		s += xs[i]
+	}
+	return s
 }
 
 // inTop returns the leaderboard score of owner and whether owner is listed.

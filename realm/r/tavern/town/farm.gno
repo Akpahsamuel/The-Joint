@@ -92,8 +92,9 @@ func pubWeight(t *Tavern) int64 {
 // reweigh recomputes a pub's Weight and applies the deltas of weight and
 // price to the town totals. oldPriceCg is the price counted in totalPriceCg
 // before the change (pass t.PriceCg when the price did not change). Call it
-// after every change to price, reputation, seats or barmaid. A farm keeps
-// Weight 0 and never touches the totals.
+// after every change to price, reputation, seats or barmaid. It then records
+// the totals in the snapshot ring for the current hour. A farm keeps Weight
+// 0 and never touches the totals or the ring.
 func reweigh(t *Tavern, oldPriceCg int64) {
 	if t.Role != RolePub {
 		return
@@ -102,6 +103,7 @@ func reweigh(t *Tavern, oldPriceCg int64) {
 	totalWeight += w - t.Weight
 	totalPriceCg += t.PriceCg - oldPriceCg
 	t.Weight = w
+	writeSnapshot(CurrentGameHour()) // skipped when nothing changed
 }
 
 // assertPub aborts unless t is a pub.

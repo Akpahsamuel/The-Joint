@@ -31,6 +31,7 @@ func CreateTavern(cur realm, name string) {
 	pubCount++
 	totalWeight += t.Weight
 	totalPriceCg += t.PriceCg
+	writeSnapshot(t.LastHour)
 }
 
 // GetTavern returns a copy of owner's tavern, or nil if there is none.
@@ -95,7 +96,7 @@ func setPrice(actor address, priceCg int64) {
 }
 
 // Hire hires a barmaid for 12000 centigold, once per tavern. A barmaid
-// raises customer demand by 25%.
+// raises the pub's weight (its pull on the customer pool) by 25%.
 func Hire(cur realm) {
 	hire(userActor(cur))
 }
