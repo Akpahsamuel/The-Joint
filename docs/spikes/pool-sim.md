@@ -45,6 +45,9 @@ Invariants asserted and held: no negative values; N * share <= pool in every hou
 
 **Decision: GO on the shared pool.** Defaults: k = 2 (N^0.75, as the v3 text says) and scale = 10000. Rationale: it passes all criteria, never touches the clamp, and matches the owner's stated exponent; k=3 is closer to linear (a weaker "gentle shrink") and scale 20000 only matters for tiny towns where the seat cap already binds. Make k and scale realm parameters within fixed bounds so they can be tuned without a redeploy (k in 1..3, scale in 5000..30000).
 
+## Reviewer's caveat (independent Python model reproduced the rows exactly)
+"5th day reported" is not a steady-state average when a day's milli total is not a multiple of 1000: the carry makes whole customers per day alternate (N=10: 71, 71, 72, 71, 72; N=1000: 22, 23, 22, 23, 22). So every figure is +/- 1 customer per pub per day (N=10 true average about 428 gold vs 432 reported; N=1000 about 136 vs 132). The decision percentages move by about 1 point (criterion (a) at k=2 scale=10000 is 30.6% reported, about 31.7% on averages). No GO/NO-GO result changes.
+
 ## What this simulation does NOT show (do not over-read it)
 - Identical pubs only. Price competition, reputation differences, ads and staff change the slice but not the pool; balance between pubs is untested.
 - No costs: ingredient prices, wages, hire costs, ad spend and Town Farm trades are not simulated, so net income and the inflation check (gold created by customers and Town Farm buys vs gold destroyed by ads, fees and the Town Farm's sell spread) are NOT yet shown. A gold-flow model is still required before the economy is called balanced.
