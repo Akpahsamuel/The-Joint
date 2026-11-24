@@ -44,6 +44,39 @@ func Harvest(plots int64, crop int, hours, stock, storageCap, yieldBps int64) (m
 	return made, stock + made
 }
 
+// HarvestCarry is Harvest with the fraction of a unit carried between calls,
+// so settling often makes the same crop as settling once. Carry is in
+// 1/10000 units, clamped to 0..9999 on input. total = plots*rate*hours *
+// yieldBps + carry (the same clamps as Harvest: at most 3600 * 20000 + 9999,
+// no overflow); made = total / 10000, newCarry = total % 10000 (always
+// 0..9999, also when full storage limits made). Made is limited to the room
+// left, as in Harvest.
+func HarvestCarry(plots int64, crop int, hours, stock, storageCap, yieldBps, carry int64) (made, stockAfter, newCarry int64) {
+	plots = clamp(plots, 0, MaxFarmPlots)
+	hours = clamp(hours, 0, MaxFarmCatchUpHours)
+	if stock < 0 {
+		stock = 0
+	}
+	rate := int64(0)
+	if crop == CropGrain {
+		rate = GrainPerPlotHour
+	} else if crop == CropHops {
+		rate = HopsPerPlotHour
+	}
+	total := plots*rate*hours*clamp(yieldBps, 0, 2*BpsOne) + clamp(carry, 0, BpsOne-1)
+	made = total / BpsOne
+	newCarry = total % BpsOne
+	if storageCap < 0 {
+		storageCap = 0
+	}
+	room := storageCap - stock // both >= 0, cannot wrap
+	if room < 0 {
+		room = 0
+	}
+	made = min64(made, room)
+	return made, stock + made, newCarry
+}
+
 // TownFarmSellCg is the price a player PAYS the Town Farm for one unit of a
 // good. The Town Farm sells above market: marketCg * sellBps, with sellBps
 // clamped to 10000..30000 (default 13000, so 130% of market). Never below 1,
