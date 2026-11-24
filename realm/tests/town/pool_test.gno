@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"gno.land/p/nt/ufmt/v0"
 	"gno.land/p/tavern/townmath"
 	town "gno.land/r/tavern/town"
 )
@@ -531,6 +532,13 @@ func TestEventScalesPool(cur realm, t *testing.T) {
 	}
 	testing.SetHeight(found)
 
+	// a crowd of other pubs, so the test pub's share stays far below its
+	// 18 starting ale and no stock cap bites, however many pubs earlier
+	// tests made (alone, a lone pub would get the whole pool)
+	for i := 0; i < 12; i++ {
+		testing.SetRealm(testing.NewUserRealm(user(ufmt.Sprintf("festival-crowd-%d", i))))
+		town.CreateTavern(cross(cur), ufmt.Sprintf("Crowd Inn %d", i))
+	}
 	o := user("festival-pub")
 	testing.SetRealm(testing.NewUserRealm(o))
 	town.CreateTavern(cross(cur), "Festive Inn") // a create stores no seed

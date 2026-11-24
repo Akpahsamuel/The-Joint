@@ -630,6 +630,31 @@ func TestSeedRingBounded(cur realm, t *testing.T) {
 
 // Top returns a copy: changing it does not change the stored leaderboard.
 func TestTopReturnsCopy(cur realm, t *testing.T) {
+	// own setup: a pub that earns through the busy evening hours, so the
+	// board holds an entry whatever ran before (alone it would be empty)
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	_, a0 := town.GameClock()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(a0+500000, 0)
+	testing.SetContext(ctx)
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := nextHourOfDay(town.CurrentGameHour(), 16)
+	o := user("top-copy-pub")
+	testing.SetRealm(testing.NewUserRealm(o))
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h), 0)
+	testing.SetContext(ctx)
+	town.CreateTavern(cross(cur), "Copy Inn")
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h+6), 0)
+	testing.SetContext(ctx)
+	town.Settle(cross(cur), o.String())
+	if town.GetTavern(o.String()).SeasonScore <= 0 {
+		t.Fatalf("setup: the pub scored nothing")
+	}
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+
 	a := town.Top()
 	if len(a) == 0 {
 		t.Fatalf("setup: empty leaderboard")
