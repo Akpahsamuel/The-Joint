@@ -321,3 +321,6 @@ Errors seen: `-no-examples` on gnodev breaks imports (run gnodev with examples);
 - Deploying town needs at least 80M gas-wanted (the earlier 60M figure is no longer enough); townmath at least 40M. Deposit for a full deploy is about 15.5 GNOT, and a new version name pays it again: budget the 300 GNOT wallet for at most a handful of full deploys.
 - Largest gameplay tx so far: 17.7M (under the 25M guard). Repeat calls add 0-6 bytes: no leak.
 - Method note: gnodev stamps the first block after an idle gap with the previous block's time; send a dummy tx first when timing hours.
+
+### Update after the Task 14 fix round (hops in Brew, price ramp, carried harvest remainder)
+Deploy: townmath 36.44M gas / 49,890 B; town 71.92M gas / 108,213 B (about 15.8 GNOT of deposit for a full deploy; use at least 90M gas-wanted for town). BuyGood 11.0M repeat, 16.0-18.7M when it also settles; Brew with hops 6.8M repeat; farm Settle 8.9M; largest gameplay tx 18.68M. Repeat calls add 0 bytes; a pub's first call of a day adds 24-144 bytes once. SetCrop: 0 grain, 1 hops.
