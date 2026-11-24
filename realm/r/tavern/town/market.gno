@@ -75,6 +75,19 @@ func buyGood(actor address, good int, qty int64) {
 	}
 }
 
+// raiseSupply adds n units to the town supply of good, never above the
+// good's target. Call it after touchMarket so the drift is stored first.
+func raiseSupply(good int, n int64) {
+	if n <= 0 {
+		return
+	}
+	s := townSupply[good] + n // both bounded (n <= 100 or a harvest), no wrap
+	if s > goodTarget[good] {
+		s = goodTarget[good]
+	}
+	townSupply[good] = s
+}
+
 func assertGood(good int) {
 	if good < 0 || good >= numGoods {
 		panic("town: unknown good")

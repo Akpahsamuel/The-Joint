@@ -482,7 +482,10 @@ func TestScoreNeverFalls(cur realm, t *testing.T) {
 	prevTop := int64(0)
 	repFell := false
 	lastRep := town.GetTavern(o.String()).Rep
-	for i := int64(1); i <= 8; i++ { // hours 18..24: stock runs out, rep drops
+	// hours 18 to the next evening: stock runs out, rep drops (with many pubs
+	// the share is small, so the sell-out can come after midnight; stop once
+	// reputation fell, after at least the original 8 hours)
+	for i := int64(1); i <= 8 || (i <= 30 && !repFell); i++ {
 		ctx = testing.GetContext()
 		ctx.Time = time.Unix(hourUnix(h+i), 0)
 		testing.SetContext(ctx)

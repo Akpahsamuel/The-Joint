@@ -67,7 +67,7 @@ func TestCreateFarmOK(cur realm, t *testing.T) {
 		g.PriceCg != 0 || g.Rep != town.StartRep || g.LastHour != now || g.Weight != 0 ||
 		g.Carry != 0 || g.AdLevel != 0 || g.AdEndHour != 0 || g.HasBarmaid || g.HasNeon ||
 		g.ProfitTodayCg != 0 || g.SeasonProfitCg != 0 || g.SeasonScore != 0 ||
-		g.LastTaxDay != 0 || g.ScoreDayStart != 0 {
+		g.LastTaxDay != 0 || g.ScoreDayStart != 0 || g.Crop != townmath.CropGrain {
 		t.Fatalf("farm = %+v", *g)
 	}
 	if town.RoleFarm != 1 || town.RolePub != 0 || town.FarmStartPlots != 1 || town.FarmStartGrain != 6 ||
@@ -353,13 +353,16 @@ func TestRecountStatsLimitClamp(cur realm, t *testing.T) {
 	}
 }
 
-func TestSettleFarmNoOp(cur realm, t *testing.T) {
+// Settle on a farm harvests (it used to be a documented no-op before farm
+// settlement existed): 40 game days later it credits the last 24 hours of
+// the crop, with the day events it seeds, and keeps the pub settle guards.
+func TestSettleFarmHarvests(cur realm, t *testing.T) {
 	fa := user("farm-settle")
 	testing.SetRealm(testing.NewUserRealm(fa))
 	town.CreateFarm(cross(cur), "Sleepy Farm")
 	before := town.GetTavern(fa.String())
 
-	// a far future day no call has seeded: settling the farm must not seed it
+	// a far future day no call has seeded: settling the farm seeds it
 	h := town.CurrentGameHour() + 24*40
 	ctx := testing.GetContext()
 	ctx.Time = time.Unix(hourUnix(h), 0)
@@ -370,12 +373,16 @@ func TestSettleFarmNoOp(cur realm, t *testing.T) {
 	keeper := user("farm-settle-keeper")
 	testing.SetRealm(testing.NewUserRealm(keeper))
 	town.Settle(cross(cur), fa.String())
-	if !sameBusiness(before, town.GetTavern(fa.String())) {
-		t.Fatalf("farm settle changed it: %+v -> %+v", *before, *town.GetTavern(fa.String()))
+	if _, ok := town.DaySeed(h / 24); !ok {
+		t.Fatalf("farm settle did not seed the day")
 	}
-	if _, ok := town.DaySeed(h / 24); ok {
-		t.Fatalf("farm settle seeded the day")
+	after := town.GetTavern(fa.String())
+	made, want := expectHarvest(before.Plots, before.Crop, before.Inv[town.GoodGrain], h-24, h)
+	if made <= 0 || after.Inv[town.GoodGrain] != want || after.LastHour != h {
+		t.Fatalf("farm settle: grain %d (want %d), last hour %d (want %d)",
+			after.Inv[town.GoodGrain], want, after.LastHour, h)
 	}
+	settled := after
 
 	// the same guards as a pub settle
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 1)))
@@ -385,10 +392,13 @@ func TestSettleFarmNoOp(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetPaused(cross(cur), true)
 	testing.SetRealm(testing.NewUserRealm(keeper))
+	ctx = testing.GetContext()
+	ctx.Time = time.Unix(hourUnix(h+3), 0)
+	testing.SetContext(ctx)
 	abortsContains(t, "paused", func() { town.Settle(cross(cur), fa.String()) })
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetPaused(cross(cur), false)
-	if !sameBusiness(before, town.GetTavern(fa.String())) {
+	if !sameBusiness(settled, town.GetTavern(fa.String())) {
 		t.Fatalf("farm changed after guarded settles")
 	}
 }

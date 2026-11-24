@@ -47,14 +47,15 @@ var (
 	topLen int // entries in use, 0..TopN
 )
 
-// Settle settles owner's tavern up to the current game hour. Anyone may call
-// it, including other realms; it only credits what the rules already owe.
+// Settle settles owner's pub or farm up to the current game hour (a farm
+// harvests its crop). Anyone may call it, including other realms; it only
+// credits what the rules already owe.
 func Settle(cur realm, owner string) {
 	assertNoSend()
 	assertNotPaused()
 	t := mustTavern(owner)
 	if t.Role == RoleFarm {
-		// documented no-op for now: farm harvest arrives with farm settlement
+		settleFarm(t)
 		return
 	}
 	settleTavern(t)

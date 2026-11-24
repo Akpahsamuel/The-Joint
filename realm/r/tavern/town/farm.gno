@@ -13,6 +13,14 @@ import "gno.land/p/tavern/townmath"
 // maxRecount bounds the businesses one RecountStats call visits.
 const maxRecount = 2000
 
+// Farm harvest constants (placeholders, tunable before the final deploy).
+const (
+	// FarmStorageCap is the most a farm stores of each good; harvest stops there.
+	FarmStorageCap int64 = 120
+	// FarmShortageYieldBps is a farm's yield on a shortage day (10000 otherwise).
+	FarmShortageYieldBps int64 = 5000
+)
+
 // CreateFarm opens a farm for the calling user. It uses the same checks, in
 // the same order, as CreateTavern: one business (pub or farm) per address.
 func CreateFarm(cur realm, name string) {
@@ -134,6 +142,79 @@ func reweigh(t *Tavern, oldPriceCg int64) {
 	totalPriceWeight += t.PriceCg*w - oldPriceCg*t.Weight
 	t.Weight = w
 	writeSnapshot(CurrentGameHour()) // skipped when nothing changed
+}
+
+// SetCrop sets what the caller's farm grows: townmath.CropGrain (0) or
+// townmath.CropHops (1). The farm is settled first, so the hours before the
+// change harvest the old crop. Farms only.
+func SetCrop(cur realm, crop int) {
+	setCrop(userActor(cur), crop)
+}
+
+func setCrop(actor address, crop int) {
+	assertNotPaused()
+	if crop != townmath.CropGrain && crop != townmath.CropHops {
+		panic("town: crop must be 0 (grain) or 1 (hops)")
+	}
+	t := mustTavern(actor.String())
+	assertFarm(t)
+	settleFarm(t)
+	t.Crop = int64(crop)
+}
+
+// settleFarm applies the elapsed game hours to a farm, like settleTavern for
+// a pub: a LastHour at or ahead of the clock credits nothing; otherwise the
+// last at most 24 hours are split at day boundaries (at most 3 segments) and
+// each segment harvests t.Crop with that day's yield (FarmShortageYieldBps on
+// a shortage day), up to FarmStorageCap. The harvest raises the town supply
+// of the good. LastHour moves to the current hour. Farms are not taxed and
+// never touch the pub totals.
+func settleFarm(t *Tavern) {
+	ensureDaySeed()
+	touchMarket()
+	now := CurrentGameHour()
+	last := t.LastHour
+	if last >= now {
+		return
+	}
+	hours := now - last
+	if hours > townmath.MaxFarmCatchUpHours {
+		hours = townmath.MaxFarmCatchUpHours
+	}
+	good := cropGood(t.Crop)
+	h := now - hours + 1
+	// 24 hours span at most 2 game days; the bound is a safety net
+	for i := 0; i < 3 && h <= now; i++ {
+		day := h / 24
+		end := day*24 + 23
+		if end > now {
+			end = now
+		}
+		yield := townmath.BpsOne
+		if EventOnDay(day).Kind == townmath.EventShortage {
+			yield = FarmShortageYieldBps
+		}
+		made, after := townmath.Harvest(t.Plots, int(t.Crop), end-h+1, t.Inv[good], FarmStorageCap, yield)
+		t.Inv[good] = after
+		raiseSupply(good, made)
+		h = end + 1
+	}
+	t.LastHour = now
+}
+
+// cropGood is the inventory slot (and market good) a crop fills.
+func cropGood(crop int64) int {
+	if crop == townmath.CropHops {
+		return GoodHops
+	}
+	return GoodGrain
+}
+
+// assertFarm aborts unless t is a farm.
+func assertFarm(t *Tavern) {
+	if t.Role != RoleFarm {
+		panic("town: farms only")
+	}
 }
 
 // assertPub aborts unless t is a pub.

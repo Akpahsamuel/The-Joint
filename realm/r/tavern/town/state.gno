@@ -81,6 +81,8 @@ const (
 // as counted in totalWeight (always 0 for a farm). Carry is the fraction of
 // a customer (0..999 thousandths) a pub's pool share carries to the next
 // hour. AdLevel and AdEndHour are reserved for ads (0 until then).
+// Crop is what a farm grows (townmath.CropGrain or CropHops; 0, grain, by
+// default).
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
@@ -93,6 +95,7 @@ type Tavern struct {
 	ProfitTodayCg, SeasonProfitCg, SeasonScore, LastTaxDay int64
 	ScoreDayStart                                          int64
 	Role, Plots, Weight, Carry, AdLevel, AdEndHour         int64
+	Crop                                                   int64
 }
 
 var (
