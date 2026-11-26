@@ -1,0 +1,31 @@
+# Example local/staging stack. HTTPS is terminated by the host reverse proxy.
+# Never commit real secrets; copy .env.example to .env on the host.
+services:
+  accountserver:
+    build: .
+    image: taverntown-accountserver:local
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - account_data:/data
+      - ${ACCOUNT_FUNDER_KEY_FILE_HOST:-./secrets/funder.mnemonic}:/run/secrets/funder.mnemonic:ro
+    environment:
+      ACCOUNT_LISTEN: ":8080"
+      ACCOUNT_ALLOWED_ORIGIN: "${ACCOUNT_ALLOWED_ORIGIN:-http://localhost:5173}"
+      ACCOUNT_MASTER_KEY: "${ACCOUNT_MASTER_KEY}"
+      ACCOUNT_DB_PATH: "/data/account.db"
+      ACCOUNT_RPC_URL: "${ACCOUNT_RPC_URL:-https://rpc.onyx.testnets.gno.land:443}"
+      ACCOUNT_CHAIN_ID: "${ACCOUNT_CHAIN_ID:-onyx-1}"
+      ACCOUNT_FUNDER_KEY_FILE: "/run/secrets/funder.mnemonic"
+      ACCOUNT_DRIP_UGNOT: "${ACCOUNT_DRIP_UGNOT:-1000000}"
+      ACCOUNT_DRIP_FLOOR_UGNOT: "${ACCOUNT_DRIP_FLOOR_UGNOT:-5000000}"
+      ACCOUNT_DRIP_DAILY_CAP_UGNOT: "${ACCOUNT_DRIP_DAILY_CAP_UGNOT:-100000000}"
+      ACCOUNT_SIGNUPS_PER_IP_PER_DAY: "${ACCOUNT_SIGNUPS_PER_IP_PER_DAY:-3}"
+      ACCOUNT_POW_DIFFICULTY: "${ACCOUNT_POW_DIFFICULTY:-16}"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  account_data:

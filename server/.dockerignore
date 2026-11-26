@@ -1,0 +1,9 @@
+tests/
+**/*_test.go
+.git
+*.md
+Dockerfile
+docker-compose.yml
+secrets/
+*.db
+.env*
