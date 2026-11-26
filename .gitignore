@@ -13,6 +13,9 @@ AGENTS.md
 .DS_Store
 .vscode/
 dist/
+web/dist/
+web/node_modules/
+server/node_modules/
 server/secrets/
 server/*.db
 server/**/*.db

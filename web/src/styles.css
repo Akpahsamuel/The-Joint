@@ -1,0 +1,114 @@
+:root {
+  --ink: #1c1410;
+  --paper: #f3e6d4;
+  --wood: #6b3f24;
+  --ember: #c45c26;
+  --mist: #d9cbb8;
+  --ok: #2f6b4f;
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #ffe7c8 0%, transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, #e8c9a0 0%, transparent 50%),
+    linear-gradient(180deg, #f7ecdc 0%, #e7d3b8 100%);
+  min-height: 100%;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+#app {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+.shell {
+  width: min(960px, 100%);
+  display: grid;
+  gap: 1.25rem;
+}
+
+.brand {
+  font-size: clamp(2.4rem, 6vw, 4rem);
+  letter-spacing: 0.02em;
+  margin: 0;
+  color: var(--wood);
+  text-shadow: 0 1px 0 #fff6;
+}
+
+.lede {
+  margin: 0;
+  max-width: 36rem;
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+
+.honesty {
+  margin: 0;
+  color: #5a4638;
+  font-size: 0.95rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+button, .btn {
+  appearance: none;
+  border: 2px solid var(--wood);
+  background: var(--ember);
+  color: #fff8f0;
+  padding: 0.65rem 1.1rem;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--wood);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.status {
+  min-height: 1.25rem;
+  color: var(--ok);
+  font-size: 0.95rem;
+}
+
+.stage-frame {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  background:
+    linear-gradient(180deg, #2a1c14 0%, #4a2f1f 40%, #6b4530 100%);
+  border: 3px solid var(--wood);
+  box-shadow: inset 0 0 40px #0008;
+  display: grid;
+  place-items: center;
+  color: #f0dcc4;
+  font-size: 1.05rem;
+}
+
+.portrait-hint {
+  display: none;
+  text-align: center;
+  padding: 2rem 1rem;
+}
+
+@media (orientation: portrait) and (max-width: 900px) {
+  .stage-frame { display: none; }
+  .portrait-hint { display: block; }
+}

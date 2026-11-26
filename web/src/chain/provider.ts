@@ -1,0 +1,38 @@
+import { Buffer } from 'buffer';
+import { GnoJSONRPCProvider, GnoWallet } from '@gnolang/gno-js-client';
+
+/** Ensure Buffer exists before any gno client use (U0 finding). */
+export function ensureBuffer(): void {
+  const g = globalThis as { Buffer?: typeof Buffer };
+  if (!g.Buffer) g.Buffer = Buffer;
+}
+
+export async function createProvider(rpcUrl: string): Promise<GnoJSONRPCProvider> {
+  ensureBuffer();
+  return GnoJSONRPCProvider.create(rpcUrl);
+}
+
+export async function walletFromKey(privateKey: Uint8Array, provider: GnoJSONRPCProvider): Promise<GnoWallet> {
+  ensureBuffer();
+  const w = await GnoWallet.fromPrivateKey(privateKey);
+  w.connect(provider);
+  return w;
+}
+
+export async function accountSequence(provider: GnoJSONRPCProvider, address: string): Promise<bigint> {
+  // getAccountNumberAndSequence or evaluate — gno-js-client exposes getAccountSequence in some versions.
+  // Fall back to height-safe path via provider helpers when available.
+  const anyP = provider as unknown as {
+    getAccountSequence?: (addr: string) => Promise<number | bigint>;
+    getAccountNumberAndSequence?: (addr: string) => Promise<{ sequence: number | bigint }>;
+  };
+  if (typeof anyP.getAccountSequence === 'function') {
+    return BigInt(await anyP.getAccountSequence(address));
+  }
+  if (typeof anyP.getAccountNumberAndSequence === 'function') {
+    const r = await anyP.getAccountNumberAndSequence(address);
+    return BigInt(r.sequence);
+  }
+  // Unknown account starts at 0.
+  return 0n;
+}

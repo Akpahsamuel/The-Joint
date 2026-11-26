@@ -1,0 +1,8 @@
+import { ensureBuffer } from './chain/provider';
+import { mountShell } from './ui/shell';
+
+ensureBuffer();
+
+const root = document.getElementById('app');
+if (!root) throw new Error('missing #app');
+mountShell(root);

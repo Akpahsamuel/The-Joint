@@ -1,0 +1,32 @@
+{
+  "name": "tavern-town-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Tavern Town browser app. Testnet game; gold has no cash value; income is not promised.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "audit:deps": "npm audit --omit=dev"
+  },
+  "dependencies": {
+    "@gnolang/gno-js-client": "3.1.0",
+    "@gnolang/tm2-js-client": "3.3.0",
+    "@scure/bip39": "2.4.0",
+    "buffer": "6.0.3",
+    "shamir-secret-sharing": "0.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21",
+    "jsdom": "26.1.0",
+    "typescript": "5.8.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
+  }
+}
