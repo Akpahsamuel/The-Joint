@@ -95,6 +95,26 @@ for name in town villagers townexample; do
 	done
 done
 
+# After path rewrite, a bare import of town/villagers resolves to package name
+# town<ver> / villagers<ver>, so identifiers like town.GoodAle break. Force the
+# historical aliases used by realm code and tests. Matches both:
+#   import "gno.land/r/<ns>/town<ver>"
+#   and a quoted path inside an import ( ... ) block.
+# Skip lines that already have an alias (word before the quote).
+find "$dst" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) | while IFS= read -r f; do
+	tmp="$f.setns.tmp"
+	sed -E \
+		-e "s#^([[:space:]]*)import \"gno\.land/r/$ns/town$ver\"#\1import town \"gno.land/r/$ns/town$ver\"#g" \
+		-e "s#^([[:space:]]*)\"gno\.land/r/$ns/town$ver\"#\1town \"gno.land/r/$ns/town$ver\"#g" \
+		-e "s#^([[:space:]]*)import \"gno\.land/r/$ns/villagers$ver\"#\1import villagers \"gno.land/r/$ns/villagers$ver\"#g" \
+		-e "s#^([[:space:]]*)\"gno\.land/r/$ns/villagers$ver\"#\1villagers \"gno.land/r/$ns/villagers$ver\"#g" \
+		-e "s#^([[:space:]]*)import \"gno\.land/r/$ns/townexample$ver\"#\1import townexample \"gno.land/r/$ns/townexample$ver\"#g" \
+		-e "s#^([[:space:]]*)\"gno\.land/r/$ns/townexample$ver\"#\1townexample \"gno.land/r/$ns/townexample$ver\"#g" \
+		"$f" >"$tmp"
+	cat "$tmp" >"$f"
+	rm -f "$tmp"
+done
+
 # deploy copy: same rewritten tree, contract code only (no tests/, no workspace marker)
 mkdir -p "$dep"
 cp -R "$dst/." "$dep/"

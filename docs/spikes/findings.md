@@ -437,3 +437,52 @@ Measured 2026-11-26 after adding `render_api.gno` (read-only; no settle/crew/sho
 - Raw log: `.superpowers/sdd/2026-11-23-tavern-town-realms/json-api-gas.txt` (local only).
 
 **Controller note:** town deploy gas rose ~19M and storage ~13 KB from the JSON helpers. Still under 200M used. Settle rose ~0.68M vs 25.08M baseline; still under 27M. No settle logic was changed — the bump is packaging/code-size overhead on the same call path.
+
+## Task 20 deploy scripts + local rehearsal (2026-11-26)
+
+Scripts and runbook only; **no Onyx signing**. Full sequence rehearsed on `gnodev local -no-web -no-watch -chain-id dev` with throwaway keys in a scratch keybase under `/tmp` (agent-store symlink). `scripts/setns.sh <throwaway> v1`, then `scripts/deploy/*` and `scripts/smoke/*` with `CHAINID=dev`.
+
+### Deploy (single owner-like key, wait between broadcasts)
+
+| step | gas used | storage | deposit |
+| --- | --- | --- | --- |
+| townmath | 36,444,422 | 49,890 B | 4.989 GNOT |
+| villagersv1 | 30,846,708 | 39,796 B | 3.980 GNOT |
+| townv1 | 163,982,539 | 218,453 B | 21.845 GNOT |
+| townexamplev1 | 12,902,258 | 3,239 B | 0.324 GNOT |
+| SetTown | 3,900,668 | 87 B | — |
+
+Full deploy deposit ≈ **31.14 GNOT** (matches the ~31 GNOT budget). Town `-gas-wanted` 250M is fine (used ~164M). townexample 40M is fine (used ~12.9M).
+
+Postcheck: `Admin()` of town and villagers = deployer; `GetTown()` = exact town path; `Render("")` markdown; `Render("api/town")` JSON; townexample Render shows the four prices.
+
+### Smoke (separate throwaway key, 5 GNOT premine)
+
+| step | gas used | storage delta | note |
+| --- | --- | --- | --- |
+| CreateTavern | 9,973,065 | 4,608 | ok |
+| SetPrice | 11,619,710 | 48 | ok |
+| Hire | 11,112,446 | 6 | ok |
+| Settle (27M wanted) | 8,917,653 | 0/? | empty-crew same-hour; not a 24 h full-crew measure |
+| BuyGood grain×1 | 12,190,387 | 24 | ok |
+| SetPrice(1) fail | 5,229,471 | — | panic: `town: price must be 200 to 1200 centigold` |
+| MsgRun CreateTavern | 8,531,863 | — | refused: `town: CreateTavern must be a direct user call` |
+| Render api | 0 | 0 | queries only |
+| BuyItem neon simulate | 8,641,758 | 12 | simulate only, no spend |
+
+### Surprises / quirks (local)
+
+1. **`-simulate` is a `maketx` flag**, not a global `gnokey` flag. Put it after `maketx addpkg|call|run`.
+2. After a successful broadcast, a later **`-simulate only`** from the same account for another large addpkg often fails CheckTx with **`signature verification failed; verify correct account, sequence, and chain-id`**. The matching **`-simulate skip` broadcast still succeeded** on the same local chain. Not an Onyx measurement — on Onyx still wait + re-query sequence; if the exact error appears on Onyx, stop and report it.
+3. **`gnokey maketx run` must be given a `.gno` file**, not a directory: a dir hits `expected user package path for "MPUserProd" but got ""` in v1.8.0.
+4. **`scripts/setns.sh` must alias** rewritten realm imports (`town "gno.land/r/<ns>/townv1"`). A bare path import resolves to package name `townv1`, so `town.GoodAle` fails typecheck (`undefined: town`). Fixed in setns; without the alias townexample cannot deploy.
+5. Single-key full deploy **worked** in this rehearsal when broadcasts used `-simulate skip` and short waits; the older “one key per package” workaround remains valid if a second large addpkg broadcast itself fails with the signature error.
+
+### Not run
+
+- Any `gnokey` against Onyx / public RPC that signs (even `-simulate only` with the owner key).
+- Adena.
+- Account-server funder funding on Onyx (see `server/README.md`).
+- Full-crew 24 h Settle in this smoke (same-hour empty crew only); prior full-crew number remains 25.77M under the 27M guard.
+
+Runbook: `docs/deploy/RUNBOOK.md`. Driver: `bash scripts/rehearse-local.sh`.
