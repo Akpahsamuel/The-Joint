@@ -1,0 +1,2 @@
+module = "gno.land/r/tavern/tests/townexample"
+gno = "0.9"
