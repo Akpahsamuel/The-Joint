@@ -258,10 +258,18 @@ func TestFarmAbandonedCapsAt24Hours(cur realm, t *testing.T) {
 	if made > 72 {
 		t.Fatalf("made %d is more than 24 hours give", made)
 	}
-	// nothing else changed
+	// Harvest is also the farm's season production. The score fields move
+	// with it; everything else must not.
+	if g.SeasonProd != made {
+		t.Fatalf("season production %d, harvested %d", g.SeasonProd, made)
+	}
 	g.Inv = before.Inv
 	g.LastHour = before.LastHour
 	g.Carry = before.Carry
+	g.SeasonProd = before.SeasonProd
+	g.SeasonScore = before.SeasonScore
+	g.ScoreDayStart = before.ScoreDayStart
+	g.ScoreGen = before.ScoreGen
 	if !sameAll(before, g) {
 		t.Fatalf("settle changed another field: %+v -> %+v", *before, *g)
 	}

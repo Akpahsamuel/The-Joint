@@ -21,6 +21,9 @@ const (
 	FarmStorageCap int64 = 120
 	// FarmShortageYieldBps is a farm's yield on a shortage day (10000 otherwise).
 	FarmShortageYieldBps int64 = 5000
+	// DailyFarmScoreCap is the most a farm's season score can grow in one
+	// game day. A tuned farm harvests more than this, so the cap bites.
+	DailyFarmScoreCap int64 = 200
 )
 
 // CreateFarm opens a farm for the calling user. It uses the same checks, in
@@ -231,9 +234,14 @@ func setCrop(actor address, crop int) {
 // a shortage day), up to FarmStorageCap. The fraction of a unit carries in
 // t.Carry (1/10000 units, 0..9999), so settling every hour makes the same
 // crop as settling once a day. The harvest raises the town supply
-// of the good. LastHour moves to the current hour. Farms are not taxed and
+// of the good. Harvested units (not gold) add to SeasonProd. At each day
+// boundary ScoreDayStart becomes the score so far, and the score is
+// CapGain of SeasonProd from that start, at most DailyFarmScoreCap, and
+// never below the previous score. The result is submitted to the farm
+// board only. LastHour moves to the current hour. Farms are not taxed and
 // never touch the pub totals.
 func settleFarm(t *Tavern) {
+	ensureSeasonScore(t)
 	ensureDaySeed()
 	touchMarket()
 	now := CurrentGameHour()
@@ -247,12 +255,17 @@ func settleFarm(t *Tavern) {
 	}
 	good := cropGood(t.Crop)
 	h := now - hours + 1
+	profitDay := last / 24
 	// 24 hours span at most 2 game days; the bound is a safety net
 	for i := 0; i < 3 && h <= now; i++ {
 		day := h / 24
 		end := day*24 + 23
 		if end > now {
 			end = now
+		}
+		if day != profitDay {
+			t.ScoreDayStart = t.SeasonScore
+			profitDay = day
 		}
 		yield := townmath.BpsOne
 		if EventOnDay(day).Kind == townmath.EventShortage {
@@ -262,9 +275,37 @@ func settleFarm(t *Tavern) {
 		t.Inv[good] = after
 		t.Carry = carry
 		raiseSupply(good, made)
+		if made > 0 {
+			t.SeasonProd += made
+		}
+		t.SeasonScore = NextFarmScore(t.SeasonScore, t.ScoreDayStart, t.SeasonProd)
 		h = end + 1
 	}
 	t.LastHour = now
+	submitFarmScore(t)
+}
+
+// NextFarmScore is a farm's season score from units harvested: CapGain of
+// seasonProd above the score the day started with, at most DailyFarmScoreCap,
+// and never below the previous score or 0.
+func NextFarmScore(oldScore, dayStartScore, seasonProd int64) int64 {
+	if oldScore < 0 {
+		oldScore = 0
+	}
+	if dayStartScore < 0 {
+		dayStartScore = 0
+	}
+	if dayStartScore > oldScore {
+		dayStartScore = oldScore
+	}
+	if seasonProd < 0 {
+		seasonProd = 0
+	}
+	s := townmath.CapGain(dayStartScore, seasonProd, DailyFarmScoreCap)
+	if s < oldScore {
+		return oldScore
+	}
+	return s
 }
 
 // cropGood is the inventory slot (and market good) a crop fills.

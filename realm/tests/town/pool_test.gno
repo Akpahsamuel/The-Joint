@@ -610,7 +610,10 @@ func TestDustPubsDoNotStarvePool(cur realm, t *testing.T) {
 	vA := viewPool()
 	_, _, _, priceA := town.TownStats()
 
-	for _, d := range []string{"dust-d0", "dust-d1", "dust-d2"} {
+	// Four dust pubs, not three: pubs created by earlier tests (the farm
+	// score tests among them) already sit in the average, and three priced
+	// at 1200 no longer move the plain per-pub average by 5 percent.
+	for _, d := range []string{"dust-d0", "dust-d1", "dust-d2", "dust-d3"} {
 		testing.SetRealm(testing.NewUserRealm(user(d)))
 		town.CreateTavern(cross(cur), "Dust Inn")
 		town.SetPrice(cross(cur), 1200)
@@ -620,8 +623,8 @@ func TestDustPubsDoNotStarvePool(cur realm, t *testing.T) {
 	}
 	vB := viewPool()
 	_, _, _, priceB := town.TownStats()
-	if vB.pubs != vA.pubs+3 {
-		t.Fatalf("setup: %d pubs joined, want 3", vB.pubs-vA.pubs)
+	if vB.pubs != vA.pubs+4 {
+		t.Fatalf("setup: %d pubs joined, want 4", vB.pubs-vA.pubs)
 	}
 
 	for hod := 17; hod <= 21; hod++ {

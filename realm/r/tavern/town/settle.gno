@@ -323,6 +323,36 @@ func submitScore(t *Tavern) {
 	topLen = townmath.InsertTop(top[:], topLen, townmath.Entry{Owner: owner, Score: s})
 }
 
+// submitFarmScore puts a farm's production score on the farm board. Same
+// high-water rule as pubs: the listed score never falls, and an unchanged
+// score does not write. Pubs are ignored.
+func submitFarmScore(t *Tavern) {
+	if t.Role != RoleFarm {
+		return
+	}
+	owner := t.Owner.String()
+	s := t.SeasonScore
+	listed := false
+	for i := 0; i < farmTopLen; i++ { // farmTopLen <= TopN
+		if farmTop[i].Owner == owner {
+			listed = true
+			if farmTop[i].Score > s {
+				s = farmTop[i].Score
+			}
+			if farmTop[i].Score == s {
+				return
+			}
+		}
+	}
+	if s <= 0 {
+		return
+	}
+	if !listed && farmTopLen == TopN && farmTop[TopN-1].Score >= s {
+		return
+	}
+	farmTopLen = townmath.InsertTop(farmTop[:], farmTopLen, townmath.Entry{Owner: owner, Score: s})
+}
+
 // ensureDaySeed stores the current game day's seed if no call has yet.
 func ensureDaySeed() {
 	day := CurrentGameHour() / 24 // never negative

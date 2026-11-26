@@ -352,3 +352,27 @@ Real town + villagers (not a helper). Pubs created at game hour 0; settled at ho
 - Full deploy deposit is about 23.5 GNOT (townmath 4.99 + villagers 3.98 + town 14.50). Town needs at least 120M gas-wanted (105.8M used). The 25M gameplay guard still holds: the full-crew 24 h settle is 24.31M, about 0.69M under the line. That is the new largest gameplay tx.
 - Crew adds about 6.86M gas to a 24 h settle versus the same settle with an empty crew.
 - A second large `addpkg` from the same account failed CheckTx with "signature verification failed" on this gnodev. A bank send and a tiny second package did not. Each package was deployed by its own throwaway key at sequence 0. Not an Onyx measurement.
+
+### Shop, seasons and the farm board (Task 18, local gnodev v1.8.0, throwaway keys, 10 s per game hour)
+
+Measured on a local gnodev started from an empty workspace, so `addpkg` was a real deploy (a workspace that already contains the packages refuses addpkg with "package already exists"). One throwaway key per package, sequence 0. No public network. The 24 h settle is a pub with a full crew of 3, none resting, one of whom had bought one round. The clock ran from game hour 14 to game hour 36 at 10 seconds per game hour, so the settle is the 24-hour catch-up cap. An earlier settle in the same session was discarded: a query parser read the `64` inside `int64` as the hour and settled a short window (8.41M gas). That figure is not the measurement.
+
+| call | gas | storage |
+|---|---|---|
+| deploy townmath | 36.30M | 44,805 B (4.48 GNOT) |
+| deploy villagers | 30.41M | 36,599 B (3.66 GNOT) |
+| deploy town | 126.78M | 167,885 B (16.79 GNOT) |
+| SetTown | 3.84M | 51 B |
+| StartSeason | 12.04M | 48 B |
+| BuyItem neon | 8.16M | 12 B |
+| BuyItem pack (mints one villager) | 16.14M | 5,901 B |
+| SetTreasury | 5.42M | 70 B |
+| WithdrawTreasury | 5.15M | 0 |
+| FreezeSeason | 10.19M | 82 B |
+| ClaimPrize (rank 1) | 5.91M | 0 |
+| 24 h Settle, full crew (3) | 25.15M | 12 B |
+
+- Full deploy deposit is about 24.9 GNOT (townmath 4.48 + villagers 3.66 + town 16.79). Town needs at least 150M gas-wanted (126.78M used). The previous 120M figure is no longer enough.
+- The 25M gameplay guard does not hold. The full-crew 24 h settle used 25,153,644 gas, about 0.15M over 25M, and about 0.84M above the Task 17 measurement of 24.31M. It is the largest gameplay tx. A caller must set gas-wanted to at least 26M for that settle.
+- Shop sales and prize claims are smaller: neon 8.16M, a pack 16.14M (it mints a villager and pays that storage), withdraw 5.15M, freeze 10.19M, claim 5.91M.
+- Same chain, not the watch item: MintVillager 11.42M / 12.09M / 13.09M (4,944 / 5,826 / 5,826 B); AssignVillager 20.49M then 13.96M / 14.50M; BuyRound 15.09M. The first assign is heavier than Task 17's 13.99M on this build.

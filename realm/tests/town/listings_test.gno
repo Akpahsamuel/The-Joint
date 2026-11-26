@@ -221,6 +221,12 @@ func TestBuyListingTransfer(cur realm, t *testing.T) {
 	town.CreateFarm(cross(cur), "Buy Farm")
 	setHour(h + 24)
 	town.Settle(cross(cur), f.String())
+	// Bank a day on the second farm too. A single later catch-up can land
+	// on a shortage day (the event chain depends on earlier tests) and then
+	// it has too little grain to list past the Town Farm's daily cap.
+	testing.SetRealm(testing.NewUserRealm(f2))
+	town.Settle(cross(cur), f2.String())
+	testing.SetRealm(testing.NewUserRealm(f))
 	town.ListGoods(cross(cur), town.GoodGrain, 30, 137)
 	l := newestListing(t)
 	testing.SetRealm(testing.NewUserRealm(p))

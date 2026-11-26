@@ -71,6 +71,90 @@ func claimFrozen(cur realm, t *testing.T, s town.Season) {
 	}
 }
 
+func TestStartSeasonAdmin(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(user("season-mallory")))
+	abortsContains(t, "town: admin only", func() { town.StartSeason(cross(cur), 3600) })
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/dev/other"))
+	abortsContains(t, "town: admin only", func() { town.StartSeason(cross(cur), 3600) })
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	sendUgnot(1)
+	abortsContains(t, "town: this function takes no coins", func() { town.StartSeason(cross(cur), 3600) })
+	noCoins()
+	for _, d := range []int64{0, -1, 59, 86400*30 + 1} {
+		abortsContains(t, "town: season duration", func() { town.StartSeason(cross(cur), d) })
+	}
+
+	// Close anything a previous test left, then score a pub and a farm onto
+	// the live boards and start a season: the boards go empty and a same-hour
+	// settle must not put the old score back.
+	finishSeason(cur, t)
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 3600)
+	town.StartSeason(cross(cur), 3600)
+	if town.GetSeason().Number == 0 || town.GetSeason().Frozen {
+		t.Fatalf("season did not start: %+v", town.GetSeason())
+	}
+	abortsContains(t, "town: season already active", func() { town.StartSeason(cross(cur), 3600) })
+	h := town.CurrentGameHour()
+	o := user("season-pub")
+	f := user("season-farm")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Season Inn")
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.CreateFarm(cross(cur), "Season Farm")
+	setHour(h + 1)
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.Settle(cross(cur), o.String())
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.Settle(cross(cur), f.String())
+	pub := town.GetTavern(o.String())
+	farm := town.GetTavern(f.String())
+	if pub.SeasonScore <= 0 {
+		t.Fatalf("pub scored nothing")
+	}
+	ps, pok := inTop(o)
+	fs, fok := inFarmTop(f)
+	if !pok || ps != pub.SeasonScore || !fok || fs != farm.SeasonScore || farm.SeasonProd <= 0 {
+		t.Fatalf("boards pub %d/%v farm %d/%v prod %d", ps, pok, fs, fok, farm.SeasonProd)
+	}
+	// One game hour at 3600s is the whole season: the clock is at EndsAt.
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	if time.Now().Unix() < town.GetSeason().EndsAt {
+		t.Fatalf("clock %d is before season end %d", time.Now().Unix(), town.GetSeason().EndsAt)
+	}
+	town.FreezeSeason(cross(cur))
+	// Nothing was bought, and earlier tests have not fed the pot, so no rank
+	// pays and a new start does not wait on claims. A non-zero pot would
+	// make this pub a winner and block the start.
+	if town.PotNow() != 0 || town.GetSeason().PotUgnot != 0 {
+		t.Fatalf("need an empty pot to start over unpaid, live %d snapshot %d", town.PotNow(), town.GetSeason().PotUgnot)
+	}
+	town.StartSeason(cross(cur), 60)
+	if len(town.Top()) != 0 || len(town.TopFarms()) != 0 {
+		t.Fatalf("live boards not cleared: pubs %v farms %v", town.Top(), town.TopFarms())
+	}
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.Settle(cross(cur), o.String())
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.Settle(cross(cur), f.String())
+	if g := town.GetTavern(o.String()); g.SeasonScore != 0 || g.SeasonProfitCg != 0 || g.ProfitTodayCg != 0 || g.ScoreDayStart != 0 {
+		t.Fatalf("pub kept the old season: %+v", *g)
+	}
+	if g := town.GetTavern(f.String()); g.SeasonScore != 0 || g.SeasonProd != 0 || g.ScoreDayStart != 0 {
+		t.Fatalf("farm kept the old season: %+v", *g)
+	}
+	if _, ok := inTop(o); ok {
+		t.Fatalf("old pub score was submitted again")
+	}
+	if _, ok := inFarmTop(f); ok {
+		t.Fatalf("old farm score was submitted again")
+	}
+	// an active season refuses another start
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	abortsContains(t, "town: season already active", func() { town.StartSeason(cross(cur), 3600) })
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
 func TestFreezeBeforeEnd(cur realm, t *testing.T) {
 	finishSeason(cur, t)
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
@@ -282,6 +366,68 @@ func TestClaimMarksBeforeSend(cur realm, t *testing.T) {
 		t.Fatalf("winner balance %d, want %d", ugnotOf(o), before+amt)
 	}
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+}
+
+func TestPayoutsSumToPot(cur realm, t *testing.T) {
+	finishSeason(cur, t)
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+	town.SetPubPotBps(cross(cur), 6000)
+	if town.GetParams().PotBps == 0 {
+		town.SetPotBps(cross(cur), 7000)
+	}
+	town.StartSeason(cross(cur), 3600)
+	h := town.CurrentGameHour()
+	var pubs [10]address
+	var farms [10]address
+	for i := 0; i < 10; i++ {
+		pubs[i] = user("payout-pub-" + dig(i))
+		testing.SetRealm(testing.NewUserRealm(pubs[i]))
+		town.CreateTavern(cross(cur), "Pay Pub "+dig(i))
+	}
+	setHour(h + 1)
+	for i := 0; i < 10; i++ {
+		testing.SetRealm(testing.NewUserRealm(pubs[i]))
+		town.Settle(cross(cur), pubs[i].String())
+	}
+	for i := 0; i < 10; i++ {
+		farms[i] = user("payout-farm-" + dig(i))
+		testing.SetRealm(testing.NewUserRealm(farms[i]))
+		town.CreateFarm(cross(cur), "Pay Farm "+dig(i))
+	}
+	setHour(h + 6)
+	for i := 0; i < 10; i++ {
+		testing.SetRealm(testing.NewUserRealm(farms[i]))
+		town.Settle(cross(cur), farms[i].String())
+	}
+	if len(town.Top()) != 10 || len(town.TopFarms()) != 10 {
+		t.Fatalf("boards pubs %d farms %d", len(town.Top()), len(town.TopFarms()))
+	}
+	testing.SetRealm(testing.NewUserRealm(pubs[0]))
+	sendUgnot(town.PriceNeonUgnot)
+	town.BuyItem(cross(cur), town.ItemNeon)
+	noCoins()
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(town.GetSeason().EndsAt, 0)
+	testing.SetContext(ctx)
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.FreezeSeason(cross(cur))
+	s := town.GetSeason()
+	if s.TopLen != 10 || s.FarmTopLen != 10 {
+		t.Fatalf("snapshot lens %d %d", s.TopLen, s.FarmTopLen)
+	}
+	sumP, sumF := int64(0), int64(0)
+	for r := 1; r <= 10; r++ {
+		sumP += townmath.Payout(s.PubPotUgnot, r)
+		sumF += townmath.Payout(s.FarmPotUgnot, r)
+	}
+	if sumP > s.PubPotUgnot || sumP < s.PubPotUgnot-10 {
+		t.Fatalf("pub payouts %d, pot %d", sumP, s.PubPotUgnot)
+	}
+	if sumF > s.FarmPotUgnot || sumF < s.FarmPotUgnot-10 {
+		t.Fatalf("farm payouts %d, pot %d", sumF, s.FarmPotUgnot)
+	}
 	town.SetSecondsPerGameHour(cross(cur), 60)
 }
 
