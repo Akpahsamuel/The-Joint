@@ -5,11 +5,24 @@ import type { AccountClient } from '../account/types';
 import { renderSettings } from './settings';
 import { fetchSequence, walletFromPrivateKey } from '../chain/wallet';
 import { TxClient } from '../chain/tx';
+import type { CrewJson, ListingsJson, SeasonJson, TavernJson, TopJson, TownJson } from '../chain/reads';
 import { TownReads } from '../chain/reads';
 import { createProvider } from '../chain/provider';
 import { config } from '../config';
+import { realmPanicMessage } from '../chain/errors';
 
 type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'settings';
+
+type Snapshot = {
+  drip?: { funded: boolean; balanceUgnot: number };
+  town?: TownJson | null;
+  tavern?: TavernJson | null;
+  season?: SeasonJson | null;
+  top?: TopJson | null;
+  listings?: ListingsJson | null;
+  crew?: CrewJson | null;
+  offline?: boolean;
+};
 
 export function renderPlay(
   root: HTMLElement,
@@ -18,41 +31,36 @@ export function renderPlay(
 ): void {
   let tab: Tab = 'business';
   let busy = false;
-  let snapshot: {
-    drip?: { funded: boolean; balanceUgnot: number };
-    town?: unknown;
-    tavern?: unknown;
-    season?: unknown;
-    top?: unknown;
-    listings?: unknown;
-    crew?: unknown;
-  } = {};
+  let snapshot: Snapshot = {};
 
   const session = () => store.get().session;
 
-  const setStatus = (msg: string) => {
+  const setStatus = (msg: string, kind: 'ok' | 'err' | 'pending' | '' = '') => {
     store.setStatus(msg);
-    const el = root.querySelector('#status');
-    if (el) el.textContent = msg;
+    const el = root.querySelector('#status') as HTMLElement | null;
+    if (el) {
+      el.textContent = msg;
+      el.dataset.kind = kind;
+    }
   };
 
   const withTx = async (fn: (tx: TxClient) => Promise<unknown>) => {
     const s = session();
     if (!s?.privateKey) {
-      setStatus('Not signed in.');
+      setStatus(copy.notSignedIn, 'err');
       return;
     }
     if (busy) return;
     busy = true;
-    setStatus(copy.pendingTx);
+    setStatus(copy.pendingTx, 'pending');
     try {
       const wallet = await walletFromPrivateKey(s.privateKey);
       const tx = new TxClient(wallet, config.townPkg, () => fetchSequence(s.address));
       await fn(tx);
-      setStatus('Confirmed.');
+      setStatus(copy.txOk, 'ok');
       await refresh();
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : 'Action failed');
+      setStatus(realmPanicMessage(err) || copy.txFail, 'err');
     } finally {
       busy = false;
     }
@@ -62,22 +70,22 @@ export function renderPlay(
     const s = session();
     if (!s) return;
     try {
-      // PROVISIONAL(19c)
       snapshot.drip = await client.dripStatus(s.address);
     } catch {
       snapshot.drip = undefined;
     }
     try {
       const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
-      snapshot.town = await reads.town().catch(() => null);
-      snapshot.tavern = await reads.tavern(s.address).catch(() => null);
-      snapshot.season = await reads.season().catch(() => null);
-      snapshot.top = await reads.top().catch(() => null);
-      snapshot.listings = await reads.listings(0, 10).catch(() => null);
-      snapshot.crew = await reads.crew(s.address).catch(() => null);
+      snapshot.town = await reads.town();
+      snapshot.tavern = await reads.tavern(s.address);
+      snapshot.season = await reads.season();
+      snapshot.top = await reads.top();
+      snapshot.listings = await reads.listings(0, 10);
+      snapshot.crew = await reads.crew(s.address);
+      snapshot.offline = !snapshot.town;
       store.setTownSnapshot(snapshot.town);
     } catch {
-      /* offline / undeployed — panels still usable */
+      snapshot.offline = true;
     }
     paint();
   };
@@ -110,11 +118,11 @@ export function renderPlay(
             ${tabBtn('settings', copy.settings)}
           </nav>
         </header>
-        <div class="stage-frame" role="img" aria-label="Town stage">Town stage (2D)</div>
+        <div class="stage-frame" id="stage" role="img" aria-label="Town stage">Town stage (2D)</div>
         <div class="portrait-hint">Rotate your phone for the town stage.</div>
         <section class="panel" id="panel">${panelHtml(tab, s.address, snapshot)}</section>
         <p class="honesty">${escapeHtml(copy.honesty)}</p>
-        <p class="status" id="status" aria-live="polite">${escapeHtml(store.get().status)}</p>
+        <p class="status" id="status" data-kind="" aria-live="polite">${escapeHtml(store.get().status)}</p>
       </main>`;
 
     root.querySelectorAll('[data-tab]').forEach((btn) => {
@@ -122,6 +130,15 @@ export function renderPlay(
         tab = (btn as HTMLElement).dataset.tab as Tab;
         paint();
       });
+    });
+
+    root.querySelector('#btn-copy-addr')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(s.address);
+        setStatus(copy.addressCopied, 'ok');
+      } catch {
+        setStatus(s.address, 'ok');
+      }
     });
 
     bindActions(root, withTx, setStatus);
@@ -135,27 +152,34 @@ function tabBtn(id: Tab, label: string): string {
   return `<button type="button" class="secondary" data-tab="${id}">${escapeHtml(label)}</button>`;
 }
 
-function panelHtml(
-  tab: Tab,
-  address: string,
-  snapshot: {
-    drip?: { funded: boolean; balanceUgnot: number };
-    tavern?: unknown;
-    season?: unknown;
-    top?: unknown;
-    listings?: unknown;
-    crew?: unknown;
-  },
-): string {
-  const drip = snapshot.drip
-    ? `Drip: ${snapshot.drip.funded ? 'funded' : 'not funded'} · ${snapshot.drip.balanceUgnot} ugnot (server view)`
+function panelHtml(tab: Tab, address: string, snapshot: Snapshot): string {
+  const dripLine = snapshot.drip
+    ? snapshot.drip.funded
+      ? `${copy.dripFunded} (${snapshot.drip.balanceUgnot} ugnot on server view)`
+      : copy.dripPending
     : 'Drip status unavailable';
+  const offline = snapshot.offline ? `<p class="hint">${escapeHtml(copy.offlineChain)}</p>` : '';
+
   if (tab === 'business') {
+    const t = snapshot.tavern;
+    const body =
+      t && !t.error
+        ? `<dl class="stats">
+            <div><dt>Name</dt><dd>${escapeHtml(t.name)}</dd></div>
+            <div><dt>Role</dt><dd>${escapeHtml(t.role)}</dd></div>
+            <div><dt>Gold</dt><dd>${t.goldCg} cg</dd></div>
+            <div><dt>Price</dt><dd>${t.priceCg} cg</dd></div>
+            <div><dt>Stock</dt><dd>${t.stock}</dd></div>
+            <div><dt>Today</dt><dd>${t.profitTodayCg} cg</dd></div>
+          </dl>
+          <p class="hint">${escapeHtml(t.note ?? '')}</p>`
+        : `<p class="hint">${escapeHtml(t?.error ?? 'No pub on chain yet — open one below.')}</p>`;
     return `
       <h2>${escapeHtml(copy.myBusiness)}</h2>
-      <p class="hint">${escapeHtml(drip)}</p>
+      ${offline}
+      <p class="hint" id="drip-status">${escapeHtml(dripLine)}</p>
       <p class="mono">${escapeHtml(address)}</p>
-      <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.tavern ?? { note: 'No on-chain pub yet (or RPC offline).' }, null, 2))}</pre>
+      ${body}
       <div class="row">
         <button type="button" data-action="create-pub">${escapeHtml(copy.createPub)}</button>
         <button type="button" data-action="create-farm">${escapeHtml(copy.createFarm)}</button>
@@ -169,28 +193,34 @@ function panelHtml(
   if (tab === 'market') {
     return `
       <h2>${escapeHtml(copy.market)}</h2>
-      <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.listings ?? { note: 'Listings unavailable offline.' }, null, 2))}</pre>`;
+      ${offline}
+      <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.listings ?? snapshot.town?.market ?? { note: copy.offlineChain }, null, 2))}</pre>`;
   }
   if (tab === 'crew') {
     return `
       <h2>${escapeHtml(copy.crew)}</h2>
-      <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.crew ?? { note: 'Crew unavailable offline.' }, null, 2))}</pre>`;
+      ${offline}
+      <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.crew ?? { note: copy.offlineChain }, null, 2))}</pre>`;
   }
   if (tab === 'season') {
     return `
       <h2>${escapeHtml(copy.season)}</h2>
+      ${offline}
       <pre class="snapshot">${escapeHtml(JSON.stringify({ season: snapshot.season, top: snapshot.top }, null, 2))}</pre>`;
   }
   return `
     <h2>${escapeHtml(copy.shop)}</h2>
     <p class="honesty">${escapeHtml(copy.shopFundingNote)}</p>
-    <p class="mono">${escapeHtml(address)}</p>`;
+    <p class="honesty">${escapeHtml(copy.honesty)}</p>
+    <p class="mono" id="shop-addr">${escapeHtml(address)}</p>
+    <button type="button" id="btn-copy-addr">${escapeHtml(copy.copyAddress)}</button>
+    <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.town?.shop ?? { neon: 2_000_000, floor: 5_000_000, pack: 3_000_000 }, null, 2))}</pre>`;
 }
 
 function bindActions(
   root: HTMLElement,
   withTx: (fn: (tx: TxClient) => Promise<unknown>) => Promise<void>,
-  setStatus: (s: string) => void,
+  setStatus: (s: string, kind?: 'ok' | 'err' | 'pending' | '') => void,
 ): void {
   const s = store.get().session;
   root.querySelector('[data-action="create-pub"]')?.addEventListener('click', () => {
@@ -209,7 +239,7 @@ function bindActions(
     void withTx((tx) => tx.brew());
   });
   root.querySelector('[data-action="settle"]')?.addEventListener('click', () => {
-    if (!s) return setStatus('Not signed in.');
+    if (!s) return setStatus(copy.notSignedIn, 'err');
     void withTx((tx) => tx.settle(s.address));
   });
 }

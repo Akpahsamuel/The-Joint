@@ -44,7 +44,7 @@ export function renderSettings(
     root.querySelector('#btn-copy')!.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(session.address);
-        (root.querySelector('#status') as HTMLElement).textContent = 'Address copied.';
+        (root.querySelector('#status') as HTMLElement).textContent = copy.addressCopied;
       } catch {
         (root.querySelector('#status') as HTMLElement).textContent = session.address;
       }

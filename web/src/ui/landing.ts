@@ -78,9 +78,9 @@ export function renderLanding(root: HTMLElement, client: AccountClient, h: Landi
         try {
           // PROVISIONAL(19c)
           await client.resetRequest(email);
-          status.textContent = 'If that email is on file, a reset link was sent.';
+          status.textContent = copy.resetSent;
         } catch {
-          status.textContent = 'If that email is on file, a reset link was sent.';
+          status.textContent = copy.resetSent;
         }
       });
       return;

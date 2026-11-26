@@ -130,6 +130,18 @@ button:disabled {
   color: var(--ok);
   font-size: 0.95rem;
 }
+.status[data-kind="err"] { color: #8b2e1a; }
+.status[data-kind="pending"] { color: #5a4638; }
+.status[data-kind="ok"] { color: var(--ok); }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+.stats dt { font-size: 0.8rem; color: #5a4638; }
+.stats dd { margin: 0; font-weight: 600; }
 
 .stage-frame {
   aspect-ratio: 16 / 9;

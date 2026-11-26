@@ -36,9 +36,11 @@ describe('U3 play panels', () => {
     (root.querySelector('[data-tab="settings"]') as HTMLButtonElement).click();
     expect(root.textContent).toContain(copy.exportAccount);
     expect(root.textContent).toContain(copy.exportWarning);
+    // "private key" is allowed only on the Export block (settings).
     expect(root.textContent?.toLowerCase().includes('wallet')).toBe(false);
     expect(root.textContent?.toLowerCase().includes('seed')).toBe(false);
     expect(root.textContent?.toLowerCase().includes('phrase')).toBe(false);
+    expect(root.textContent).toMatch(/private key/i);
   });
 
   it('logout returns control to caller', async () => {

@@ -1,4 +1,4 @@
-/** All player-visible copy in one place (honesty pass in U4). */
+/** All player-visible copy in one place (U4 honesty pass). */
 export const copy = {
   brand: 'Tavern Town',
   tagline: 'Run a tavern in a shared town. No extensions required.',
@@ -21,19 +21,24 @@ export const copy = {
   forgotPassword: 'Forgot password',
   resetPassword: 'Reset password',
   sendReset: 'Send reset link',
+  resetSent: 'If that email is on file, a reset link was sent.',
   newPassword: 'New password',
   continue: 'Continue',
   back: 'Back',
   loading: 'Loading…',
   pendingTx: 'Waiting for the chain…',
+  txOk: 'Done on chain.',
+  txFail: 'That action did not go through.',
+  offlineChain: 'Town data unavailable (chain offline or not deployed yet).',
   settleHint: 'Settle refreshes your business on-chain.',
   settings: 'Settings',
   exportAccount: 'Export my account',
   exportWarning:
-    'Advanced. This reveals the secret that controls your testnet account. Anyone with it can act as you. Never share it. Do not use this account for anything valuable.',
-  exportShow: 'Show secret (hex)',
+    'Advanced. This reveals the private key that controls your testnet account. Anyone with it can act as you. Never share it. Do not use this account for anything valuable.',
+  exportShow: 'Show private key (hex)',
   exportHide: 'Hide',
   copyAddress: 'Copy address',
+  addressCopied: 'Address copied.',
   myBusiness: 'My business',
   market: 'Market',
   crew: 'Crew',
@@ -46,9 +51,12 @@ export const copy = {
   hire: 'Hire staff',
   brew: 'Brew',
   settleNow: 'Settle now',
+  dripFunded: 'Starter drip arrived.',
+  dripPending: 'Waiting for starter drip…',
   shopFundingNote:
-    'Shop items cost 2–5 GNOT. The starter drip covers a pub deposit and gas, not shop buys. Get testnet GNOT to your address below. Gold cannot be bought or cashed out.',
+    'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3). The starter drip is about 1 GNOT and covers a pub deposit and gas, not shop buys. Send testnet GNOT to your address below. Gold cannot be bought or cashed out. Income is not promised.',
   available: 'Available',
   taken: 'Taken',
   strength: 'Strength',
+  notSignedIn: 'Not signed in.',
 } as const;
