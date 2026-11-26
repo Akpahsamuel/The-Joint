@@ -28,6 +28,9 @@ const renderRoot = "/r/tavern/town"
 // it only reads: no settle, no coins, no stored write. A path it does not
 // know returns a short help page, never a panic and never an empty string.
 func Render(path string) string {
+	if strings.HasPrefix(path, "api/") {
+		return renderAPI(path[len("api/"):])
+	}
 	base, page := parsePage(path)
 	switch {
 	case path == "" || path == "/":
@@ -49,7 +52,8 @@ func Render(path string) string {
 
 func renderHelp() string {
 	return "# Tavern Town\n\n" +
-		"Pages: home, needs, market, market?page=N, tavern/<address>, business/<address>, villager/<id>.\n"
+		"Pages: home, needs, market, market?page=N, tavern/<address>, business/<address>, villager/<id>.\n" +
+		"JSON: api/town, api/tavern/<address>, api/villager/<id>, api/villagers/<offset>/<count>, api/crew/<address>, api/listings/<offset>/<count>, api/top, api/topfarms, api/season.\n"
 }
 
 func renderHome() string {
