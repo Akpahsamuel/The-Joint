@@ -376,3 +376,18 @@ Measured on a local gnodev started from an empty workspace, so `addpkg` was a re
 - The 25M gameplay guard does not hold. The full-crew 24 h settle used 25,153,644 gas, about 0.15M over 25M, and about 0.84M above the Task 17 measurement of 24.31M. It is the largest gameplay tx. A caller must set gas-wanted to at least 26M for that settle.
 - Shop sales and prize claims are smaller: neon 8.16M, a pack 16.14M (it mints a villager and pays that storage), withdraw 5.15M, freeze 10.19M, claim 5.91M.
 - Same chain, not the watch item: MintVillager 11.42M / 12.09M / 13.09M (4,944 / 5,826 / 5,826 B); AssignVillager 20.49M then 13.96M / 14.50M; BuyRound 15.09M. The first assign is heavier than Task 17's 13.99M on this build.
+
+### Full-crew settle after ScoreGen is set on create (Task 18 fix, local gnodev v1.8.0, throwaway keys, 10 s per game hour)
+
+CreateTavern and CreateFarm now store the live season generation. Measured on a fresh local gnodev (empty workspace, one throwaway key per package, no public network). Order: SetTown, SetSecondsPerGameHour(10), StartSeason, then CreateTavern. A qeval right after create showed SeasonGen 1 and the new pub's ScoreGen 1. Full crew of 3, none resting (CrewRestUntil was 0, 0, 0; no day off was given). One BuyRound. The clock ran from game hour 0 to game hour 24, so the settle credits 24 hours, the catch-up cap.
+
+| call | gas | storage |
+|---|---|---|
+| deploy townmath | 36.30M | 44,805 B (4.48 GNOT) |
+| deploy villagers | 30.41M | 36,599 B (3.66 GNOT) |
+| deploy town | 127.38M | 168,517 B (16.85 GNOT) |
+| 24 h Settle, full crew (3) | 25.08M | 100 B |
+
+- The full-crew 24 h settle used 25,083,128 gas. That is 83,128 over the 25M guard, and 70,516 under the Task 18 measurement of 25,153,644. It is still the largest gameplay tx.
+- The same settle was measured twice. The second deploy also skips ensureSeasonScore field writes when those fields are already zero (ScoreGen is still set). Gas used was 25,083,128 again. On this path the new pub already matches the live generation, so that function returns before any field write and the skip does not change the settle.
+- The 25M gameplay guard still does not hold. Recommend the controller raise it to 27M (this measurement plus headroom), the same kind of ruling as the Task 13 raise from 9M to 25M. Town deploy used 127.38M gas; 150M gas-wanted still covers it.
