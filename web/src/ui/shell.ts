@@ -1,41 +1,82 @@
-import { copy } from '../copy/strings';
+import { createAccountClient } from '../account/client';
+import {
+  applyExchangeLogin,
+  restoreSession,
+} from '../account/session';
 import { store } from '../state/store';
+import { renderLanding } from './landing';
+import { renderGoogleHandle } from './googleHandle';
+import { renderReset } from './reset';
+import { renderPlay } from './play';
+import { copy } from '../copy/strings';
+import { escapeHtml } from './dom';
 
-/** Minimal U1 shell: brand, honesty line, spectator entry. Screens land in U2+. */
 export function mountShell(root: HTMLElement): void {
-  root.innerHTML = `
-    <main class="shell">
-      <h1 class="brand">${escapeHtml(copy.brand)}</h1>
-      <p class="lede">${escapeHtml(copy.tagline)}</p>
-      <p class="honesty">${escapeHtml(copy.honesty)}</p>
-      <p class="honesty">${escapeHtml(copy.hostedWarning)}</p>
-      <div class="row">
-        <button type="button" id="btn-spectator" class="secondary">${escapeHtml(copy.spectator)}</button>
-      </div>
-      <p class="status" id="status" aria-live="polite"></p>
-      <div class="portrait-hint">Rotate your phone for the town stage.</div>
-      <div class="stage-frame" role="img" aria-label="Town stage placeholder">2D town stage arrives in U3</div>
-    </main>
-  `;
+  const client = createAccountClient();
 
-  const status = root.querySelector('#status') as HTMLElement;
-  const btn = root.querySelector('#btn-spectator') as HTMLButtonElement;
-  btn.addEventListener('click', () => {
+  const showLanding = () => {
+    renderLanding(root, client, {
+      onAuthenticated: showPlay,
+      onSpectator: showSpectator,
+    });
+  };
+
+  const showPlay = () => {
+    renderPlay(root, client, showLanding);
+  };
+
+  const showSpectator = () => {
     store.setSpectator(true);
     store.setStatus('Spectator mode: reads only. No account, no signing.');
-  });
-
-  const paint = () => {
-    status.textContent = store.get().status;
+    root.innerHTML = `
+      <main class="shell">
+        <h1 class="brand">${escapeHtml(copy.brand)}</h1>
+        <p class="honesty">${escapeHtml(copy.honesty)}</p>
+        <p class="status">${escapeHtml(store.get().status)}</p>
+        <div class="stage-frame">Town (spectator)</div>
+        <button type="button" class="secondary" id="btn-back">${escapeHtml(copy.back)}</button>
+      </main>`;
+    root.querySelector('#btn-back')!.addEventListener('click', showLanding);
   };
-  store.subscribe(paint);
-  paint();
-}
 
-function escapeHtml(s: string): string {
-  return s
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+  const path = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+
+  if (path.endsWith('/auth/callback') || params.has('code')) {
+    const code = params.get('code') ?? '';
+    root.innerHTML = `<main class="shell"><p class="status">${escapeHtml(copy.loading)}</p></main>`;
+    void (async () => {
+      try {
+        // PROVISIONAL(19c)
+        const ex = await client.exchange(code);
+        history.replaceState({}, '', '/');
+        if (ex.needsSignup) {
+          renderGoogleHandle(root, client, ex.session, showPlay);
+        } else {
+          await applyExchangeLogin(ex.handle, ex.address, ex.keyBlob);
+          showPlay();
+        }
+      } catch (err) {
+        history.replaceState({}, '', '/');
+        showLanding();
+        store.setStatus(err instanceof Error ? err.message : 'Google sign-in failed');
+      }
+    })();
+    return;
+  }
+
+  if (path.endsWith('/reset') || params.has('token')) {
+    const token = params.get('token') ?? '';
+    renderReset(root, client, token, () => {
+      history.replaceState({}, '', '/');
+      showLanding();
+    });
+    return;
+  }
+
+  void (async () => {
+    const ok = await restoreSession(client);
+    if (ok) showPlay();
+    else showLanding();
+  })();
 }

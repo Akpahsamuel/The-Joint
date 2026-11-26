@@ -24,7 +24,7 @@ export default defineConfig({
         "style-src 'self'",
         "img-src 'self' data:",
         "font-src 'self'",
-        `connect-src 'self' ${RPC} ${ACCOUNT} http://127.0.0.1:26657`,
+        `connect-src 'self' ${RPC} ${ACCOUNT} https://accounts.google.com http://127.0.0.1:26657`,
         "worker-src 'self'",
         "base-uri 'self'",
         "form-action 'self'",
