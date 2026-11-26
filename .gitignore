@@ -13,3 +13,7 @@ AGENTS.md
 .DS_Store
 .vscode/
 dist/
+server/secrets/
+server/*.db
+server/**/*.db
+*.sqlite
