@@ -61,6 +61,17 @@ func SetPoolScaleBps(cur realm, bps int64) {
 	poolScaleBps = bps
 }
 
+// SetTreasury sets the only address that may withdraw the GNOT treasury.
+// Admin only. An empty address is refused.
+func SetTreasury(cur realm, addr address) {
+	assertAdmin(cur)
+	assertNoSend()
+	if addr == "" {
+		panic("town: treasury address is empty")
+	}
+	treasuryAddr = addr
+}
+
 // SetPaused pauses or resumes all game actions. Reads keep working. Admin only.
 func SetPaused(cur realm, p bool) {
 	assertAdmin(cur)

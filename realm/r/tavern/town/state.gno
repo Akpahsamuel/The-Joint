@@ -92,6 +92,7 @@ const (
 // number of the seller's listings still open. Crew holds a pub's crew
 // villager ids ("" = empty slot) and CrewRestUntil the game hour each slot's
 // day off ends (see crew.gno).
+// HasFloor is set by the GNOT floor item; it adds FloorSeatsBonus seats once.
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
@@ -99,7 +100,7 @@ type Tavern struct {
 	Name                                                   string
 	GoldCg, Stock, PriceCg, Rep, Seats                     int64
 	Inv                                                    [4]int64
-	HasBarmaid, HasNeon                                    bool
+	HasBarmaid, HasNeon, HasFloor                          bool
 	LastHour                                               int64
 	ProfitTodayCg, SeasonProfitCg, SeasonScore, LastTaxDay int64
 	ScoreDayStart                                          int64
@@ -139,6 +140,12 @@ var (
 	// the sum of all GoldCg = businesses * StartGoldCg + created - destroyed.
 	goldCreatedCg   int64
 	goldDestroyedCg int64
+	// GNOT shop. potUgnot is the live pot. treasuryUgnot is what treasuryAddr
+	// may withdraw. packCounter is mixed into pack seeds.
+	potUgnot      int64
+	treasuryUgnot int64
+	treasuryAddr  address
+	packCounter   uint64
 )
 
 func init(cur realm) {
