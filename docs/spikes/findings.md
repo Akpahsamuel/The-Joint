@@ -391,3 +391,31 @@ CreateTavern and CreateFarm now store the live season generation. Measured on a 
 - The full-crew 24 h settle used 25,083,128 gas. That is 83,128 over the 25M guard, and 70,516 under the Task 18 measurement of 25,153,644. It is still the largest gameplay tx.
 - The same settle was measured twice. The second deploy also skips ensureSeasonScore field writes when those fields are already zero (ScoreGen is still set). Gas used was 25,083,128 again. On this path the new pub already matches the live generation, so that function returns before any field write and the skip does not change the settle.
 - The 25M gameplay guard still does not hold. Recommend the controller raise it to 27M (this measurement plus headroom), the same kind of ruling as the Task 13 raise from 9M to 25M. Town deploy used 127.38M gas; 150M gas-wanted still covers it.
+
+## Browser signing spike U0 (throwaway, `spikes/web-signing/`)
+
+Run 2026-11-26 on a local gnodev chain (chain id `dev`, throwaway keys generated in the script, current realms deployed with `gnokey addpkg` from throwaway keys). Read-only checks against the public Onyx RPC. No owner keys, no transactions on Onyx.
+
+**Libraries.** `@gnolang/tm2-js-client@3.3.0`, `@gnolang/gno-js-client@3.1.0`, `shamir-secret-sharing@0.0.4`, `@scure/bip39@2.4.0`, `buffer@6` (all pinned; `npm audit` found 0 vulnerabilities). Vite 8 bundle: 395 kB, 121 kB gzip, includes wallet, provider, Shamir and the word list.
+
+**What works (real output):**
+- A random 32-byte key splits 2 of 3 into three 33-byte shares (the last byte is a random x coordinate, so a share is 33 bytes). Device+server, server+recovery and device+recovery each rebuild the same key and the same address. A single share is refused by the library ("shares must have at least 2 and at most 255 elements"). A share of a different key combined with a real share gives a different key and address.
+- `GnoWallet.fromPrivateKey(rebuilt)` signs and broadcasts `CreateTavern`, `Hire` and `Settle` on the local chain from Node and from headless Chrome (a built bundle served by `vite preview`, strict CSP meta tag with `connect-src` limited to the RPC). From the browser: CreateTavern gasUsed 10,106,723 in 291 ms, a 2-hour Settle 9,866,585.
+- The recovery share fits exactly 24 words: 33 bytes = 264 bits = 24 x 11 bits, so each BIP39 word encodes 11 bits with the English list; the round trip passed in the browser. This spike has no checksum word; U1 should add one (a 25th word) or a short check code, and still ask the player to retype 3 words.
+- The device share survives an IndexedDB round trip (spike stored it unencrypted; U1 must encrypt it under a password-derived key).
+- Reads: `provider.getRenderOutput(path, "")` returns the Render markdown text. `evaluateExpression` (qeval) returns Gno-formatted text, e.g. `(600 int64)` for `GoodPriceCg(0)` and `(&(struct{("g1..." .uverse.address),("SpikePub" string),(12000 int64),...` for `GetTavern(addr)`: no field names, so parsing a struct is positional and brittle. `Top()` returns `(slice[] []...townmath.Entry)` text.
+- Failed calls: `broadcast_tx_commit` throws `TM2Error("unknown error: /abci.StringError")` and the realm panic is in `err.log` ("VM panic: town: price must be 200 to 1200 centigold"). Take the text after `VM panic: ` from `err.log`.
+- Success result shape: `{check_tx:{GasWanted,GasUsed}, deliver_tx:{GasWanted,GasUsed,Events}, hash, height}`; the storage deposit shows in `deliver_tx.Events`.
+- CORS: `https://rpc.onyx.testnets.gno.land:443` returns `access-control-allow-origin: *` on GET and POST and answers the OPTIONS preflight (204, allow headers `content-type`). A page built here read the Onyx block height in headless Chrome (height 1434551). Local gnodev also answers `Access-Control-Allow-Origin: *`. So no proxy is needed for reads or for broadcasts.
+- Onyx: network `onyx-1`, gas price 1 ugnot per 1000 gas (re-read via `gnokey query auth/gasprice`).
+
+**Gotchas for the web app:**
+- Version 3 of the client changed the API: build providers with `await GnoJSONRPCProvider.create(url)` (not `new`). Use `TransactionEndpoint.BROADCAST_TX_COMMIT` (a string literal fails type checking), `fee = { gas_wanted: bigint, gas_fee: "<n>ugnot" }`, `maxDeposit = new Map([["ugnot", n]])`.
+- In a browser the client needs a global `Buffer` (`ReferenceError: Buffer is not defined` in `getStatus` otherwise): add the `buffer` package and set `globalThis.Buffer`. Vite also warns that node `crypto` is externalised in `tm2-js-client`; key generation and signing still worked in Chrome using `globalThis.crypto`.
+- `tm2-js-client` 3.3.0 declares a `session_addr` field on transaction signatures ("session account address, empty for master-key signatures"). Not tested here and not known to exist in the chain version Onyx runs (v1.8.0 based); do not rely on it.
+- Deploy numbers moved again with the Task 19 Render pages: the town realm now costs **144.7M gas and 205,386 bytes (20.54 GNOT)** to deploy locally (townmath 36.44M / 49,890 B, villagers 30.85M / 39,796 B), so a full deploy locks about **29.5 GNOT** and the town `-gas-wanted` must be at least **200M** (144.7M used; the previous 150M floor leaves only 5M of room).
+- The workspace loader of `gnodev local` could not load the repo (type check failed on the realm test packages) and also failed on the copied deploy tree used as a workspace; `gnokey addpkg` per package from separate throwaway keys worked.
+
+**Not verified:** a real transaction on Onyx (nothing is deployed there); Adena is not involved in this design; Chrome only (no Safari or Firefox); a 24-hour full-crew Settle from the browser (the 27M gas-wanted was only used for an empty 2-hour settle); whether a long-lived browser tab keeps sequence numbers correct after a failed transaction (U1 must handle it).
+
+**Decision for the controller:** the read path needs an owner decision. Parsing qeval text is brittle, so the recommended change is a small read-only realm addition that returns JSON (for example Render routes `api/tavern/<addr>`, `api/town`, `api/market`, `api/season`, or functions returning JSON strings). It needs the owner's approval and its own task with tests. Until then, U1 can read through Render markdown and single-value qeval calls such as `(600 int64)`.
