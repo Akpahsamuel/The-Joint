@@ -2,13 +2,18 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -16,14 +21,28 @@ import (
 	"taverntown/server/internal/config"
 	"taverntown/server/internal/cryptox"
 	"taverntown/server/internal/drip"
+	"taverntown/server/internal/email"
+	"taverntown/server/internal/googleoidc"
 	"taverntown/server/internal/pow"
 	"taverntown/server/internal/ratelimit"
 	"taverntown/server/internal/store"
 )
 
-const maxBody = 1 << 16 // 64 KiB
+const (
+	maxBody       = 1 << 16 // 64 KiB
+	keyBlobLen    = 32
+	minPassword   = 10
+	sessionCookie = "tt_session"
+	oauthStateTTL = 10 * time.Minute
+	exchangeTTL   = 5 * time.Minute
+	pendingTTL    = 30 * time.Minute
+	resetTTL      = 30 * time.Minute
+)
 
-var handleRe = regexp.MustCompile(`^[a-z0-9_]{3,24}$`)
+var (
+	handleRe = regexp.MustCompile(`^[a-z0-9_]{3,24}$`)
+	emailRe  = regexp.MustCompile(`^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$`)
+)
 
 // Dripper is the chain-facing funder (mocked in most tests).
 type Dripper interface {
@@ -37,22 +56,43 @@ type Server struct {
 	store   *store.Store
 	pow     *pow.Store
 	drip    Dripper
+	mail    email.Sender
+	google  *googleoidc.Client
 	loginIP *ratelimit.Limiter
 	log     *slog.Logger
 	http    *http.Server
+	now     func() time.Time
 }
 
-func New(cfg config.Config, st *store.Store, d Dripper, log *slog.Logger) *Server {
+func New(cfg config.Config, st *store.Store, d Dripper, mail email.Sender, log *slog.Logger) *Server {
 	if log == nil {
 		log = slog.Default()
+	}
+	if mail == nil {
+		mail = email.Disabled{}
+	}
+	var g *googleoidc.Client
+	if cfg.GoogleEnabled() {
+		g = googleoidc.New(googleoidc.Config{
+			ClientID:     cfg.GoogleClientID,
+			ClientSecret: cfg.GoogleClientSecret,
+			RedirectURL:  cfg.GoogleRedirectURL,
+			AuthURL:      cfg.GoogleAuthURL,
+			TokenURL:     cfg.GoogleTokenURL,
+			JWKSURL:      cfg.GoogleJWKSURL,
+			Issuer:       cfg.GoogleIssuer,
+		})
 	}
 	s := &Server{
 		cfg:     cfg,
 		store:   st,
 		pow:     pow.NewStore(cfg.POWDifficultyBits, cfg.POWTTL),
 		drip:    d,
+		mail:    mail,
+		google:  g,
 		loginIP: ratelimit.New(cfg.LoginIPRatePerMin, time.Minute),
 		log:     log,
+		now:     time.Now,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
@@ -61,6 +101,14 @@ func New(cfg config.Config, st *store.Store, d Dripper, log *slog.Logger) *Serve
 	mux.HandleFunc("POST /signup", s.handleSignup)
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("GET /drip-status/{address}", s.handleDripStatus)
+	mux.HandleFunc("GET /me", s.handleMe)
+	mux.HandleFunc("POST /logout", s.handleLogout)
+	mux.HandleFunc("POST /password/reset-request", s.handleResetRequest)
+	mux.HandleFunc("POST /password/reset", s.handleReset)
+	mux.HandleFunc("GET /auth/google/start", s.handleGoogleStart)
+	mux.HandleFunc("GET /auth/google/callback", s.handleGoogleCallback)
+	mux.HandleFunc("POST /auth/exchange", s.handleAuthExchange)
+	mux.HandleFunc("POST /signup/google", s.handleSignupGoogle)
 	s.http = &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           s.withMiddleware(mux),
@@ -72,6 +120,9 @@ func New(cfg config.Config, st *store.Store, d Dripper, log *slog.Logger) *Serve
 	}
 	return s
 }
+
+// SetGoogleClient replaces the Google OIDC client (tests inject a fake).
+func (s *Server) SetGoogleClient(c *googleoidc.Client) { s.google = c }
 
 func (s *Server) Handler() http.Handler { return s.http.Handler }
 
@@ -91,7 +142,8 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", s.cfg.AllowedOrigin)
 				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
 			} else if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusForbidden)
 				return
@@ -134,11 +186,12 @@ func (s *Server) handleHandle(w http.ResponseWriter, r *http.Request) {
 }
 
 type signupReq struct {
-	Handle      string `json:"handle"`
-	Password    string `json:"password"`
-	Address     string `json:"address"`
-	ServerShare string `json:"serverShare"`
-	POW         struct {
+	Handle   string `json:"handle"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Address  string `json:"address"`
+	KeyBlob  string `json:"keyBlob"`
+	POW      struct {
 		Challenge string `json:"challenge"`
 		Nonce     string `json:"nonce"`
 	} `json:"pow"`
@@ -155,17 +208,22 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad handle")
 		return
 	}
-	if len(req.Password) < 8 || len(req.Password) > 200 {
+	if len(req.Password) < minPassword || len(req.Password) > 200 {
 		writeErr(w, http.StatusBadRequest, "bad password")
+		return
+	}
+	emailAddr := strings.ToLower(strings.TrimSpace(req.Email))
+	if emailAddr != "" && !emailRe.MatchString(emailAddr) {
+		writeErr(w, http.StatusBadRequest, "bad email")
 		return
 	}
 	if err := drip.ValidateBech32Address(req.Address); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad address")
 		return
 	}
-	shareBytes, err := base64.StdEncoding.DecodeString(req.ServerShare)
-	if err != nil || len(shareBytes) < 16 || len(shareBytes) > 256 {
-		writeErr(w, http.StatusBadRequest, "bad serverShare")
+	keyBytes, err := decodeKeyBlob(req.KeyBlob)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "bad keyBlob")
 		return
 	}
 	if req.POW.Challenge == "" || req.POW.Nonce == "" {
@@ -176,34 +234,7 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad pow")
 		return
 	}
-
-	ip := clientIP(r)
-	n, err := s.store.SignupCountForIP(ip, time.Now())
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	if n >= s.cfg.SignupsPerIPPerDay {
-		writeErr(w, http.StatusTooManyRequests, "signup limit for this network")
-		return
-	}
-	dayTotal, err := s.store.DailyDripTotal(time.Now())
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	if dayTotal+s.cfg.DripUgnot > s.cfg.DripDailyCapUgnot {
-		writeErr(w, http.StatusServiceUnavailable, "daily drip cap reached")
-		return
-	}
-
-	// Pause early if funder is below floor.
-	if bal, err := s.drip.FunderBalanceUgnot(); err == nil && bal < s.cfg.DripFloorUgnot {
-		writeErr(w, http.StatusServiceUnavailable, "drip paused: funder below floor")
-		return
-	} else if err != nil {
-		s.log.Error("funder balance check failed", "err", err.Error())
-		writeErr(w, http.StatusServiceUnavailable, "drip unavailable")
+	if !s.checkSignupLimits(w, r) {
 		return
 	}
 
@@ -212,56 +243,39 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	encShare, err := cryptox.EncryptShare(s.cfg.MasterKey, shareBytes)
+	enc, err := cryptox.EncryptShare(s.cfg.MasterKey, keyBytes)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-
-	acc := store.Account{
-		Handle:         handle,
-		Address:        req.Address,
-		PasswordHash:   passHash,
-		ServerShareEnc: encShare,
+	id, err := s.store.CreateAccount(store.Account{
+		Handle:       handle,
+		Address:      req.Address,
+		KeyBlobEnc:   enc,
+		Email:        emailAddr,
+		PasswordHash: passHash,
+	})
+	if err != nil {
+		s.writeCreateErr(w, err)
+		return
 	}
-	if err := s.store.CreateAccount(acc); err != nil {
-		if errors.Is(err, store.ErrHandleTaken) {
-			writeErr(w, http.StatusConflict, "handle taken")
-			return
-		}
-		if errors.Is(err, store.ErrAddressTaken) {
-			writeErr(w, http.StatusConflict, "address taken")
-			return
-		}
+	_ = s.store.IncSignupIP(clientIP(r), s.now())
+	if !s.sendDrip(w, req.Address) {
+		return
+	}
+	token, err := s.newSession(id)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if err := s.store.IncSignupIP(ip, time.Now()); err != nil {
-		s.log.Error("signup ip counter", "err", err.Error())
-	}
-
-	txHash, err := s.drip.SendDrip(req.Address)
-	if err != nil {
-		if errors.Is(err, drip.ErrBelowFloor) {
-			writeErr(w, http.StatusServiceUnavailable, "drip paused: funder below floor")
-			return
-		}
-		s.log.Error("drip failed after signup", "address", req.Address, "err", err.Error())
-		writeErr(w, http.StatusServiceUnavailable, "account created but drip failed; retry later")
-		return
-	}
-	if err := s.store.MarkDripSent(req.Address, txHash); err != nil && !errors.Is(err, store.ErrAlreadyFunded) {
-		s.log.Error("mark drip sent", "err", err.Error())
-	}
-	if err := s.store.AddDailyDrip(time.Now(), s.cfg.DripUgnot); err != nil {
-		s.log.Error("daily drip counter", "err", err.Error())
-	}
+	s.setSessionCookie(w, token)
 	s.log.Info("signup ok", "handle", handle, "address", req.Address)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "session": token})
 }
 
 type loginReq struct {
 	Handle   string `json:"handle"`
+	Email    string `json:"email"`
 	Password string `json:"password"`
 }
 
@@ -276,14 +290,21 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return
 	}
-	handle := strings.ToLower(strings.TrimSpace(req.Handle))
-	generic := "invalid handle or password"
+	id := strings.TrimSpace(req.Handle)
+	if id == "" {
+		id = strings.TrimSpace(req.Email)
+	}
+	generic := "invalid credentials"
 
-	acc, err := s.store.GetByHandle(handle)
+	acc, err := s.store.GetByHandleOrEmail(id)
 	hash := cryptox.DummyHash
 	if err == nil {
+		if acc.PasswordHash == "" {
+			writeErr(w, http.StatusUnauthorized, generic)
+			return
+		}
 		hash = acc.PasswordHash
-		if !acc.LockoutUntil.IsZero() && time.Now().Before(acc.LockoutUntil) {
+		if !acc.LockoutUntil.IsZero() && s.now().Before(acc.LockoutUntil) {
 			writeErr(w, http.StatusTooManyRequests, "too many attempts; try later")
 			return
 		}
@@ -295,23 +316,60 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			var until time.Time
 			if fails >= s.cfg.LoginMaxFailures {
 				shift := fails - s.cfg.LoginMaxFailures + 1
-				until = time.Now().Add(s.cfg.LoginLockoutBase * time.Duration(1<<min(shift, 6)))
+				until = s.now().Add(s.cfg.LoginLockoutBase * time.Duration(1<<min(shift, 6)))
 			}
-			_ = s.store.RecordLoginFailure(handle, until)
+			_ = s.store.RecordLoginFailure(acc.ID, until)
 		}
 		writeErr(w, http.StatusUnauthorized, generic)
 		return
 	}
-	plain, err := cryptox.DecryptShare(s.cfg.MasterKey, acc.ServerShareEnc)
+	plain, err := cryptox.DecryptShare(s.cfg.MasterKey, acc.KeyBlobEnc)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	_ = s.store.TouchLogin(handle)
+	_ = s.store.TouchLogin(acc.ID)
+	token, err := s.newSession(acc.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.setSessionCookie(w, token)
 	writeJSON(w, http.StatusOK, map[string]string{
-		"address":     acc.Address,
-		"serverShare": base64.StdEncoding.EncodeToString(plain),
+		"handle":  acc.Handle,
+		"address": acc.Address,
+		"keyBlob": base64.StdEncoding.EncodeToString(plain),
+		"session": token,
 	})
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	acc, ok := s.accountFromRequest(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"handle":  acc.Handle,
+		"address": acc.Address,
+		"email":   acc.Email,
+		"google":  acc.GoogleSub != "",
+	})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if sid, ok := s.parseSessionToken(s.sessionToken(r)); ok {
+		_ = s.store.DeleteSession(sid)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) handleDripStatus(w http.ResponseWriter, r *http.Request) {
@@ -331,6 +389,465 @@ func (s *Server) handleDripStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type resetReq struct {
+	Email string `json:"email"`
+}
+
+func (s *Server) handleResetRequest(w http.ResponseWriter, r *http.Request) {
+	start := s.now()
+	var req resetReq
+	_ = decodeJSON(r, &req)
+	emailAddr := strings.ToLower(strings.TrimSpace(req.Email))
+	// Always 202 with constant-ish timing.
+	defer func() {
+		elapsed := s.now().Sub(start)
+		if elapsed < 200*time.Millisecond {
+			time.Sleep(200*time.Millisecond - elapsed)
+		}
+		writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
+	}()
+	if !s.cfg.SMTPEnabled() || emailAddr == "" || !emailRe.MatchString(emailAddr) {
+		return
+	}
+	acc, err := s.store.GetByEmail(emailAddr)
+	if err != nil || acc.PasswordHash == "" {
+		return
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return
+	}
+	hash := store.HashToken(raw)
+	if err := s.store.PutPasswordReset(hash, acc.ID, s.now().Add(resetTTL)); err != nil {
+		return
+	}
+	token := hex.EncodeToString(raw)
+	link := strings.TrimRight(s.cfg.AppOrigin, "/") + "/reset?token=" + url.QueryEscape(token)
+	body := "Reset your Tavern Town password using this link (expires in 30 minutes):\n\n" + link + "\n"
+	if err := s.mail.Send(emailAddr, "Tavern Town password reset", body); err != nil {
+		s.log.Error("smtp send failed")
+	}
+}
+
+type resetConfirm struct {
+	Token       string `json:"token"`
+	NewPassword string `json:"newPassword"`
+}
+
+func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
+	var req resetConfirm
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	if len(req.NewPassword) < minPassword || len(req.NewPassword) > 200 {
+		writeErr(w, http.StatusBadRequest, "bad password")
+		return
+	}
+	raw, err := hex.DecodeString(strings.TrimSpace(req.Token))
+	if err != nil || len(raw) != 32 {
+		writeErr(w, http.StatusBadRequest, "invalid or expired token")
+		return
+	}
+	accountID, err := s.store.TakePasswordReset(store.HashToken(raw))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid or expired token")
+		return
+	}
+	hash, err := cryptox.HashPassword(req.NewPassword)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if err := s.store.SetPassword(accountID, hash); err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleGoogleStart(w http.ResponseWriter, r *http.Request) {
+	if s.google == nil {
+		writeErr(w, http.StatusServiceUnavailable, "google sign-in not configured")
+		return
+	}
+	state, err := googleoidc.RandomURLToken(32)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	verifier, err := googleoidc.RandomURLToken(32)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	nonce, err := googleoidc.RandomURLToken(16)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if err := s.store.PutOAuthState(store.OAuthState{
+		State: state, CodeVerifier: verifier, Nonce: nonce,
+		ExpiresAt: s.now().Add(oauthStateTTL),
+	}); err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	http.Redirect(w, r, s.google.AuthCodeURL(state, googleoidc.PKCEChallenge(verifier), nonce), http.StatusFound)
+}
+
+func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
+	if s.google == nil {
+		writeErr(w, http.StatusServiceUnavailable, "google sign-in not configured")
+		return
+	}
+	q := r.URL.Query()
+	if q.Get("error") != "" {
+		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=error", http.StatusFound)
+		return
+	}
+	state := q.Get("state")
+	code := q.Get("code")
+	st, err := s.store.TakeOAuthState(state)
+	if err != nil {
+		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=state", http.StatusFound)
+		return
+	}
+	tr, err := s.google.Exchange(r.Context(), code, st.CodeVerifier)
+	if err != nil {
+		s.log.Error("google token exchange failed")
+		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=exchange", http.StatusFound)
+		return
+	}
+	claims, err := s.google.VerifyIDToken(r.Context(), tr.IDToken, st.Nonce)
+	if err != nil {
+		s.log.Error("google id token rejected", "reason", err.Error())
+		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=token", http.StatusFound)
+		return
+	}
+	acc, accErr := s.store.GetByGoogleSub(claims.Sub)
+	accountID := int64(0)
+	if accErr == nil {
+		accountID = acc.ID
+	}
+	exCode, err := googleoidc.RandomURLToken(24)
+	if err != nil {
+		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=error", http.StatusFound)
+		return
+	}
+	if err := s.store.PutExchangeCode(store.ExchangeCode{
+		Code: exCode, GoogleSub: claims.Sub, Email: claims.Email,
+		EmailVerified: claims.EmailVerified, AccountID: accountID,
+		ExpiresAt: s.now().Add(exchangeTTL),
+	}); err != nil {
+		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=error", http.StatusFound)
+		return
+	}
+	// One-time code in query (fragment would not reach a server round-trip; app reads query).
+	dest := strings.TrimRight(s.cfg.AppOrigin, "/") + "/auth/callback?code=" + url.QueryEscape(exCode)
+	http.Redirect(w, r, dest, http.StatusFound)
+}
+
+type exchangeReq struct {
+	Code string `json:"code"`
+}
+
+func (s *Server) handleAuthExchange(w http.ResponseWriter, r *http.Request) {
+	var req exchangeReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	ex, err := s.store.TakeExchangeCode(strings.TrimSpace(req.Code))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid or expired code")
+		return
+	}
+	if ex.AccountID == 0 {
+		pendingID, err := googleoidc.RandomURLToken(24)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if err := s.store.PutPendingGoogle(store.PendingGoogle{
+			SessionID: pendingID, GoogleSub: ex.GoogleSub, Email: ex.Email,
+			ExpiresAt: s.now().Add(pendingTTL),
+		}); err != nil {
+			writeErr(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"needsSignup": true,
+			"session":     pendingID,
+		})
+		return
+	}
+	acc, err := s.store.GetByID(ex.AccountID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	plain, err := cryptox.DecryptShare(s.cfg.MasterKey, acc.KeyBlobEnc)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	_ = s.store.TouchLogin(acc.ID)
+	token, err := s.newSession(acc.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.setSessionCookie(w, token)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"needsSignup": false,
+		"handle":      acc.Handle,
+		"address":     acc.Address,
+		"keyBlob":     base64.StdEncoding.EncodeToString(plain),
+		"session":     token,
+	})
+}
+
+type signupGoogleReq struct {
+	Session string `json:"session"`
+	Handle  string `json:"handle"`
+	Address string `json:"address"`
+	KeyBlob string `json:"keyBlob"`
+	POW     struct {
+		Challenge string `json:"challenge"`
+		Nonce     string `json:"nonce"`
+	} `json:"pow"`
+}
+
+func (s *Server) handleSignupGoogle(w http.ResponseWriter, r *http.Request) {
+	var req signupGoogleReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	pending, err := s.store.TakePendingGoogle(strings.TrimSpace(req.Session))
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "invalid session")
+		return
+	}
+	handle := strings.ToLower(strings.TrimSpace(req.Handle))
+	if !handleRe.MatchString(handle) {
+		writeErr(w, http.StatusBadRequest, "bad handle")
+		return
+	}
+	if err := drip.ValidateBech32Address(req.Address); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad address")
+		return
+	}
+	keyBytes, err := decodeKeyBlob(req.KeyBlob)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "bad keyBlob")
+		return
+	}
+	if req.POW.Challenge == "" || req.POW.Nonce == "" {
+		writeErr(w, http.StatusBadRequest, "pow required")
+		return
+	}
+	if err := s.pow.Verify(req.POW.Challenge, req.POW.Nonce); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad pow")
+		return
+	}
+	if !s.checkSignupLimits(w, r) {
+		return
+	}
+	enc, err := cryptox.EncryptShare(s.cfg.MasterKey, keyBytes)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	id, err := s.store.CreateAccount(store.Account{
+		Handle:     handle,
+		Address:    req.Address,
+		KeyBlobEnc: enc,
+		Email:      pending.Email,
+		GoogleSub:  pending.GoogleSub,
+	})
+	if err != nil {
+		s.writeCreateErr(w, err)
+		return
+	}
+	_ = s.store.IncSignupIP(clientIP(r), s.now())
+	if !s.sendDrip(w, req.Address) {
+		return
+	}
+	token, err := s.newSession(id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.setSessionCookie(w, token)
+	s.log.Info("google signup ok", "handle", handle, "address", req.Address)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"handle":  handle,
+		"address": req.Address,
+		"session": token,
+	})
+}
+
+func (s *Server) checkSignupLimits(w http.ResponseWriter, r *http.Request) bool {
+	ip := clientIP(r)
+	n, err := s.store.SignupCountForIP(ip, s.now())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return false
+	}
+	if n >= s.cfg.SignupsPerIPPerDay {
+		writeErr(w, http.StatusTooManyRequests, "signup limit for this network")
+		return false
+	}
+	dayTotal, err := s.store.DailyDripTotal(s.now())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return false
+	}
+	if dayTotal+s.cfg.DripUgnot > s.cfg.DripDailyCapUgnot {
+		writeErr(w, http.StatusServiceUnavailable, "daily drip cap reached")
+		return false
+	}
+	if bal, err := s.drip.FunderBalanceUgnot(); err == nil && bal < s.cfg.DripFloorUgnot {
+		writeErr(w, http.StatusServiceUnavailable, "drip paused: funder below floor")
+		return false
+	} else if err != nil {
+		s.log.Error("funder balance check failed", "err", err.Error())
+		writeErr(w, http.StatusServiceUnavailable, "drip unavailable")
+		return false
+	}
+	return true
+}
+
+func (s *Server) sendDrip(w http.ResponseWriter, address string) bool {
+	txHash, err := s.drip.SendDrip(address)
+	if err != nil {
+		if errors.Is(err, drip.ErrBelowFloor) {
+			writeErr(w, http.StatusServiceUnavailable, "drip paused: funder below floor")
+			return false
+		}
+		s.log.Error("drip failed after signup", "address", address, "err", err.Error())
+		writeErr(w, http.StatusServiceUnavailable, "account created but drip failed; retry later")
+		return false
+	}
+	if err := s.store.MarkDripSent(address, txHash); err != nil && !errors.Is(err, store.ErrAlreadyFunded) {
+		s.log.Error("mark drip sent", "err", err.Error())
+	}
+	if err := s.store.AddDailyDrip(s.now(), s.cfg.DripUgnot); err != nil {
+		s.log.Error("daily drip counter", "err", err.Error())
+	}
+	return true
+}
+
+func (s *Server) writeCreateErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrHandleTaken):
+		writeErr(w, http.StatusConflict, "handle taken")
+	case errors.Is(err, store.ErrAddressTaken):
+		writeErr(w, http.StatusConflict, "address taken")
+	case errors.Is(err, store.ErrEmailTaken):
+		writeErr(w, http.StatusConflict, "email taken")
+	case errors.Is(err, store.ErrGoogleTaken):
+		writeErr(w, http.StatusConflict, "google account already linked")
+	default:
+		writeErr(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
+// newSession stores an opaque id and returns an HMAC-signed token for the client.
+func (s *Server) newSession(accountID int64) (token string, err error) {
+	id, err := googleoidc.RandomURLToken(32)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.store.CreateSession(id, accountID, s.cfg.SessionTTL); err != nil {
+		return "", err
+	}
+	return s.signSession(id), nil
+}
+
+func (s *Server) signSession(id string) string {
+	mac := hmac.New(sha256.New, s.cfg.SessionSecret)
+	_, _ = mac.Write([]byte(id))
+	sum := mac.Sum(nil)[:16]
+	return id + "." + base64.RawURLEncoding.EncodeToString(sum)
+}
+
+func (s *Server) parseSessionToken(token string) (id string, ok bool) {
+	token = strings.TrimSpace(token)
+	i := strings.LastIndex(token, ".")
+	if i <= 0 {
+		return "", false
+	}
+	id, sig := token[:i], token[i+1:]
+	raw, err := base64.RawURLEncoding.DecodeString(sig)
+	if err != nil || len(raw) != 16 {
+		return "", false
+	}
+	mac := hmac.New(sha256.New, s.cfg.SessionSecret)
+	_, _ = mac.Write([]byte(id))
+	if !hmac.Equal(raw, mac.Sum(nil)[:16]) {
+		return "", false
+	}
+	return id, true
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(s.cfg.SessionTTL.Seconds()),
+	})
+}
+
+func (s *Server) sessionToken(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+		return c.Value
+	}
+	auth := r.Header.Get("Authorization")
+	if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+		return strings.TrimSpace(auth[7:])
+	}
+	return ""
+}
+
+func (s *Server) accountFromRequest(w http.ResponseWriter, r *http.Request) (store.Account, bool) {
+	token := s.sessionToken(r)
+	sid, ok := s.parseSessionToken(token)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return store.Account{}, false
+	}
+	sess, err := s.store.GetSession(sid)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return store.Account{}, false
+	}
+	acc, err := s.store.GetByID(sess.AccountID)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return store.Account{}, false
+	}
+	return acc, true
+}
+
+func decodeKeyBlob(b64 string) ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) != keyBlobLen {
+		return nil, errors.New("keyBlob must be 32 bytes")
+	}
+	return b, nil
+}
+
 func decodeJSON(r *http.Request, dst any) error {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -338,7 +855,6 @@ func decodeJSON(r *http.Request, dst any) error {
 	if err != nil {
 		return err
 	}
-	// reject trailing junk
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return errors.New("trailing junk")
 	}

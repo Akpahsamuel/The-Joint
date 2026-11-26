@@ -11,19 +11,19 @@ import (
 	"time"
 )
 
-// Config is loaded from the environment. The process refuses to start without
-// a master key and an allowed origin.
+// Config is loaded from the environment.
 type Config struct {
-	Listen       string
+	Listen        string
 	AllowedOrigin string
-	MasterKey    []byte // 32 bytes for AES-256-GCM
-	DBPath       string
+	MasterKey     []byte // 32 bytes for AES-256-GCM
+	SessionSecret []byte // at least 32 bytes
+	DBPath        string
 
 	RPCURL  string
 	ChainID string
 
 	FunderMnemonic string // never log
-	FunderKeyFile  string // path to a file that holds the mnemonic (preferred in deploy)
+	FunderKeyFile  string
 
 	DripUgnot          int64
 	DripFloorUgnot     int64
@@ -33,9 +33,29 @@ type Config struct {
 	POWDifficultyBits int
 	POWTTL            time.Duration
 
-	LoginMaxFailures   int
-	LoginLockoutBase   time.Duration
-	LoginIPRatePerMin  int
+	LoginMaxFailures  int
+	LoginLockoutBase  time.Duration
+	LoginIPRatePerMin int
+
+	SessionTTL time.Duration
+
+	// Google OIDC (enabled when ClientID is set).
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURL  string
+	GoogleAuthURL      string
+	GoogleTokenURL     string
+	GoogleJWKSURL      string
+	GoogleIssuer       string
+
+	// SMTP (password reset). Empty host disables email.
+	SMTPHost string
+	SMTPPort int
+	SMTPUser string
+	SMTPPass string
+	SMTPFrom string
+
+	AppOrigin string // where to redirect after Google callback (defaults to AllowedOrigin)
 }
 
 func Load() (Config, error) {
@@ -56,15 +76,41 @@ func Load() (Config, error) {
 		LoginMaxFailures:   envInt("ACCOUNT_LOGIN_MAX_FAILURES", 5),
 		LoginLockoutBase:   time.Duration(envInt("ACCOUNT_LOGIN_LOCKOUT_BASE_SECONDS", 30)) * time.Second,
 		LoginIPRatePerMin:  envInt("ACCOUNT_LOGIN_IP_RATE_PER_MIN", 20),
+		SessionTTL:         time.Duration(envInt("ACCOUNT_SESSION_TTL_DAYS", 30)) * 24 * time.Hour,
+
+		GoogleClientID:     strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+		GoogleClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
+		GoogleRedirectURL:  strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URL")),
+		GoogleAuthURL:      strings.TrimSpace(os.Getenv("GOOGLE_AUTH_URL")),
+		GoogleTokenURL:     strings.TrimSpace(os.Getenv("GOOGLE_TOKEN_URL")),
+		GoogleJWKSURL:      strings.TrimSpace(os.Getenv("GOOGLE_JWKS_URL")),
+		GoogleIssuer:       strings.TrimSpace(os.Getenv("GOOGLE_ISSUER")),
+
+		SMTPHost: strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort: envInt("SMTP_PORT", 587),
+		SMTPUser: strings.TrimSpace(os.Getenv("SMTP_USER")),
+		SMTPPass: strings.TrimSpace(os.Getenv("SMTP_PASSWORD")),
+		SMTPFrom: strings.TrimSpace(os.Getenv("SMTP_FROM")),
+
+		AppOrigin: strings.TrimSpace(os.Getenv("ACCOUNT_APP_ORIGIN")),
 	}
 	if c.AllowedOrigin == "" {
 		return Config{}, errors.New("ACCOUNT_ALLOWED_ORIGIN is required")
+	}
+	if c.AppOrigin == "" {
+		c.AppOrigin = c.AllowedOrigin
 	}
 	key, err := parseMasterKey(os.Getenv("ACCOUNT_MASTER_KEY"))
 	if err != nil {
 		return Config{}, err
 	}
 	c.MasterKey = key
+	sess, err := parseSecret(os.Getenv("SESSION_SECRET"), "SESSION_SECRET")
+	if err != nil {
+		return Config{}, err
+	}
+	c.SessionSecret = sess
+
 	if c.FunderMnemonic == "" && c.FunderKeyFile != "" {
 		b, err := os.ReadFile(c.FunderKeyFile)
 		if err != nil {
@@ -81,7 +127,24 @@ func Load() (Config, error) {
 	if c.POWDifficultyBits < 8 || c.POWDifficultyBits > 28 {
 		return Config{}, errors.New("ACCOUNT_POW_DIFFICULTY must be 8..28")
 	}
+
+	if c.GoogleClientID != "" {
+		if c.GoogleClientSecret == "" {
+			return Config{}, errors.New("GOOGLE_CLIENT_SECRET is required when GOOGLE_CLIENT_ID is set")
+		}
+		if c.GoogleRedirectURL == "" {
+			return Config{}, errors.New("GOOGLE_REDIRECT_URL is required when GOOGLE_CLIENT_ID is set")
+		}
+	}
 	return c, nil
+}
+
+func (c Config) SMTPEnabled() bool {
+	return c.SMTPHost != "" && c.SMTPFrom != ""
+}
+
+func (c Config) GoogleEnabled() bool {
+	return c.GoogleClientID != ""
 }
 
 func parseMasterKey(raw string) ([]byte, error) {
@@ -96,6 +159,23 @@ func parseMasterKey(raw string) ([]byte, error) {
 		return b, nil
 	}
 	return nil, errors.New("ACCOUNT_MASTER_KEY must decode to exactly 32 bytes (base64 or hex)")
+}
+
+func parseSecret(raw, name string) ([]byte, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, fmt.Errorf("%s is required (at least 32 bytes, base64 or hex or raw string ≥32 chars)", name)
+	}
+	if b, err := base64.StdEncoding.DecodeString(raw); err == nil && len(b) >= 32 {
+		return b, nil
+	}
+	if b, err := hex.DecodeString(raw); err == nil && len(b) >= 32 {
+		return b, nil
+	}
+	if len(raw) >= 32 {
+		return []byte(raw), nil
+	}
+	return nil, fmt.Errorf("%s must be at least 32 bytes", name)
 }
 
 func envOr(k, def string) string {

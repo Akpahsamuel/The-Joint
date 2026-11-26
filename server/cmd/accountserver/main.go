@@ -11,6 +11,7 @@ import (
 	"taverntown/server/internal/api"
 	"taverntown/server/internal/config"
 	"taverntown/server/internal/drip"
+	"taverntown/server/internal/email"
 	"taverntown/server/internal/store"
 )
 
@@ -39,10 +40,28 @@ func main() {
 		log.Error("funder", "err", err.Error())
 		os.Exit(1)
 	}
-	// Never log mnemonic. Address only.
 	log.Info("funder ready", "address", funder.Address(), "chain", cfg.ChainID)
 
-	srv := api.New(cfg, st, funder, log)
+	var mail email.Sender = email.Disabled{}
+	if cfg.SMTPEnabled() {
+		mail = email.SMTP{
+			Host: cfg.SMTPHost,
+			Port: cfg.SMTPPort,
+			User: cfg.SMTPUser,
+			Pass: cfg.SMTPPass,
+			From: cfg.SMTPFrom,
+		}
+		log.Info("smtp enabled", "host", cfg.SMTPHost, "from", cfg.SMTPFrom)
+	} else {
+		log.Info("smtp disabled: password-reset emails will not be sent (set SMTP_HOST and SMTP_FROM to enable)")
+	}
+	if cfg.GoogleEnabled() {
+		log.Info("google sign-in enabled", "redirect", cfg.GoogleRedirectURL)
+	} else {
+		log.Info("google sign-in disabled (set GOOGLE_CLIENT_ID to enable)")
+	}
+
+	srv := api.New(cfg, st, funder, mail, log)
 	go func() {
 		log.Info("listening", "addr", cfg.Listen, "origin", cfg.AllowedOrigin)
 		if err := srv.ListenAndServe(); err != nil {
