@@ -21,23 +21,21 @@ export async function activateSession(
   store.setSession({ handle, address, privateKey });
 }
 
+/**
+ * Restore after reload only when the device vault still has the key AND
+ * /me accepts the session (cookie or Bearer). No /session/key on the real
+ * server — a vault miss means the player must log in again (password or Google).
+ */
 export async function restoreSession(client: AccountClient): Promise<boolean> {
+  const key = await loadPrivateKey();
+  if (!key) return false;
   try {
     const me = await client.me();
-    let key = await loadPrivateKey();
-    if (!key) {
-      // PROVISIONAL(19c)
-      const { keyBlob } = await client.sessionKey();
-      key = fromBase64(keyBlob);
-      if (key.length !== 32) {
-        wipe(key);
-        return false;
-      }
-      await savePrivateKey(key);
-    }
     store.setSession({ handle: me.handle, address: me.address, privateKey: key });
     return true;
   } catch {
+    wipe(key);
+    await clearDeviceVault();
     return false;
   }
 }
@@ -54,16 +52,16 @@ export async function signupWithPassword(
   try {
     const pow = await client.getPow();
     const nonce = await solvePow(pow.challenge, pow.difficulty);
-    // PROVISIONAL(19c)
+    const keyBlob = toBase64(g.privateKey);
     await client.signup({
       handle,
       email: opts.email?.trim() || undefined,
       password: opts.password,
       address: g.address,
-      keyBlob: toBase64(g.privateKey),
+      keyBlob,
       pow: { challenge: pow.challenge, nonce },
     });
-    await activateSession(handle, g.address, toBase64(g.privateKey));
+    await activateSession(handle, g.address, keyBlob);
   } finally {
     wipeGenerated(g);
   }
@@ -73,7 +71,6 @@ export async function loginWithPassword(
   client: AccountClient,
   opts: { handle?: string; email?: string; password: string },
 ): Promise<LoginResponse> {
-  // PROVISIONAL(19c)
   const res = await client.login(opts);
   await activateSession(res.handle, res.address, res.keyBlob);
   return res;
@@ -89,34 +86,36 @@ export async function completeGoogleSignup(
   try {
     const pow = await client.getPow();
     const nonce = await solvePow(pow.challenge, pow.difficulty);
-    // PROVISIONAL(19c)
+    const keyBlob = toBase64(g.privateKey);
     const res = await client.signupGoogle({
       session: opts.session,
       handle,
       address: g.address,
-      keyBlob: toBase64(g.privateKey),
+      keyBlob,
       pow: { challenge: pow.challenge, nonce },
     });
-    await activateSession(res.handle, res.address, toBase64(g.privateKey));
+    await activateSession(res.handle, res.address, keyBlob);
   } finally {
     wipeGenerated(g);
   }
 }
 
 export async function applyExchangeLogin(
+  client: AccountClient,
   handle: string,
   address: string,
   keyBlob: string,
+  session?: string,
 ): Promise<void> {
+  if (session) client.setSessionToken(session);
   await activateSession(handle, address, keyBlob);
 }
 
 export async function logout(client: AccountClient): Promise<void> {
   try {
-    // PROVISIONAL(19c)
     await client.logout();
   } catch {
-    /* still wipe local */
+    client.setSessionToken(null);
   }
   await clearDeviceVault();
   store.logout();

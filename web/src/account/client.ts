@@ -11,16 +11,32 @@ import type {
 } from './types';
 import { MockAccountClient } from './mock';
 import { config } from '../config';
+import { readSessionToken, writeSessionToken } from './token';
 
-// PROVISIONAL(19c)
 export class HttpAccountClient implements AccountClient {
+  private token: string | null = readSessionToken();
+
   constructor(private readonly baseUrl: string) {}
 
+  setSessionToken(token: string | null): void {
+    this.token = token;
+    writeSessionToken(token);
+  }
+
+  getSessionToken(): string | null {
+    return this.token;
+  }
+
   private async json<T>(path: string, init?: RequestInit): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(init?.headers as Record<string, string> | undefined),
+    };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
     const res = await fetch(this.baseUrl + path, {
       ...init,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      headers,
     });
     if (res.status === 204) return undefined as T;
     const body = (await res.json()) as T & { error?: string };
@@ -28,68 +44,77 @@ export class HttpAccountClient implements AccountClient {
     return body;
   }
 
-  // PROVISIONAL(19c)
   getPow(): Promise<PowChallenge> {
     return this.json('/pow');
   }
 
-  // PROVISIONAL(19c)
   async handleAvailable(name: string): Promise<boolean> {
     const r = await this.json<{ available: boolean }>(`/handle/${encodeURIComponent(name)}`);
     return r.available;
   }
 
-  // PROVISIONAL(19c)
-  signup(req: SignupRequest): Promise<{ ok: true; session?: string }> {
-    return this.json('/signup', { method: 'POST', body: JSON.stringify(req) });
+  async signup(req: SignupRequest): Promise<{ ok: true; session: string }> {
+    const r = await this.json<{ ok: true; session: string }>('/signup', {
+      method: 'POST',
+      body: JSON.stringify(req),
+    });
+    if (r.session) this.setSessionToken(r.session);
+    return r;
   }
 
-  // PROVISIONAL(19c)
-  login(req: LoginRequest): Promise<LoginResponse> {
-    return this.json('/login', { method: 'POST', body: JSON.stringify(req) });
+  async login(req: LoginRequest): Promise<LoginResponse> {
+    const r = await this.json<LoginResponse>('/login', {
+      method: 'POST',
+      body: JSON.stringify(req),
+    });
+    if (r.session) this.setSessionToken(r.session);
+    return r;
   }
 
-  // PROVISIONAL(19c)
   me(): Promise<MeResponse> {
     return this.json('/me');
   }
 
-  // PROVISIONAL(19c)
   async logout(): Promise<void> {
-    await this.json('/logout', { method: 'POST', body: '{}' });
+    try {
+      await this.json<{ ok: true }>('/logout', { method: 'POST', body: '{}' });
+    } finally {
+      this.setSessionToken(null);
+    }
   }
 
-  // PROVISIONAL(19c) — server may expose this for vault-miss reload; adjust when confirmed.
-  sessionKey(): Promise<{ keyBlob: string }> {
-    return this.json('/session/key');
-  }
-
-  // PROVISIONAL(19c)
   googleStartUrl(): string {
     return this.baseUrl.replace(/\/$/, '') + '/auth/google/start';
   }
 
-  // PROVISIONAL(19c)
-  exchange(code: string): Promise<ExchangeResponse> {
-    return this.json('/auth/exchange', { method: 'POST', body: JSON.stringify({ code }) });
+  async exchange(code: string): Promise<ExchangeResponse> {
+    const r = await this.json<ExchangeResponse>('/auth/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+    if (!r.needsSignup && r.session) this.setSessionToken(r.session);
+    return r;
   }
 
-  // PROVISIONAL(19c)
-  signupGoogle(
+  async signupGoogle(
     req: SignupGoogleRequest,
-  ): Promise<{ ok: true; handle: string; address: string; session?: string }> {
-    return this.json('/signup/google', { method: 'POST', body: JSON.stringify(req) });
+  ): Promise<{ ok: true; handle: string; address: string; session: string }> {
+    const r = await this.json<{ ok: true; handle: string; address: string; session: string }>(
+      '/signup/google',
+      { method: 'POST', body: JSON.stringify(req) },
+    );
+    if (r.session) this.setSessionToken(r.session);
+    return r;
   }
 
-  // PROVISIONAL(19c)
   async resetRequest(email: string): Promise<void> {
+    // Always 202 { ok: true } from the real server.
     await this.json('/password/reset-request', {
       method: 'POST',
       body: JSON.stringify({ email }),
     });
   }
 
-  // PROVISIONAL(19c)
   async resetPassword(token: string, newPassword: string): Promise<void> {
     await this.json('/password/reset', {
       method: 'POST',
@@ -97,7 +122,6 @@ export class HttpAccountClient implements AccountClient {
     });
   }
 
-  // PROVISIONAL(19c)
   dripStatus(address: string): Promise<DripStatus> {
     return this.json(`/drip-status/${encodeURIComponent(address)}`);
   }
@@ -106,7 +130,6 @@ export class HttpAccountClient implements AccountClient {
 let singleton: AccountClient | null = null;
 
 export function createAccountClient(): AccountClient {
-  // PROVISIONAL(19c)
   if (!singleton) {
     singleton = config.useMockAccount
       ? new MockAccountClient()

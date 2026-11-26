@@ -1,8 +1,6 @@
-/** Account-server contract. Marked provisional for easy swap with the Go server. */
-// PROVISIONAL(19c)
+/** Account-server contract — aligned with server/README.md. */
 export type PowChallenge = { challenge: string; difficulty: number };
 
-// PROVISIONAL(19c)
 export type SignupRequest = {
   handle: string;
   email?: string;
@@ -12,22 +10,19 @@ export type SignupRequest = {
   pow: { challenge: string; nonce: string };
 };
 
-// PROVISIONAL(19c)
 export type LoginRequest = {
   handle?: string;
   email?: string;
   password: string;
 };
 
-// PROVISIONAL(19c)
 export type LoginResponse = {
   handle: string;
   address: string;
   keyBlob: string;
-  session?: string;
+  session: string;
 };
 
-// PROVISIONAL(19c)
 export type ExchangeResponse =
   | { needsSignup: true; session: string }
   | {
@@ -35,10 +30,9 @@ export type ExchangeResponse =
       handle: string;
       address: string;
       keyBlob: string;
-      session?: string;
+      session: string;
     };
 
-// PROVISIONAL(19c)
 export type SignupGoogleRequest = {
   session: string;
   handle: string;
@@ -47,7 +41,6 @@ export type SignupGoogleRequest = {
   pow: { challenge: string; nonce: string };
 };
 
-// PROVISIONAL(19c)
 export type MeResponse = {
   handle: string;
   address: string;
@@ -55,40 +48,27 @@ export type MeResponse = {
   google?: boolean;
 };
 
-// PROVISIONAL(19c)
 export type DripStatus = { funded: boolean; balanceUgnot: number };
 
 export interface AccountClient {
-  // PROVISIONAL(19c)
   getPow(): Promise<PowChallenge>;
-  // PROVISIONAL(19c)
   handleAvailable(name: string): Promise<boolean>;
-  // PROVISIONAL(19c)
-  signup(req: SignupRequest): Promise<{ ok: true; session?: string }>;
-  // PROVISIONAL(19c)
+  signup(req: SignupRequest): Promise<{ ok: true; session: string }>;
   login(req: LoginRequest): Promise<LoginResponse>;
-  // PROVISIONAL(19c)
   me(): Promise<MeResponse>;
-  // PROVISIONAL(19c)
   logout(): Promise<void>;
-  // PROVISIONAL(19c)
-  /** Re-fetch keyBlob for a valid session when the device vault is empty. */
-  sessionKey(): Promise<{ keyBlob: string }>;
-  // PROVISIONAL(19c)
   googleStartUrl(): string;
-  // PROVISIONAL(19c)
   exchange(code: string): Promise<ExchangeResponse>;
-  // PROVISIONAL(19c)
   signupGoogle(req: SignupGoogleRequest): Promise<{
     ok: true;
     handle: string;
     address: string;
-    session?: string;
+    session: string;
   }>;
-  // PROVISIONAL(19c)
   resetRequest(email: string): Promise<void>;
-  // PROVISIONAL(19c)
   resetPassword(token: string, newPassword: string): Promise<void>;
-  // PROVISIONAL(19c)
   dripStatus(address: string): Promise<DripStatus>;
+  /** Remember JSON session token for Bearer (cookie may be Secure-only). */
+  setSessionToken(token: string | null): void;
+  getSessionToken(): string | null;
 }

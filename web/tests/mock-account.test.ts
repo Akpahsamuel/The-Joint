@@ -9,6 +9,7 @@ import {
   completeGoogleSignup,
   loginWithPassword,
   logout,
+  restoreSession,
   signupWithPassword,
 } from '../src/account/session';
 import { clearDeviceVault, loadPrivateKey } from '../src/keys/deviceVault';
@@ -61,6 +62,17 @@ describe('MockAccountClient password flow', () => {
     expect(store.get().session).toBeNull();
     expect(await loadPrivateKey()).toBeNull();
   });
+
+  it('restoreSession needs vault + /me; vault miss forces re-login', async () => {
+    const client = new MockAccountClient();
+    await signupWithPassword(client, { handle: 'reload_me', password: 'password1234' });
+    store.logout(); // clear memory only
+    expect(await restoreSession(client)).toBe(true);
+    expect(store.get().session?.handle).toBe('reload_me');
+    await clearDeviceVault();
+    store.logout();
+    expect(await restoreSession(client)).toBe(false);
+  });
 });
 
 describe('Google exchange mock', () => {
@@ -87,7 +99,7 @@ describe('Google exchange mock', () => {
     const ex2 = await client.exchange(code2);
     expect(ex2.needsSignup).toBe(false);
     if (!ex2.needsSignup) {
-      await applyExchangeLogin(ex2.handle, ex2.address, ex2.keyBlob);
+      await applyExchangeLogin(client, ex2.handle, ex2.address, ex2.keyBlob, ex2.session);
       expect(store.get().session?.handle).toBe('g_player');
     }
   });

@@ -29,11 +29,11 @@ Shamir / recovery-phrase libraries are **not** used. `npm audit --omit=dev` shou
 
 ## Account server
 
-Call sites are marked `// PROVISIONAL(19c)`. Default uses an in-memory mock (`VITE_USE_MOCK_ACCOUNT` unset or not `0`). Point at the real server with `VITE_USE_MOCK_ACCOUNT=0` and `VITE_ACCOUNT_URL`. Sessions use `credentials: 'include'`. Google sign-in is a full-page redirect (no Google JavaScript).
+Default uses an in-memory mock (`VITE_USE_MOCK_ACCOUNT` unset or not `0`). Point at the real server with `VITE_USE_MOCK_ACCOUNT=0` and `VITE_ACCOUNT_URL` (see `server/README.md`). Sessions use `credentials: 'include'` plus the JSON `session` as `Authorization: Bearer` (needed when the Secure cookie is not sent on plain HTTP). Google sign-in is a full-page redirect (no Google JavaScript).
 
 ## Device key vault
 
-After login the 32-byte key stays in memory and is also stored in IndexedDB encrypted with a **non-extractable** WebCrypto AES-GCM key. Logout wipes memory and the vault. If the vault is missing, the app asks the account session for `keyBlob` again (`GET /session/key`, provisional).
+After login the 32-byte key stays in memory and is also stored in IndexedDB encrypted with a **non-extractable** WebCrypto AES-GCM key. Logout wipes memory and the vault. If the vault is missing or `/me` rejects the session, the player must log in again (password or Google) — the real server has no `/session/key`.
 
 ## Not in this package
 

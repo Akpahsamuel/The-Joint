@@ -1,9 +1,69 @@
 import type { GnoJSONRPCProvider } from '@gnolang/gno-js-client';
 
+/** Typed shapes from docs/api/render-json.md (subset used by the UI). */
+export type TownJson = {
+  hour: number;
+  day: number;
+  secondsPerGameHour: number;
+  pubs: number;
+  farms: number;
+  event: { kind: number; name: string; boostBps: number; taxBps: number };
+  market: { id: number; name: string; base: number; price: number; supply: number }[];
+  season: SeasonJson;
+  potUgnot: number;
+  shop: { neon: number; floor: number; pack: number };
+  error?: string;
+};
+
+export type SeasonJson = {
+  number: number;
+  state: string;
+  endsAt: number;
+  potUgnot: number;
+  pubPotUgnot: number;
+  farmPotUgnot: number;
+  frozen: boolean;
+  pubPotBps: number;
+  error?: string;
+};
+
+export type TavernJson = {
+  owner: string;
+  role: string;
+  name: string;
+  goldCg: number;
+  priceCg: number;
+  seats: number;
+  stock: number;
+  inv: number[];
+  crew: string[];
+  profitTodayCg: number;
+  note?: string;
+  error?: string;
+};
+
+export type CrewJson = { owner: string; crew: string[]; error?: string };
+export type ListingsJson = {
+  offset: number;
+  count: number;
+  total: number;
+  listings: { id: number; seller: string; good: number; goodName: string; qty: number; priceCg: number }[];
+  error?: string;
+};
+export type TopJson = { entries: { rank: number; owner: string; score: number }[]; error?: string };
+export type VillagerJson = {
+  id: string;
+  owner: string;
+  jobName?: string;
+  moodName?: string;
+  needs?: { thirst: number; fun: number; energy: number };
+  hour?: number;
+  error?: string;
+};
+
 /**
- * Read layer for town state.
- * Prefer Render JSON routes (docs/api/render-json.md). Falls back to qeval
- * single values when a path is missing.
+ * Read layer: only Render JSON routes (`api/...`). Offline / missing package
+ * returns null; JSON `error` fields are preserved on the object.
  */
 export class TownReads {
   constructor(
@@ -11,51 +71,50 @@ export class TownReads {
     private readonly townPkg: string,
   ) {}
 
-  async renderJson<T = unknown>(path: string): Promise<T> {
-    const raw = await this.provider.getRenderOutput(this.townPkg, path);
-    // getRenderOutput may return the body alone or with wrappers; take JSON object text.
-    const text = extractJson(raw);
-    return JSON.parse(text) as T;
+  async renderJson<T extends { error?: string } = { error?: string }>(path: string): Promise<T | null> {
+    try {
+      const raw = await this.provider.getRenderOutput(this.townPkg, path);
+      const text = extractJson(raw);
+      return JSON.parse(text) as T;
+    } catch {
+      return null;
+    }
   }
 
-  async town() {
-    return this.renderJson('api/town');
+  town() {
+    return this.renderJson<TownJson>('api/town');
   }
 
-  async tavern(address: string) {
-    return this.renderJson(`api/tavern/${address}`);
+  tavern(address: string) {
+    return this.renderJson<TavernJson>(`api/tavern/${address}`);
   }
 
-  async season() {
-    return this.renderJson('api/season');
+  season() {
+    return this.renderJson<SeasonJson>('api/season');
   }
 
-  async top() {
-    return this.renderJson('api/top');
+  top() {
+    return this.renderJson<TopJson>('api/top');
   }
 
-  async topFarms() {
-    return this.renderJson('api/topfarms');
+  topFarms() {
+    return this.renderJson<TopJson>('api/topfarms');
   }
 
-  async listings(offset: number, count: number) {
-    return this.renderJson(`api/listings/${offset}/${count}`);
+  listings(offset: number, count: number) {
+    return this.renderJson<ListingsJson>(`api/listings/${offset}/${count}`);
   }
 
-  async villager(id: string) {
-    return this.renderJson(`api/villager/${id}`);
+  villager(id: string) {
+    return this.renderJson<VillagerJson>(`api/villager/${id}`);
   }
 
-  async crew(address: string) {
-    return this.renderJson(`api/crew/${address}`);
+  villagers(offset: number, count: number) {
+    return this.renderJson(`api/villagers/${offset}/${count}`);
   }
 
-  /** Single-value qeval for scalars when JSON is unavailable. */
-  async evalInt(expr: string): Promise<bigint> {
-    const raw = await this.provider.evaluateExpression(this.townPkg, expr);
-    const m = /\((\d+)\s+int64\)/.exec(String(raw));
-    if (!m) throw new Error(`could not parse int from qeval: ${String(raw).slice(0, 80)}`);
-    return BigInt(m[1]!);
+  crew(address: string) {
+    return this.renderJson<CrewJson>(`api/crew/${address}`);
   }
 }
 

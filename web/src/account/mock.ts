@@ -10,6 +10,7 @@ import type {
   SignupRequest,
 } from './types';
 import { validPow } from './pow';
+import { writeSessionToken } from './token';
 
 type Row = {
   handle: string;
@@ -22,22 +23,44 @@ type Row = {
 };
 
 /**
- * In-browser mock of the account server for U2/U3.
- * Never used when VITE_USE_MOCK_ACCOUNT=0.
+ * In-browser mock matching server/README.md so vitest runs offline.
  */
-// PROVISIONAL(19c)
 export class MockAccountClient implements AccountClient {
   private accounts = new Map<string, Row>();
   private byAddress = new Map<string, string>();
   private byEmail = new Map<string, string>();
   private byGoogle = new Map<string, string>();
   private pow = new Map<string, { difficulty: number; used: boolean }>();
-  private sessionHandle: string | null = null;
+  private sessions = new Map<string, string>(); // token -> handle
+  private token: string | null = null;
   private pendingGoogle = new Map<string, { sub: string; email: string }>();
   private exchangeCodes = new Map<string, { sub: string; email: string; handle?: string }>();
-  private resetTokens = new Map<string, string>(); // token -> handle
+  private resetTokens = new Map<string, string>();
   /** Test hook: last reset token issued. */
   lastResetToken: string | null = null;
+
+  setSessionToken(token: string | null): void {
+    this.token = token;
+    writeSessionToken(token);
+  }
+
+  getSessionToken(): string | null {
+    return this.token;
+  }
+
+  private mintSession(handle: string): string {
+    const token = [...crypto.getRandomValues(new Uint8Array(16))]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    this.sessions.set(token, handle);
+    this.setSessionToken(token);
+    return token;
+  }
+
+  private currentHandle(): string | null {
+    if (!this.token) return null;
+    return this.sessions.get(this.token) ?? null;
+  }
 
   async getPow(): Promise<PowChallenge> {
     const challenge = crypto.getRandomValues(new Uint8Array(16));
@@ -52,7 +75,7 @@ export class MockAccountClient implements AccountClient {
     return !this.accounts.has(h);
   }
 
-  async signup(req: SignupRequest): Promise<{ ok: true; session?: string }> {
+  async signup(req: SignupRequest): Promise<{ ok: true; session: string }> {
     const handle = req.handle.toLowerCase();
     if (!/^[a-z0-9_]{3,24}$/.test(handle)) throw new Error('bad handle');
     if (req.password.length < 10) throw new Error('bad password');
@@ -73,35 +96,32 @@ export class MockAccountClient implements AccountClient {
     this.accounts.set(handle, row);
     this.byAddress.set(req.address, handle);
     if (email) this.byEmail.set(email, handle);
-    this.sessionHandle = handle;
-    return { ok: true, session: 'mock-session' };
+    return { ok: true, session: this.mintSession(handle) };
   }
 
   async login(req: LoginRequest): Promise<LoginResponse> {
-    const id = (req.handle ?? req.email ?? '').trim().toLowerCase();
     let row: Row | undefined;
     if (req.handle) row = this.accounts.get(req.handle.toLowerCase());
     else if (req.email) {
       const h = this.byEmail.get(req.email.trim().toLowerCase());
       row = h ? this.accounts.get(h) : undefined;
-    } else {
-      row = this.accounts.get(id);
     }
     if (!row || !row.password || row.password !== req.password) {
       throw new Error('invalid credentials');
     }
-    this.sessionHandle = row.handle;
+    const session = this.mintSession(row.handle);
     return {
       handle: row.handle,
       address: row.address,
       keyBlob: row.keyBlob,
-      session: 'mock-session',
+      session,
     };
   }
 
   async me(): Promise<MeResponse> {
-    if (!this.sessionHandle) throw new Error('unauthorized');
-    const row = this.accounts.get(this.sessionHandle);
+    const h = this.currentHandle();
+    if (!h) throw new Error('unauthorized');
+    const row = this.accounts.get(h);
     if (!row) throw new Error('unauthorized');
     return {
       handle: row.handle,
@@ -112,18 +132,11 @@ export class MockAccountClient implements AccountClient {
   }
 
   async logout(): Promise<void> {
-    this.sessionHandle = null;
-  }
-
-  async sessionKey(): Promise<{ keyBlob: string }> {
-    if (!this.sessionHandle) throw new Error('unauthorized');
-    const row = this.accounts.get(this.sessionHandle);
-    if (!row) throw new Error('unauthorized');
-    return { keyBlob: row.keyBlob };
+    if (this.token) this.sessions.delete(this.token);
+    this.setSessionToken(null);
   }
 
   googleStartUrl(): string {
-    // Mock: in-app path that issues a code (tests call issueGoogleCode).
     return '/auth/google/start';
   }
 
@@ -147,13 +160,13 @@ export class MockAccountClient implements AccountClient {
     if (rec.handle) {
       const row = this.accounts.get(rec.handle);
       if (!row) throw new Error('invalid or expired code');
-      this.sessionHandle = row.handle;
+      const session = this.mintSession(row.handle);
       return {
         needsSignup: false,
         handle: row.handle,
         address: row.address,
         keyBlob: row.keyBlob,
-        session: 'mock-session',
+        session,
       };
     }
     const pending = [...crypto.getRandomValues(new Uint8Array(8))]
@@ -165,7 +178,7 @@ export class MockAccountClient implements AccountClient {
 
   async signupGoogle(
     req: SignupGoogleRequest,
-  ): Promise<{ ok: true; handle: string; address: string; session?: string }> {
+  ): Promise<{ ok: true; handle: string; address: string; session: string }> {
     const pending = this.pendingGoogle.get(req.session);
     if (!pending) throw new Error('invalid session');
     this.pendingGoogle.delete(req.session);
@@ -188,8 +201,7 @@ export class MockAccountClient implements AccountClient {
     this.byAddress.set(req.address, handle);
     this.byGoogle.set(pending.sub, handle);
     if (pending.email) this.byEmail.set(pending.email, handle);
-    this.sessionHandle = handle;
-    return { ok: true, handle, address: req.address, session: 'mock-session' };
+    return { ok: true, handle, address: req.address, session: this.mintSession(handle) };
   }
 
   async resetRequest(email: string): Promise<void> {

@@ -53,7 +53,7 @@ export function mountShell(root: HTMLElement): void {
         if (ex.needsSignup) {
           renderGoogleHandle(root, client, ex.session, showPlay);
         } else {
-          await applyExchangeLogin(ex.handle, ex.address, ex.keyBlob);
+          await applyExchangeLogin(client, ex.handle, ex.address, ex.keyBlob, ex.session);
           showPlay();
         }
       } catch (err) {
