@@ -45,6 +45,10 @@ var (
 	// every settle grew storage by about 465 bytes each time.
 	top    [TopN]townmath.Entry
 	topLen int // entries in use, 0..TopN
+	// farmTop is the production board. Pubs never go on it and farms never
+	// go on top. Same fixed-array rules as the pub board.
+	farmTop    [TopN]townmath.Entry
+	farmTopLen int
 )
 
 // Settle settles owner's pub or farm up to the current game hour (a farm
@@ -108,13 +112,38 @@ func LastSeed() uint64 {
 	return lastSeed
 }
 
-// Top returns a copy of the live leaderboard (at most TopN entries).
+// Top returns a copy of the live pub leaderboard (at most TopN entries).
 func Top() []townmath.Entry {
 	out := make([]townmath.Entry, topLen)
 	for i := 0; i < topLen; i++ { // topLen <= TopN
 		out[i] = top[i]
 	}
 	return out
+}
+
+// TopFarms returns a copy of the live farm production board.
+func TopFarms() []townmath.Entry {
+	out := make([]townmath.Entry, farmTopLen)
+	for i := 0; i < farmTopLen; i++ { // farmTopLen <= TopN
+		out[i] = farmTop[i]
+	}
+	return out
+}
+
+// ensureSeasonScore clears a tavern's season fields when a new season has
+// started since they were last scored. Called from settle, before any
+// early return, so a same-hour settle still drops the previous season's
+// score and does not submit it again.
+func ensureSeasonScore(t *Tavern) {
+	if t.ScoreGen == seasonGen {
+		return
+	}
+	t.SeasonScore = 0
+	t.SeasonProfitCg = 0
+	t.SeasonProd = 0
+	t.ScoreDayStart = 0
+	t.ProfitTodayCg = 0
+	t.ScoreGen = seasonGen
 }
 
 // NextSeasonScore returns the new season score for a tavern: the score from
@@ -161,6 +190,7 @@ func NextSeasonScore(oldScore, dayStartScore, seasonProfitCg, rep int64) int64 {
 // unchanged, so an own action can still be refused after the settle without
 // having changed it (see settleDormant).
 func settleTavern(t *Tavern) {
+	ensureSeasonScore(t)
 	ensureDaySeed()
 	touchMarket()
 	now := CurrentGameHour()
@@ -267,6 +297,9 @@ func settleTavern(t *Tavern) {
 // Otherwise townmath.InsertTop updates the fixed array in place, with the
 // same result as townmath.UpdateTop.
 func submitScore(t *Tavern) {
+	if t.Role != RolePub {
+		return // farms are scored on farmTop only
+	}
 	owner := t.Owner.String()
 	s := t.SeasonScore
 	listed := false

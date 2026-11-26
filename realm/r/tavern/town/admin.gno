@@ -72,6 +72,18 @@ func SetTreasury(cur realm, addr address) {
 	treasuryAddr = addr
 }
 
+// SetPubPotBps sets the pubs' share of a frozen season pot, in basis points
+// (4000 to 8000). Farms receive the rest. Admin only. It applies the next
+// time a season is frozen.
+func SetPubPotBps(cur realm, bps int64) {
+	assertAdmin(cur)
+	assertNoSend()
+	if bps < MinPubPotBps || bps > MaxPubPotBps {
+		panic("town: pub pot bps must be 4000 to 8000")
+	}
+	pubPotBps = bps
+}
+
 // SetPaused pauses or resumes all game actions. Reads keep working. Admin only.
 func SetPaused(cur realm, p bool) {
 	assertAdmin(cur)

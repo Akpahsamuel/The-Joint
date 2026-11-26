@@ -93,6 +93,11 @@ const (
 // villager ids ("" = empty slot) and CrewRestUntil the game hour each slot's
 // day off ends (see crew.gno).
 // HasFloor is set by the GNOT floor item; it adds FloorSeatsBonus seats once.
+// SeasonProd is the units a farm has harvested this season (its season
+// score is that total, capped per day, not gold). ScoreGen is the season
+// generation those season fields were scored in. StartSeason bumps the
+// town's generation and the next settle clears a tavern whose ScoreGen is
+// behind, so old scores are not walked at the start.
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
@@ -109,6 +114,7 @@ type Tavern struct {
 	Dormant, LastActionHour, OpenListings                  int64
 	Crew                                                   [MaxCrew]string
 	CrewRestUntil                                          [MaxCrew]int64
+	SeasonProd, ScoreGen                                   int64
 }
 
 var (
@@ -140,12 +146,18 @@ var (
 	// the sum of all GoldCg = businesses * StartGoldCg + created - destroyed.
 	goldCreatedCg   int64
 	goldDestroyedCg int64
-	// GNOT shop. potUgnot is the live pot. treasuryUgnot is what treasuryAddr
-	// may withdraw. packCounter is mixed into pack seeds.
+	// GNOT shop. potUgnot is the live pot (sales while a season is frozen
+	// still add here, and become the next season's pot). treasuryUgnot is
+	// what treasuryAddr may withdraw. packCounter is mixed into pack seeds.
+	// pubPotBps is the pubs' share of a frozen pot; farms receive the rest.
+	// seasonGen increments in StartSeason. season is the one frozen snapshot.
 	potUgnot      int64
 	treasuryUgnot int64
 	treasuryAddr  address
 	packCounter   uint64
+	pubPotBps     int64 = 6000
+	seasonGen     int64
+	season        Season
 )
 
 func init(cur realm) {
