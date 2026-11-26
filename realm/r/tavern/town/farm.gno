@@ -49,6 +49,7 @@ func CreateFarm(cur realm, name string) {
 		LastHour: CurrentGameHour(),
 		Role:     RoleFarm,
 		Plots:    FarmStartPlots,
+		ScoreGen: seasonGen,
 	}
 	t.Inv[GoodGrain] = FarmStartGrain
 	taverns.Set(key, t)

@@ -44,6 +44,10 @@ func PubPotBps() int64 { return pubPotBps }
 // GetSeason returns a copy of the season snapshot.
 func GetSeason() Season { return season }
 
+// SeasonGen returns the live season generation. StartSeason increments it.
+// Read-only.
+func SeasonGen() int64 { return seasonGen }
+
 // StartSeason opens a season of durationSeconds (60 to 30 days). Admin only.
 // Allowed when no season has started, or the current one is frozen and every
 // rank that would pay has been claimed. Live boards are cleared. Per-tavern

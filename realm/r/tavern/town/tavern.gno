@@ -27,6 +27,7 @@ func CreateTavern(cur realm, name string) {
 		LastHour:       now,
 		Role:           RolePub,
 		LastActionHour: now,
+		ScoreGen:       seasonGen,
 	}
 	taverns.Set(key, t)
 	joinTotals(t)

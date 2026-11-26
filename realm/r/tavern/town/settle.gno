@@ -133,16 +133,27 @@ func TopFarms() []townmath.Entry {
 // ensureSeasonScore clears a tavern's season fields when a new season has
 // started since they were last scored. Called from settle, before any
 // early return, so a same-hour settle still drops the previous season's
-// score and does not submit it again.
+// score and does not submit it again. A field that is already zero is left
+// untouched. ScoreGen is still set to the live generation.
 func ensureSeasonScore(t *Tavern) {
 	if t.ScoreGen == seasonGen {
 		return
 	}
-	t.SeasonScore = 0
-	t.SeasonProfitCg = 0
-	t.SeasonProd = 0
-	t.ScoreDayStart = 0
-	t.ProfitTodayCg = 0
+	if t.SeasonScore != 0 {
+		t.SeasonScore = 0
+	}
+	if t.SeasonProfitCg != 0 {
+		t.SeasonProfitCg = 0
+	}
+	if t.SeasonProd != 0 {
+		t.SeasonProd = 0
+	}
+	if t.ScoreDayStart != 0 {
+		t.ScoreDayStart = 0
+	}
+	if t.ProfitTodayCg != 0 {
+		t.ProfitTodayCg = 0
+	}
 	t.ScoreGen = seasonGen
 }
 
