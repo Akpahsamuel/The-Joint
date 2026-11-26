@@ -10,6 +10,8 @@ import { TownReads } from '../chain/reads';
 import { createProvider } from '../chain/provider';
 import { config } from '../config';
 import { realmPanicMessage } from '../chain/errors';
+import type { TavernStage } from '../stage/tavern';
+import type { VillagerJson } from '../chain/reads';
 
 type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'settings';
 
@@ -21,6 +23,7 @@ type Snapshot = {
   top?: TopJson | null;
   listings?: ListingsJson | null;
   crew?: CrewJson | null;
+  villagers?: (VillagerJson | null)[];
   offline?: boolean;
 };
 
@@ -32,6 +35,8 @@ export function renderPlay(
   let tab: Tab = 'business';
   let busy = false;
   let snapshot: Snapshot = {};
+  let stage: TavernStage | null = null;
+  let stageLoading = false;
 
   const session = () => store.get().session;
 
@@ -82,8 +87,15 @@ export function renderPlay(
       snapshot.top = await reads.top();
       snapshot.listings = await reads.listings(0, 10);
       snapshot.crew = await reads.crew(s.address);
+      const ids = (snapshot.crew?.crew ?? []).filter(Boolean).slice(0, 3);
+      snapshot.villagers = await Promise.all(ids.map((id) => reads.villager(id)));
       snapshot.offline = !snapshot.town;
       store.setTownSnapshot(snapshot.town);
+      stage?.update({
+        town: snapshot.town,
+        crew: snapshot.crew,
+        villagers: snapshot.villagers ?? [],
+      });
     } catch {
       snapshot.offline = true;
     }
@@ -97,6 +109,8 @@ export function renderPlay(
       return;
     }
     if (tab === 'settings') {
+      stage?.dispose();
+      stage = null;
       renderSettings(root, client, () => {
         tab = 'business';
         paint();
@@ -118,12 +132,32 @@ export function renderPlay(
             ${tabBtn('settings', copy.settings)}
           </nav>
         </header>
-        <div class="stage-frame" id="stage" role="img" aria-label="Town stage">Town stage (2D)</div>
+        <div class="stage-frame" id="stage" role="img" aria-label="Town stage"></div>
         <div class="portrait-hint">Rotate your phone for the town stage.</div>
         <section class="panel" id="panel">${panelHtml(tab, s.address, snapshot)}</section>
         <p class="honesty">${escapeHtml(copy.honesty)}</p>
         <p class="status" id="status" data-kind="" aria-live="polite">${escapeHtml(store.get().status)}</p>
       </main>`;
+
+    const stageEl = root.querySelector('#stage') as HTMLElement;
+    const data = {
+      town: snapshot.town ?? null,
+      crew: snapshot.crew ?? null,
+      villagers: snapshot.villagers ?? [],
+    };
+    if (stage) {
+      stage.dispose();
+      stage = null;
+    }
+    if (!stageLoading) {
+      stageLoading = true;
+      void import('../stage/tavern').then(({ TavernStage }) => {
+        stageLoading = false;
+        if (!root.contains(stageEl)) return;
+        stage = new TavernStage(stageEl);
+        stage.update(data);
+      });
+    }
 
     root.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {

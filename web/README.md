@@ -22,8 +22,9 @@ Node 20+ (see `.nvmrc`).
 | --- | --- | --- |
 | `@gnolang/gno-js-client` | Apache-2.0 | chain wallet / RPC |
 | `@gnolang/tm2-js-client` | Apache-2.0 | tx endpoints |
+| `three` | MIT | orthographic tavern stage (original geometry) |
 | `buffer` | MIT | browser Buffer polyfill |
-| `vite` 6.4.6 / `vitest` / `typescript` / `jsdom` / `fake-indexeddb` | MIT | build and tests |
+| `vite` 6.4.6 / `vitest` / `typescript` / `jsdom` / `fake-indexeddb` / `playwright-core` | MIT | build and tests |
 
 Shamir / recovery-phrase libraries are **not** used. `npm audit --omit=dev` should be clean for production deps.
 
