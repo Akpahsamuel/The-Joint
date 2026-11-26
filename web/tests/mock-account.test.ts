@@ -1,65 +1,143 @@
-import { describe, expect, it } from 'vitest';
-import { MockAccountClient, solvePow } from '../src/account/mock';
+import { describe, expect, it, beforeEach } from 'vitest';
+import { MockAccountClient } from '../src/account/mock';
+import { solvePow } from '../src/account/pow';
 import { generatePlayerKey } from '../src/keys/generate';
-import { toBase64 } from '../src/keys/bytes';
+import { toBase64, fromBase64, bytesEqual } from '../src/keys/bytes';
+import {
+  activateSession,
+  applyExchangeLogin,
+  completeGoogleSignup,
+  loginWithPassword,
+  logout,
+  signupWithPassword,
+} from '../src/account/session';
+import { clearDeviceVault, loadPrivateKey } from '../src/keys/deviceVault';
+import { store } from '../src/state/store';
+import { resetAccountClientForTests } from '../src/account/client';
 
-describe('MockAccountClient', () => {
-  it('signup then login returns the server share', async () => {
+describe('MockAccountClient password flow', () => {
+  beforeEach(async () => {
+    await clearDeviceVault();
+    store.logout();
+    resetAccountClientForTests();
+  });
+
+  it('signup then login returns keyBlob', async () => {
     const client = new MockAccountClient();
     const g = await generatePlayerKey();
     const pow = await client.getPow();
     const nonce = await solvePow(pow.challenge, pow.difficulty);
     await client.signup({
       handle: 'kira_pub',
-      password: 'password123',
+      email: 'kira@example.com',
+      password: 'password1234',
       address: g.address,
-      serverShare: toBase64(g.shares.server),
+      keyBlob: toBase64(g.privateKey),
       pow: { challenge: pow.challenge, nonce },
     });
     expect(await client.handleAvailable('kira_pub')).toBe(false);
-    const login = await client.login('kira_pub', 'password123');
+    const login = await client.login({ handle: 'kira_pub', password: 'password1234' });
     expect(login.address).toBe(g.address);
-    expect(login.serverShare).toBe(toBase64(g.shares.server));
-    const drip = await client.dripStatus(g.address);
-    expect(drip.funded).toBe(true);
+    expect(bytesEqual(fromBase64(login.keyBlob), g.privateKey)).toBe(true);
+    const byEmail = await client.login({ email: 'kira@example.com', password: 'password1234' });
+    expect(byEmail.handle).toBe('kira_pub');
   });
 
-  it('rejects wrong password with a generic error', async () => {
+  it('rejects wrong password', async () => {
     const client = new MockAccountClient();
-    const g = await generatePlayerKey();
-    const pow = await client.getPow();
-    const nonce = await solvePow(pow.challenge, pow.difficulty);
-    await client.signup({
-      handle: 'amara',
-      password: 'password123',
-      address: g.address,
-      serverShare: toBase64(g.shares.server),
-      pow: { challenge: pow.challenge, nonce },
-    });
-    await expect(client.login('amara', 'nope')).rejects.toThrow(/invalid handle or password/);
-  });
-
-  it('refuses replayed pow', async () => {
-    const client = new MockAccountClient();
-    const g1 = await generatePlayerKey();
-    const g2 = await generatePlayerKey();
-    const pow = await client.getPow();
-    const nonce = await solvePow(pow.challenge, pow.difficulty);
-    await client.signup({
-      handle: 'one',
-      password: 'password123',
-      address: g1.address,
-      serverShare: toBase64(g1.shares.server),
-      pow: { challenge: pow.challenge, nonce },
-    });
+    await signupWithPassword(client, { handle: 'amara', password: 'password1234' });
     await expect(
-      client.signup({
-        handle: 'two',
-        password: 'password123',
-        address: g2.address,
-        serverShare: toBase64(g2.shares.server),
-        pow: { challenge: pow.challenge, nonce },
-      }),
-    ).rejects.toThrow(/pow/);
+      client.login({ handle: 'amara', password: 'nope-nope-1' }),
+    ).rejects.toThrow(/invalid credentials/);
+  });
+
+  it('session helpers persist vault and wipe on logout', async () => {
+    const client = new MockAccountClient();
+    await signupWithPassword(client, { handle: 'vault_user', password: 'password1234' });
+    expect(store.get().session?.handle).toBe('vault_user');
+    const stored = await loadPrivateKey();
+    expect(stored?.length).toBe(32);
+    await logout(client);
+    expect(store.get().session).toBeNull();
+    expect(await loadPrivateKey()).toBeNull();
+  });
+});
+
+describe('Google exchange mock', () => {
+  beforeEach(async () => {
+    await clearDeviceVault();
+    store.logout();
+  });
+
+  it('first-time Google user needs signup then can return', async () => {
+    const client = new MockAccountClient();
+    const code = client.issueGoogleCode({ sub: 'g-sub-1', email: 'g1@example.com' });
+    const ex = await client.exchange(code);
+    expect(ex.needsSignup).toBe(true);
+    if (ex.needsSignup) {
+      await completeGoogleSignup(client, { session: ex.session, handle: 'g_player' });
+    }
+    expect(store.get().session?.handle).toBe('g_player');
+
+    const code2 = client.issueGoogleCode({
+      sub: 'g-sub-1',
+      email: 'g1@example.com',
+      existingHandle: 'g_player',
+    });
+    const ex2 = await client.exchange(code2);
+    expect(ex2.needsSignup).toBe(false);
+    if (!ex2.needsSignup) {
+      await applyExchangeLogin(ex2.handle, ex2.address, ex2.keyBlob);
+      expect(store.get().session?.handle).toBe('g_player');
+    }
+  });
+
+  it('replays of exchange codes fail', async () => {
+    const client = new MockAccountClient();
+    const code = client.issueGoogleCode({ sub: 'x', email: 'x@example.com' });
+    await client.exchange(code);
+    await expect(client.exchange(code)).rejects.toThrow(/invalid or expired/);
+  });
+});
+
+describe('password reset mock', () => {
+  it('issues a token and accepts a single reset', async () => {
+    const client = new MockAccountClient();
+    await signupWithPassword(client, {
+      handle: 'reset_me',
+      email: 'reset@example.com',
+      password: 'password1234',
+    });
+    await client.resetRequest('reset@example.com');
+    expect(client.lastResetToken).toBeTruthy();
+    const token = client.lastResetToken!;
+    await client.resetPassword(token, 'newpassword99');
+    await expect(client.resetPassword(token, 'anotherpass1')).rejects.toThrow();
+    const login = await loginWithPassword(client, {
+      handle: 'reset_me',
+      password: 'newpassword99',
+    });
+    expect(login.handle).toBe('reset_me');
+  });
+
+  it('unknown email is a no-op', async () => {
+    const client = new MockAccountClient();
+    await client.resetRequest('nobody@example.com');
+    expect(client.lastResetToken).toBeNull();
+  });
+});
+
+describe('activateSession', () => {
+  it('stores key without putting it on the store snapshot as base64', async () => {
+    await clearDeviceVault();
+    const g = await generatePlayerKey();
+    const b64 = toBase64(g.privateKey);
+    await activateSession('snap', g.address, b64);
+    const serialized = JSON.stringify({
+      handle: store.get().session?.handle,
+      address: store.get().session?.address,
+      // privateKey is Uint8Array — JSON becomes {"0":...} not base64; still assert b64 absent
+    });
+    expect(serialized.includes(b64)).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
+import 'fake-indexeddb/auto';
 import { webcrypto } from 'node:crypto';
 import { TextEncoder, TextDecoder } from 'node:util';
 import { Buffer } from 'buffer';
 
-// Vitest/jsdom: ensure Web Crypto + TextEncoder + Buffer for gno client.
+// Vitest/jsdom: Web Crypto + TextEncoder + Buffer + IndexedDB for gno client / vault.
 const g = globalThis as typeof globalThis & {
   crypto: Crypto;
   TextEncoder: typeof TextEncoder;

@@ -1,57 +1,81 @@
 import { describe, expect, it } from 'vitest';
-import { splitKey, combineShares, assertPairsRebuild } from '../src/keys/split';
-import { shareToWords, wordsToShare } from '../src/keys/recovery';
-import { bytesEqual } from '../src/keys/bytes';
-import { generatePlayerKey } from '../src/keys/generate';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { generatePlayerKey, addressFromPrivateKey } from '../src/keys/generate';
+import { bytesEqual, toBase64, fromBase64 } from '../src/keys/bytes';
+import {
+  clearDeviceVault,
+  loadPrivateKey,
+  savePrivateKey,
+  tamperDeviceVault,
+} from '../src/keys/deviceVault';
+import { isValidHandle, handleError } from '../src/keys/handle';
+import { passwordError, passwordStrength } from '../src/keys/password';
+import { GnoWallet } from '@gnolang/gno-js-client';
 
-describe('2-of-3 key split', () => {
-  it('rebuilds from each pair and rejects a single share', async () => {
-    const secret = crypto.getRandomValues(new Uint8Array(32));
-    const shares = await splitKey(secret);
-    expect(shares.device.length).toBe(33);
-    expect(await assertPairsRebuild(secret, shares)).toBe(true);
-
-    // A lone share must not be accepted by combine (library requires >= 2).
-    await expect(
-      import('shamir-secret-sharing').then((m) => m.combine([shares.device])),
-    ).rejects.toThrow(/at least 2/);
-    // Duplicate shares are refused.
-    await expect(combineShares(shares.device, shares.device)).rejects.toThrow(/unique/);
-  });
-
-  it('wrong share pair does not rebuild the original key', async () => {
-    const a = crypto.getRandomValues(new Uint8Array(32));
-    const b = crypto.getRandomValues(new Uint8Array(32));
-    const sa = await splitKey(a);
-    const sb = await splitKey(b);
-    const mixed = await combineShares(sa.device, sb.server);
-    expect(bytesEqual(mixed, a)).toBe(false);
-    expect(bytesEqual(mixed, b)).toBe(false);
-  });
-
-  it('generatePlayerKey produces a bech32 address and matching pairs', async () => {
+describe('key generation and address', () => {
+  it('produces a bech32 address matching the private key', async () => {
     const g = await generatePlayerKey();
+    expect(g.privateKey.length).toBe(32);
     expect(g.address.startsWith('g1')).toBe(true);
-    expect(g.recoveryWords).toHaveLength(25);
-    expect(await assertPairsRebuild(g.privateKey, g.shares)).toBe(true);
+    expect(await addressFromPrivateKey(g.privateKey)).toBe(g.address);
+  });
+
+  it('signs a message deterministically for the same key', async () => {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const msg = new TextEncoder().encode('tavern-town-sign-test');
+    const w1 = await GnoWallet.fromPrivateKey(key);
+    const w2 = await GnoWallet.fromPrivateKey(new Uint8Array(key));
+    const sig1 = new Uint8Array(await w1.getSigner().signData(msg));
+    const sig2 = new Uint8Array(await w2.getSigner().signData(msg));
+    expect(bytesEqual(sig1, sig2)).toBe(true);
+    expect(sig1.length).toBeGreaterThan(0);
+    expect(await w1.getAddress()).toBe(await w2.getAddress());
   });
 });
 
-describe('recovery words', () => {
-  it('round-trips 33-byte share with checksum word', async () => {
-    const secret = crypto.getRandomValues(new Uint8Array(32));
-    const { recovery } = await splitKey(secret);
-    const words = shareToWords(recovery);
-    expect(words).toHaveLength(25);
-    const back = wordsToShare(words);
-    expect(bytesEqual(back, recovery)).toBe(true);
+describe('device vault', () => {
+  it('encrypt/decrypt round trip', async () => {
+    await clearDeviceVault();
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    await savePrivateKey(key);
+    const back = await loadPrivateKey();
+    expect(back).not.toBeNull();
+    expect(bytesEqual(back!, key)).toBe(true);
+    // Round-trip through base64 as the wire format does.
+    expect(toBase64(back!)).toBe(toBase64(key));
+    expect(fromBase64(toBase64(key)).length).toBe(32);
   });
 
-  it('rejects a tampered checksum', async () => {
-    const secret = crypto.getRandomValues(new Uint8Array(32));
-    const { recovery } = await splitKey(secret);
-    const words = shareToWords(recovery);
-    words[24] = words[0] === words[24] ? 'abandon' : words[0]!;
-    expect(() => wordsToShare(words)).toThrow(/checksum/);
+  it('refuses tampered ciphertext', async () => {
+    await clearDeviceVault();
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    await savePrivateKey(key);
+    await tamperDeviceVault();
+    expect(await loadPrivateKey()).toBeNull();
+  });
+});
+
+describe('handle and password rules', () => {
+  it('validates handles', () => {
+    expect(isValidHandle('ab')).toBe(false);
+    expect(isValidHandle('has-dash')).toBe(false);
+    expect(isValidHandle('good_handle')).toBe(true);
+    expect(handleError('ab')).toMatch(/3/);
+  });
+
+  it('enforces password min length and strength labels', () => {
+    expect(passwordError('short')).toBeTruthy();
+    expect(passwordError('password12')).toBeNull();
+    expect(passwordStrength('short').score).toBe(0);
+    expect(passwordStrength('password12').score).toBeGreaterThan(0);
+  });
+});
+
+describe('removed modules', () => {
+  it('does not ship Shamir or recovery modules', () => {
+    const keys = join(process.cwd(), 'src', 'keys');
+    expect(existsSync(join(keys, 'split.ts'))).toBe(false);
+    expect(existsSync(join(keys, 'recovery.ts'))).toBe(false);
   });
 });
