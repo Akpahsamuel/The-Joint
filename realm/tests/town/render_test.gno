@@ -228,6 +228,78 @@ func TestRenderEscapesName(cur realm, t *testing.T) {
 	}
 }
 
+func TestRenderAbsoluteLinks(cur realm, t *testing.T) {
+	home := town.Render("")
+	if !strings.Contains(home, "/r/tavern/town:market") || !strings.Contains(home, "/r/tavern/town:needs") {
+		t.Fatalf("home links:\n%s", home)
+	}
+	if strings.Contains(home, "](market)") || strings.Contains(home, "](needs)") {
+		t.Fatalf("relative gnoweb link:\n%s", home)
+	}
+	f := user("rl-farm")
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.CreateFarm(cross(cur), "Link Farm")
+	town.ListGoods(cross(cur), town.GoodGrain, 1, 50)
+	page := town.Render("market?page=2")
+	if !strings.Contains(page, "/r/tavern/town:market?page=") {
+		t.Fatalf("market page link:\n%s", page)
+	}
+	if strings.Contains(page, "](market?page=") {
+		t.Fatalf("relative market link:\n%s", page)
+	}
+}
+
+func TestRenderEscapesAngles(cur realm, t *testing.T) {
+	o := user("re-angle")
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "<http://e.com>")
+	out := town.Render("tavern/" + o.String())
+	if strings.Contains(out, "<http:") {
+		t.Fatalf("autolink left in name:\n%s", out)
+	}
+	if strings.Contains(out, "<") || strings.Contains(out, ">") {
+		t.Fatalf("angles left in displayed name:\n%s", out)
+	}
+	if !strings.Contains(out, "http://e.com") {
+		t.Fatalf("escaped name missing:\n%s", out)
+	}
+}
+
+func TestRenderTableDelimiters(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	fastClock()
+	town.SetSecondsPerGameHour(cross(cur), 10)
+	h := (town.CurrentGameHour()/24+1)*24 + 3
+	setHour(h)
+
+	f := user("rt-farm")
+	o := user("rt-pub")
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.CreateFarm(cross(cur), "Delim Farm")
+	town.ListGoods(cross(cur), town.GoodGrain, 1, 55)
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.CreateTavern(cross(cur), "Delim Inn")
+	setHour(h + 6)
+	testing.SetRealm(testing.NewUserRealm(f))
+	town.Settle(cross(cur), f.String())
+	testing.SetRealm(testing.NewUserRealm(o))
+	town.Settle(cross(cur), o.String())
+
+	testing.SetRealm(testing.NewUserRealm(town.Admin()))
+	town.SetSecondsPerGameHour(cross(cur), 60)
+
+	home := town.Render("")
+	board := "| rank | owner | score |\n| --- | --- | --- |\n"
+	if n := strings.Count(home, board); n < 2 {
+		t.Fatalf("leaderboard delimiters %d, want 2:\n%s", n, home)
+	}
+	market := town.Render("market")
+	row := "| id | seller | good | qty | priceCg |\n| --- | --- | --- | --- | --- |\n"
+	if !strings.Contains(market, row) {
+		t.Fatalf("market delimiter:\n%s", market)
+	}
+}
+
 func TestRenderReadOnly(cur realm, t *testing.T) {
 	o := user("rr-pub")
 	testing.SetRealm(testing.NewUserRealm(o))

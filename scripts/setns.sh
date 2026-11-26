@@ -15,6 +15,8 @@
 #   gno.land/r/tavern/villagers   -> gno.land/r/<ns>/villagers<ver>
 #   gno.land/r/tavern/townexample -> gno.land/r/<ns>/townexample<ver>
 #   gno.land/r/tavern/tests/      -> gno.land/r/<ns>/tests/   (realm test modules)
+#   /r/tavern/townexample         -> /r/<ns>/townexample<ver> (gnoweb hrefs, before town)
+#   /r/tavern/town                -> /r/<ns>/town<ver>        (gnoweb hrefs such as Render links)
 # Package clauses: a realm's package name must equal its last path element, so in
 # r/tavern/<name>/ the clause `package <name>` becomes `package <name><ver>`.
 # Tests import realms with an explicit alias (town "gno.land/r/tavern/town") so
@@ -69,8 +71,10 @@ find "$dst" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) | while IFS= read
 		-e "s#gno\.land/p/tavern/#gno.land/p/$ns/#g" \
 		-e "s#gno\.land/r/tavern/tests/#gno.land/r/$ns/tests/#g" \
 		-e "s#gno\.land/r/tavern/townexample#gno.land/r/$ns/townexample$ver#g" \
+		-e "s#/r/tavern/townexample#/r/$ns/townexample$ver#g" \
 		-e "s#gno\.land/r/tavern/villagers#gno.land/r/$ns/villagers$ver#g" \
 		-e "s#gno\.land/r/tavern/town#gno.land/r/$ns/town$ver#g" \
+		-e "s#/r/tavern/town#/r/$ns/town$ver#g" \
 		"$f" >"$tmp"
 	cat "$tmp" >"$f"
 	rm -f "$tmp"

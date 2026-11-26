@@ -20,6 +20,10 @@ const (
 	pageSize  = 10
 )
 
+// renderRoot is this realm's gnoweb path. Render builds links from it so a
+// click stays inside the package. scripts/setns.sh rewrites the prefix.
+const renderRoot = "/r/tavern/town"
+
 // Render is the gnoweb view of the town. It is not a crossing function and
 // it only reads: no settle, no coins, no stored write. A path it does not
 // know returns a short help page, never a panic and never an empty string.
@@ -66,7 +70,7 @@ func renderHome() string {
 	}
 	s += ufmt.Sprintf("\n## Season\n\nSeason %d, %s, ends %d, pot %d ugnot, pub share %d bps.\n\n",
 		season.Number, state, season.EndsAt, PotNow(), PubPotBps())
-	s += "[Market](market)\n\n[Town needs](needs)\n\nIncome is not promised.\n"
+	s += "[Market](" + renderRoot + ":market)\n\n[Town needs](" + renderRoot + ":needs)\n\nIncome is not promised.\n"
 	return s
 }
 
@@ -76,7 +80,7 @@ func renderBoard(title string, rows []townmath.Entry) string {
 		s += "None yet.\n"
 		return s
 	}
-	s += "| rank | owner | score |\n"
+	s += "| rank | owner | score |\n| --- | --- | --- |\n"
 	n := len(rows)
 	if n > TopN {
 		n = TopN
@@ -162,22 +166,22 @@ func renderMarket(path string, page int) string {
 	if offset < 0 || offset >= total {
 		s += "No more listings.\n"
 		if page > 1 {
-			s += ufmt.Sprintf("[Prev](market?page=%d)\n", page-1)
+			s += ufmt.Sprintf("[Prev](%s:market?page=%d)\n", renderRoot, page-1)
 		}
 		return s
 	}
 	rows := Listings(offset, pageSize)
-	s += "| id | seller | good | qty | priceCg |\n"
+	s += "| id | seller | good | qty | priceCg |\n| --- | --- | --- | --- | --- |\n"
 	for i := 0; i < len(rows); i++ {
 		l := rows[i]
 		s += ufmt.Sprintf("| %d | %s | %s | %d | %d |\n",
 			l.ID, l.Seller.String(), goodLabel(l.Good), l.Qty, l.PriceCg)
 	}
 	if page > 1 {
-		s += ufmt.Sprintf("[Prev](market?page=%d)\n", page-1)
+		s += ufmt.Sprintf("[Prev](%s:market?page=%d)\n", renderRoot, page-1)
 	}
 	if offset+len(rows) < total {
-		s += ufmt.Sprintf("[Next](market?page=%d)\n", page+1)
+		s += ufmt.Sprintf("[Next](%s:market?page=%d)\n", renderRoot, page+1)
 	}
 	return s
 }
@@ -333,12 +337,12 @@ func pageRaw(q string) (string, bool) {
 }
 
 // escapeMD strips Markdown control characters from player text so a name
-// cannot inject a link or emphasis.
+// cannot inject a link, emphasis, or an angle-bracket autolink.
 func escapeMD(s string) string {
 	out := make([]byte, 0, len(s))
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
-		case '`', '*', '_', '[', ']', '(', ')', '#', '!':
+		case '`', '*', '_', '[', ']', '(', ')', '#', '!', '<', '>':
 		default:
 			out = append(out, s[i])
 		}
