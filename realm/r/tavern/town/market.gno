@@ -53,6 +53,13 @@ var (
 	marketHour int64                                    // game hour of the last stored drift
 )
 
+// GoodBaseCg returns the base centigold price of good, the price at a
+// neutral supply (goodBaseCg). Read-only. Aborts for an unknown good.
+func GoodBaseCg(good int) int64 {
+	assertGood(good)
+	return goodBaseCg[good]
+}
+
 // GoodPriceCg returns the current town market price of one unit of good in
 // centigold, from the supply alone (a shortage cuts farm yield and the Town
 // Farm's sales instead; the price rises because supply falls). Read-only.
