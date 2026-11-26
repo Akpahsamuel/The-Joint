@@ -230,7 +230,7 @@ function bindActions(
     void withTx((tx) => tx.createFarm((s?.handle ?? 'farm') + '_farm'));
   });
   root.querySelector('[data-action="set-price"]')?.addEventListener('click', () => {
-    void withTx((tx) => tx.setPrice(100));
+    void withTx((tx) => tx.setPrice(600));
   });
   root.querySelector('[data-action="hire"]')?.addEventListener('click', () => {
     void withTx((tx) => tx.hire());
