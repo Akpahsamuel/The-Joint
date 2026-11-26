@@ -18,6 +18,20 @@ export function fromBase64(s: string): Uint8Array {
   return out;
 }
 
+export function toHex(b: Uint8Array): string {
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export function fromHex(hex: string): Uint8Array {
+  const clean = hex.trim().toLowerCase().replace(/^0x/, '');
+  if (clean.length % 2 !== 0) throw new Error('bad hex');
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
 /** Overwrite a buffer in place (best-effort wipe). */
 export function wipe(buf: Uint8Array | null | undefined): void {
   if (!buf) return;
