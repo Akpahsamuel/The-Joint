@@ -418,4 +418,22 @@ Run 2026-11-26 on a local gnodev chain (chain id `dev`, throwaway keys generated
 
 **Not verified:** a real transaction on Onyx (nothing is deployed there); Adena is not involved in this design; Chrome only (no Safari or Firefox); a 24-hour full-crew Settle from the browser (the 27M gas-wanted was only used for an empty 2-hour settle); whether a long-lived browser tab keeps sequence numbers correct after a failed transaction (U1 must handle it).
 
-**Decision for the controller:** the read path needs an owner decision. Parsing qeval text is brittle, so the recommended change is a small read-only realm addition that returns JSON (for example Render routes `api/tavern/<addr>`, `api/town`, `api/market`, `api/season`, or functions returning JSON strings). It needs the owner's approval and its own task with tests. Until then, U1 can read through Render markdown and single-value qeval calls such as `(600 int64)`.
+**Decision for the controller (resolved):** owner approved read-only JSON via `Render("api/...")`. Contract: `docs/api/render-json.md`. U1 should use `getRenderOutput(pkg, "api/...")` / `vm/qrender` instead of parsing qeval structs.
+
+### Render JSON routes (owner-approved, local gnodev v1.8.0, throwaway keys, 10 s per game hour)
+
+Measured 2026-11-26 after adding `render_api.gno` (read-only; no settle/crew/shop changes). Empty workspace, one throwaway key per package, `scripts/setns.sh`, no public network. Full crew of 3, one BuyRound, clock to hour ≥24, then Settle (catch-up cap).
+
+| call | gas | storage |
+| --- | --- | --- |
+| deploy townmath | 36.44M | 49,890 B (4.99 GNOT) |
+| deploy villagers | 30.85M | 39,796 B (3.98 GNOT) |
+| deploy town | **163.91M** | **218,453 B (21.85 GNOT)** |
+| 24 h Settle, full crew (3) | **25.77M** | 100 B |
+
+- Town deploy used 163,906,300 gas / 218,453 bytes. Still under 200M used (was 144.7M / 205,386 B after Task 19). Full deploy deposit ≈ 30.8 GNOT. Keep town `-gas-wanted` at least **200M**.
+- Full-crew 24 h Settle used 25,765,250 gas (was 25.08M after Task 18 ScoreGen fix). Still under the **27M** gameplay guard by about 1.23M. Largest gameplay tx unchanged in kind.
+- `gnokey query vm/qrender` returned valid JSON for `api/town`, `api/tavern/<addr>`, `api/villager/1`, `api/villagers/0/10`, `api/crew/<addr>`, `api/listings/0/10`, `api/top`, `api/topfarms`, `api/season`, and `{"error":"..."}` for unknown paths. (A first season helper briefly emitted double braces; fixed before commit; covered by `TestAPIListingsTopSeason`.)
+- Raw log: `.superpowers/sdd/2026-11-23-tavern-town-realms/json-api-gas.txt` (local only).
+
+**Controller note:** town deploy gas rose ~19M and storage ~13 KB from the JSON helpers. Still under 200M used. Settle rose ~0.68M vs 25.08M baseline; still under 27M. No settle logic was changed — the bump is packaging/code-size overhead on the same call path.
