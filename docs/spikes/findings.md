@@ -330,3 +330,25 @@ Deploy: townmath 36.44M gas / 49,890 B; town 86.95M gas / 126,625 B (12.7 GNOT d
 
 ### Villagers realm (v3 Task 16, local gnodev v1.8.0, throwaway keys, helper realm standing in for the town)
 Deploy villagers 29.75M gas / 38,883 B (3.89 GNOT; 60M gas-wanted is enough). SetTown 3.73M / 87 B (once only). MintFor 8.5M for the first mint rising to about 15M at 18-20 villagers (gas grows with tree depth); storage per mint about 6.0 KB (about 2.03 KB GRC721 ledger entry + about 3.96 KB villager record) = about 0.6 GNOT deposit per villager, paid by the signer of the tx that mints (the shop buyer once the shop exists). ApplyRound/ApplyDayOff about 6.0-6.3M with 0 bytes on repeats. TransferFrom 7.9M / 33 B; Approve 6.7M / 1,067 B; approved TransferFrom 8.58M / -3,096 B. A full deploy now totals townmath 36.4M + villagers 29.8M + town about 88M gas and about 21.6 GNOT of deposit (townmath 4.99 + villagers 3.89 + town about 12.8).
+
+### Villagers crew (v3 Task 17, local gnodev v1.8.0, throwaway keys, 10 s per game hour)
+
+Real town + villagers (not a helper). Pubs created at game hour 0; settled at hour 30, so both settles are the 24-hour catch-up cap. No-crew settle ran first. Full crew is 3 villagers, none resting (a day off was measured, then that villager was unassigned and assigned again so the rest was cleared). One of the three had one BuyRound.
+
+| call | gas | storage |
+|---|---|---|
+| deploy townmath | 36.44M | 49,890 B (4.99 GNOT) |
+| deploy villagers | 30.85M | 39,796 B (3.98 GNOT) |
+| deploy town | 105.77M | 144,998 B (14.50 GNOT) |
+| SetTown | 3.90M | 87 B |
+| MintVillager (1st / 2nd / 3rd) | 11.35M / 12.03M / 13.02M | 5,050 / 5,932 / 5,932 B |
+| AssignVillager (1st / 2nd) | 13.99M / 13.93M | 1,172 / 2,081 B |
+| BuyRound | 15.09M | 21 B |
+| DayOff | 15.65M | 40 B |
+| UnassignVillager | 10.77M | -2,055 B (refund) |
+| 24 h Settle, no crew | 17.45M | 130 B |
+| 24 h Settle, full crew (3) | 24.31M | 76 B |
+
+- Full deploy deposit is about 23.5 GNOT (townmath 4.99 + villagers 3.98 + town 14.50). Town needs at least 120M gas-wanted (105.8M used). The 25M gameplay guard still holds: the full-crew 24 h settle is 24.31M, about 0.69M under the line. That is the new largest gameplay tx.
+- Crew adds about 6.86M gas to a 24 h settle versus the same settle with an empty crew.
+- A second large `addpkg` from the same account failed CheckTx with "signature verification failed" on this gnodev. A bank send and a tiny second package did not. Each package was deployed by its own throwaway key at sequence 0. Not an Onyx measurement.
