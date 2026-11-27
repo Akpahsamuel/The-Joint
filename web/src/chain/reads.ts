@@ -41,6 +41,9 @@ export type TavernJson = {
   crop?: number;
   plots?: number;
   hasNeon?: boolean;
+  dormant?: boolean;
+  hasBarmaid?: boolean;
+  rep?: number;
   hasFloor?: boolean;
   tfBought?: number;
   tfSold?: number;

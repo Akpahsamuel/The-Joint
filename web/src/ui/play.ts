@@ -118,11 +118,7 @@ export function renderPlay(
       snapshot.owned = total > 0 ? await reads.villagers(start, 50) : head;
       snapshot.offline = !snapshot.town;
       store.setTownSnapshot(snapshot.town);
-      stage?.update({
-        town: snapshot.town,
-        crew: snapshot.crew,
-        villagers: snapshot.villagers ?? [],
-      });
+      stage?.update(stageData());
     } catch {
       snapshot.offline = true;
     }
@@ -131,25 +127,34 @@ export function renderPlay(
     paint();
   };
 
-  const paint = () => {
+  const clockLine = (): string => {
+    const t = snapshot.town;
+    if (!t || t.error) return 'Town offline';
+    const hh = String(((t.hour % 24) + 24) % 24).padStart(2, '0');
+    return `Day ${t.day + 1}, ${hh}:00`;
+  };
+
+  const goldLine = (): string => {
+    const t = snapshot.tavern;
+    if (!t || t.error) return '';
+    return `${(t.goldCg / 100).toFixed(2)} gold`;
+  };
+
+  let mounted = false;
+  const mount = () => {
     const s = session();
     if (!s) return;
-    if (tab === 'settings') {
-      stage?.dispose();
-      stage = null;
-      renderSettings(root, client, () => {
-        tab = 'business';
-        paint();
-      }, onLoggedOut);
-      return;
-    }
-
     root.innerHTML = `
-      <main class="shell play">
-        <header class="play-head">
-          <h1 class="brand small">${escapeHtml(copy.brand)}</h1>
-          <p class="handle">@${escapeHtml(s.handle)}</p>
-          <nav class="tabs" aria-label="Play">
+      <main class="room">
+        <div class="scene" id="stage" role="img" aria-label="Your joint on the street at night"></div>
+        <header class="topbar">
+          <h1 class="brand-sign">${escapeHtml(copy.brand)}</h1>
+          <p class="clock" id="clock"></p>
+          <p class="purse" id="purse"></p>
+        </header>
+        <aside class="counter" aria-label="Your joint">
+          <p class="who">@${escapeHtml(s.handle)}</p>
+          <nav class="plates" aria-label="Play">
             ${tabBtn('business', copy.myBusiness)}
             ${tabBtn('market', copy.market)}
             ${tabBtn('crew', copy.crew)}
@@ -157,42 +162,68 @@ export function renderPlay(
             ${tabBtn('shop', copy.shop)}
             ${tabBtn('settings', copy.settings)}
           </nav>
-        </header>
-        <div class="stage-frame" id="stage" role="img" aria-label="Town stage"></div>
-        <div class="portrait-hint">Rotate your phone for the town stage.</div>
-        <section class="panel" id="panel">${panelHtml(tab, s.address, snapshot)}</section>
-        <p class="honesty">${escapeHtml(copy.honesty)}</p>
-        <p class="status" id="status" data-kind="" aria-live="polite">${escapeHtml(store.get().status)}</p>
+          <section class="panel" id="panel"></section>
+          <p class="status" id="status" data-kind="" aria-live="polite">${escapeHtml(store.get().status)}</p>
+          <p class="honesty">${escapeHtml(copy.honesty)}</p>
+        </aside>
+        <div class="portrait-hint">Turn your phone sideways to see the street.</div>
       </main>`;
-
-    const stageEl = root.querySelector('#stage') as HTMLElement;
-    const data = {
-      town: snapshot.town ?? null,
-      crew: snapshot.crew ?? null,
-      villagers: snapshot.villagers ?? [],
-    };
-    if (stage) {
-      stage.dispose();
-      stage = null;
-    }
-    if (!stageLoading) {
-      stageLoading = true;
-      void import('../stage/tavern').then(({ TavernStage }) => {
-        stageLoading = false;
-        if (!root.contains(stageEl)) return;
-        stage = new TavernStage(stageEl);
-        stage.update(data);
-      });
-    }
-
     root.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         tab = (btn as HTMLElement).dataset.tab as Tab;
         paint();
       });
     });
+    const stageEl = root.querySelector('#stage') as HTMLElement;
+    if (!stageLoading) {
+      stageLoading = true;
+      void import('../stage/tavern').then(({ TavernStage }) => {
+        stageLoading = false;
+        if (!root.contains(stageEl)) return;
+        stage?.dispose();
+        stage = new TavernStage(stageEl);
+        stage.update(stageData());
+      });
+    }
+    mounted = true;
+  };
 
-    root.querySelector('#btn-copy-addr')?.addEventListener('click', async () => {
+  const stageData = () => ({
+    town: snapshot.town ?? null,
+    tavern: snapshot.tavern ?? null,
+    crew: snapshot.crew ?? null,
+    villagers: snapshot.villagers ?? [],
+  });
+
+  const paint = () => {
+    const s = session();
+    if (!s) return;
+    if (!mounted || !root.querySelector('#panel')) {
+      mounted = false;
+      mount();
+    }
+    (root.querySelector('#clock') as HTMLElement).textContent = clockLine();
+    (root.querySelector('#purse') as HTMLElement).textContent = goldLine();
+    root.querySelectorAll('[data-tab]').forEach((btn) => {
+      const on = (btn as HTMLElement).dataset.tab === tab;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-current', on ? 'page' : 'false');
+    });
+    const panel = root.querySelector('#panel') as HTMLElement;
+    if (tab === 'settings') {
+      renderSettings(panel, client, () => {
+        tab = 'business';
+        paint();
+      }, () => {
+        stage?.dispose();
+        stage = null;
+        onLoggedOut();
+      });
+      return;
+    }
+    panel.innerHTML = panelHtml(tab, s.address, snapshot);
+
+    panel.querySelector('#btn-copy-addr')?.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(s.address);
         setStatus(copy.addressCopied, 'ok');
@@ -201,7 +232,7 @@ export function renderPlay(
       }
     });
 
-    bindActions(root, withTx, setStatus, snapshot, {
+    bindActions(panel, withTx, setStatus, snapshot, {
       offset: () => listingsOffset,
       set: (n) => {
         listingsOffset = n;
@@ -217,7 +248,7 @@ export function renderPlay(
 }
 
 function tabBtn(id: Tab, label: string): string {
-  return `<button type="button" class="secondary" data-tab="${id}">${escapeHtml(label)}</button>`;
+  return `<button type="button" class="plate" data-tab="${id}">${escapeHtml(label)}</button>`;
 }
 
 function panelHtml(tab: Tab, address: string, snapshot: Snapshot): string {

@@ -30,50 +30,78 @@ function field(name: string, label: string, value: string, snapshot: PanelSnapsh
 
 export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine: string, offline: string): string {
   const t = snapshot.tavern;
-  const role = t && !t.error ? t.role : '';
-  const body =
-    t && !t.error
-      ? `<dl class="stats">
-          <div><dt>Name</dt><dd>${escapeHtml(t.name)}</dd></div>
-          <div><dt>Role</dt><dd>${escapeHtml(t.role)}</dd></div>
-          <div><dt>Gold</dt><dd>${t.goldCg} cg</dd></div>
-          <div><dt>Price</dt><dd>${t.priceCg} cg</dd></div>
-          <div><dt>Stock</dt><dd>${t.stock}</dd></div>
-          <div><dt>Crop</dt><dd>${t.crop === 1 ? 'hops' : 'grain'}</dd></div>
-          <div><dt>Town Farm bps</dt><dd>${t.townFarmSellBps ?? '—'}</dd></div>
-          <div><dt>Today</dt><dd>${t.profitTodayCg} cg</dd></div>
+  const has = !!t && !t.error;
+  const role = has ? t!.role : '';
+  const isFarm = role === 'farm';
+  const ledger = has
+    ? `<div class="ledger">
+        <p class="ledger-name">${escapeHtml(t!.name)}<span>${isFarm ? 'farm' : 'joint'}${t!.dormant ? ', closed for now' : ''}</span></p>
+        <dl>
+          <div><dt>Gold</dt><dd>${(t!.goldCg / 100).toFixed(2)}</dd></div>
+          <div><dt>Made today</dt><dd>${(t!.profitTodayCg / 100).toFixed(2)}</dd></div>
+          ${isFarm
+            ? `<div><dt>Growing</dt><dd>${t!.crop === 1 ? 'hops' : 'grain'}</dd></div>
+               <div><dt>In store</dt><dd>${t!.stock}</dd></div>`
+            : `<div><dt>Drink price</dt><dd>${(t!.priceCg / 100).toFixed(2)}</dd></div>
+               <div><dt>Ale in the cellar</dt><dd>${t!.stock}</dd></div>
+               <div><dt>Seats</dt><dd>${t!.seats}</dd></div>`}
         </dl>
-        <p class="hint">${escapeHtml(t.note ?? '')}</p>
-        <p class="hint">Town Farm sell price for this business is ${t.townFarmSellBps ?? 13000} bps of the market price (what a joint pays). Farms sell grain and hops to the Town Farm at 70% of market.</p>`
-      : `<p class="hint">${escapeHtml(t?.error ?? 'No joint on chain yet — open one below.')}</p>`;
-  const farm =
-    role === 'farm'
-      ? `<div class="row">
-          <button type="button" data-action="set-crop" data-crop="0" ${dis(snapshot)}>${escapeHtml(copy.setCropGrain)}</button>
-          <button type="button" data-action="set-crop" data-crop="1" ${dis(snapshot)}>${escapeHtml(copy.setCropHops)}</button>
+      </div>`
+    : `<div class="empty-lot">
+        <p class="empty-title">Your spot on the street is empty.</p>
+        <p class="hint">${escapeHtml(t?.error && !/no business|not found/i.test(t.error) ? t.error : 'Open a joint to sell drinks, or start a farm to grow grain and hops for the joints.')}</p>
+      </div>`;
+  const farm = isFarm
+    ? `<div class="group">
+        <p class="group-title">Crop</p>
+        <div class="row">
+          <button type="button" class="ghost" data-action="set-crop" data-crop="0" ${dis(snapshot)}>${escapeHtml(copy.setCropGrain)}</button>
+          <button type="button" class="ghost" data-action="set-crop" data-crop="1" ${dis(snapshot)}>${escapeHtml(copy.setCropHops)}</button>
         </div>
+        <p class="group-title">Sell to the Town Farm (70% of market)</p>
         <div class="row">
           ${field('sell-qty', copy.qty, '1', snapshot)}
           <button type="button" data-action="sell-good" data-good="1" ${dis(snapshot)}>${escapeHtml(copy.sellGrain)}</button>
           <button type="button" data-action="sell-good" data-good="2" ${dis(snapshot)}>${escapeHtml(copy.sellHops)}</button>
-        </div>`
-      : '';
+        </div>
+      </div>`
+    : '';
+  const open = !has
+    ? `<div class="row big">
+        <button type="button" data-action="create-pub" ${dis(snapshot)}>${escapeHtml(copy.createPub)}</button>
+        <button type="button" class="ghost" data-action="create-farm" ${dis(snapshot)}>${escapeHtml(copy.createFarm)}</button>
+      </div>`
+    : `<div class="row hidden-actions">
+        <button type="button" data-action="create-pub" ${dis(snapshot)}>${escapeHtml(copy.createPub)}</button>
+        <button type="button" data-action="create-farm" ${dis(snapshot)}>${escapeHtml(copy.createFarm)}</button>
+      </div>`;
+  const run = has && !isFarm
+    ? `<div class="group">
+        <p class="group-title">Run the joint</p>
+        <div class="row">
+          <button type="button" data-action="brew" ${dis(snapshot)}>${escapeHtml(copy.brew)}</button>
+          <button type="button" class="ghost" data-action="set-price" ${dis(snapshot)}>${escapeHtml(copy.setPrice)}</button>
+          <button type="button" class="ghost" data-action="hire" ${dis(snapshot)}>${escapeHtml(copy.hire)}</button>
+        </div>
+      </div>`
+    : `<div class="row hidden-actions">
+        <button type="button" data-action="set-price" ${dis(snapshot)}>${escapeHtml(copy.setPrice)}</button>
+        <button type="button" data-action="hire" ${dis(snapshot)}>${escapeHtml(copy.hire)}</button>
+        <button type="button" data-action="brew" ${dis(snapshot)}>${escapeHtml(copy.brew)}</button>
+      </div>`;
   return `
-    <h2>${escapeHtml(copy.myBusiness)}</h2>
+    <h2 class="panel-title">${escapeHtml(copy.myBusiness)}</h2>
     ${offline}
-    <p class="hint" id="drip-status">${escapeHtml(dripLine)}</p>
-    <p class="mono">${escapeHtml(address)}</p>
-    ${body}
+    ${ledger}
+    ${open}
+    ${run}
     ${farm}
     <div class="row">
-      <button type="button" data-action="create-pub" ${dis(snapshot)}>${escapeHtml(copy.createPub)}</button>
-      <button type="button" data-action="create-farm" ${dis(snapshot)}>${escapeHtml(copy.createFarm)}</button>
-      <button type="button" data-action="set-price" ${dis(snapshot)}>${escapeHtml(copy.setPrice)}</button>
-      <button type="button" data-action="hire" ${dis(snapshot)}>${escapeHtml(copy.hire)}</button>
-      <button type="button" data-action="brew" ${dis(snapshot)}>${escapeHtml(copy.brew)}</button>
-      <button type="button" data-action="settle" ${dis(snapshot)}>${escapeHtml(copy.settleNow)}</button>
+      <button type="button" class="ghost" data-action="settle" ${dis(snapshot)}>${escapeHtml(copy.settleNow)}</button>
+      <span class="hint">${escapeHtml(copy.settleHint)}</span>
     </div>
-    <p class="hint">${escapeHtml(copy.settleHint)}</p>`;
+    <p class="fine" id="drip-status">${escapeHtml(dripLine)}</p>
+    <p class="fine mono">${escapeHtml(address)}</p>`;
 }
 
 export function marketPanel(snapshot: PanelSnapshot, offline: string): string {
@@ -81,7 +109,7 @@ export function marketPanel(snapshot: PanelSnapshot, offline: string): string {
   const rows = goods
     .map(
       (g) =>
-        `<li>${escapeHtml(g.name)}: ${g.price} cg, supply ${g.supply}</li>`,
+        `<tr><th scope="row">${escapeHtml(g.name)}</th><td>${(g.price / 100).toFixed(2)}</td><td>${g.supply}</td></tr>`,
     )
     .join('');
   const listings = snapshot.listings?.listings ?? [];
@@ -94,18 +122,21 @@ export function marketPanel(snapshot: PanelSnapshot, offline: string): string {
   const off = snapshot.listingsOffset ?? 0;
   const total = snapshot.listings?.total ?? 0;
   return `
-    <h2>${escapeHtml(copy.market)}</h2>
+    <h2 class="panel-title">${escapeHtml(copy.market)}</h2>
     ${offline}
-    <ul class="market-board" id="market-board">${rows || '<li>Market prices unavailable.</li>'}</ul>
+    <table class="chalk" id="market-board">
+      <thead><tr><th scope="col">Good</th><th scope="col">Price (gold)</th><th scope="col">In town</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="3">Prices not loaded yet.</td></tr>'}</tbody>
+    </table>
     <p class="hint">Town Farm buys and sales are grain and hops, 1 to 100 units.</p>
     <div class="row">
       ${field('buy-qty', copy.qty, '1', snapshot)}
       <button type="button" data-action="buy-good" data-good="1" ${dis(snapshot)}>${escapeHtml(copy.buyGrain)}</button>
       <button type="button" data-action="buy-good" data-good="2" ${dis(snapshot)}>${escapeHtml(copy.buyHops)}</button>
     </div>
-    <h3>Player listings</h3>
+    <h3 class="group-title">From other players</h3>
     <p class="hint" id="listings-page">Showing ${off}–${off + (snapshot.listings?.listings.length ?? 0)} of ${total}</p>
-    <ul>${listHtml || '<li>No open listings on this page.</li>'}</ul>
+    <ul class="list">${listHtml || '<li>Nobody is selling right now.</li>'}</ul>
     <div class="row">
       <button type="button" data-action="listings-prev" ${dis(snapshot)}>${escapeHtml(copy.listingsPrev)}</button>
       <button type="button" data-action="listings-next" ${dis(snapshot)}>${escapeHtml(copy.listingsNext)}</button>
@@ -132,18 +163,18 @@ export function crewPanel(snapshot: PanelSnapshot, offline: string): string {
       const needs = v.needs
         ? `thirst ${v.needs.thirst}, fun ${v.needs.fun}, energy ${v.needs.energy}`
         : 'needs unavailable';
-      return `<li id="crew-${escapeHtml(v.id)}">${escapeHtml(v.id)}: ${escapeHtml(v.moodName ?? 'mood unknown')} (${escapeHtml(needs)})</li>`;
+      return `<li class="villager" id="crew-${escapeHtml(v.id)}"><strong>#${escapeHtml(v.id)}</strong> ${escapeHtml(v.jobName ?? 'villager')}, ${escapeHtml(v.moodName ?? 'mood unknown')}<span class="hint">${escapeHtml(needs)}</span></li>`;
     })
     .join('');
   const minted = snapshot.minted && !snapshot.minted.error
     ? `<p id="minted-villager">Minted villager ${escapeHtml(snapshot.minted.id)} (${escapeHtml(snapshot.minted.moodName ?? 'mood updating')}).</p>`
     : '<p id="minted-villager" class="hint">No pack villager yet.</p>';
   return `
-    <h2>${escapeHtml(copy.crew)}</h2>
+    <h2 class="panel-title">${escapeHtml(copy.crew)}</h2>
     ${offline}
     ${minted}
-    <p class="hint">Crew slots: ${crew.map((id) => (id ? escapeHtml(id) : 'empty')).join(', ') || 'empty'}</p>
-    <ul>${details || '<li>No crew needs loaded.</li>'}</ul>
+    <p class="hint">Behind the counter: ${crew.filter(Boolean).length} of 3 places taken.</p>
+    <ul class="list">${details || '<li>No crew yet. Buy a villager pack in the shop, then assign them here.</li>'}</ul>
     <div class="row">
       ${field('villager-id', copy.villagerId, snapshot.minted?.id ?? '', snapshot)}
       <button type="button" data-action="assign-villager" ${dis(snapshot)}>${escapeHtml(copy.assignVillager)}</button>
@@ -166,9 +197,11 @@ export function seasonPanel(address: string, snapshot: PanelSnapshot, offline: s
        <button type="button" data-action="claim-prize" ${dis(snapshot)}>${escapeHtml(copy.claimPrize)}</button>`
     : `<p class="hint">Prize claims open after the season is frozen.</p>`;
   return `
-    <h2>${escapeHtml(copy.season)}</h2>
+    <h2 class="panel-title">${escapeHtml(copy.season)}</h2>
     ${offline}
-    <pre class="snapshot">${escapeHtml(JSON.stringify({ season: snapshot.season, top: snapshot.top, topFarms: snapshot.topFarms }, null, 2))}</pre>
+    ${seasonSummary(snapshot)}
+    ${boardTable('Top joints', snapshot.top, address)}
+    ${boardTable('Top farms', snapshot.topFarms, address)}
     ${claim}`;
 }
 
@@ -177,16 +210,40 @@ export function shopPanel(address: string, snapshot: PanelSnapshot): string {
   const price = (item: ShopItem) => shopPriceUgnot(shop, item);
   const bal = snapshot.drip?.balanceUgnot;
   return `
-    <h2>${escapeHtml(copy.shop)}</h2>
+    <h2 class="panel-title">${escapeHtml(copy.shop)}</h2>
     <p class="honesty">${escapeHtml(copy.shopFundingNote)}</p>
     <p class="honesty">${escapeHtml(copy.honesty)}</p>
     <p class="mono" id="shop-addr">${escapeHtml(address)}</p>
     <button type="button" id="btn-copy-addr">${escapeHtml(copy.copyAddress)}</button>
     <p class="hint" id="gnot-balance">Balance: ${bal === undefined ? 'unknown' : bal} ugnot</p>
-    <div class="row">
+    <div class="row items">
       <button type="button" data-action="buy-item" data-item="neon" ${dis(snapshot)}>${escapeHtml(copy.buyNeon)} (${price('neon')} ugnot)</button>
       <button type="button" data-action="buy-item" data-item="floor" ${dis(snapshot)}>${escapeHtml(copy.buyFloor)} (${price('floor')} ugnot)</button>
       <button type="button" data-action="buy-item" data-item="pack" ${dis(snapshot)}>${escapeHtml(copy.buyPack)} (${price('pack')} ugnot)</button>
     </div>
     ${snapshot.minted && !snapshot.minted.error ? `<p id="minted-villager">Minted villager ${escapeHtml(snapshot.minted.id)} (${escapeHtml(snapshot.minted.moodName ?? 'mood updating')}).</p>` : ''}`;
+}
+
+function short(addr: string): string {
+  return addr.length > 14 ? `${addr.slice(0, 7)}…${addr.slice(-4)}` : addr;
+}
+
+function seasonSummary(snapshot: PanelSnapshot): string {
+  const se = snapshot.season;
+  if (!se || se.error) return '<p class="hint">Season not loaded yet.</p>';
+  const state = se.frozen || se.state === 'frozen' ? 'Final scores are in.' : se.state === 'active' ? 'Season running.' : 'No season running.';
+  return `<div class="ledger"><dl>
+      <div><dt>Season</dt><dd>${se.number}</dd></div>
+      <div><dt>Pot (GNOT)</dt><dd>${(se.potUgnot / 1_000_000).toFixed(2)}</dd></div>
+    </dl><p class="hint">${escapeHtml(state)}</p></div>`;
+}
+
+function boardTable(title: string, board: PanelSnapshot['top'], address: string): string {
+  const rows = (board?.entries ?? [])
+    .slice(0, 10)
+    .map((e) => `<tr class="${e.owner === address ? 'me' : ''}"><td>${e.rank}</td><td>${escapeHtml(e.owner === address ? 'You' : short(e.owner))}</td><td>${e.score}</td></tr>`)
+    .join('');
+  return `<h3 class="group-title">${escapeHtml(title)}</h3>
+    <table class="chalk"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Score</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="3">Nobody on the board yet.</td></tr>'}</tbody></table>`;
 }

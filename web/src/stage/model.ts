@@ -1,0 +1,103 @@
+import type { CrewJson, TavernJson, TownJson, VillagerJson } from '../chain/reads';
+
+export type StageData = {
+  town: TownJson | null;
+  tavern?: TavernJson | null;
+  crew: CrewJson | null;
+  villagers: (VillagerJson | null)[];
+};
+
+export type CrewFigure = { id: string; mood: string; bubble: string | null };
+
+/** Everything the 3D street draws, derived only from real chain reads. */
+export type SceneModel = {
+  hour: number;
+  night: boolean;
+  dusk: boolean;
+  /** Text painted on the signboard. */
+  sign: string;
+  /** True when this player has a joint (or, without a player, when the town has any joint). */
+  open: boolean;
+  dormant: boolean;
+  seats: number;
+  /** Customers drawn on the chairs: drinks sold today / 3, capped by the seats (0 when unknown). */
+  customers: number;
+  /** Chalkboard lines: "ale 600" etc. Empty when the market is unknown. */
+  prices: { name: string; price: number }[];
+  /** 0..1 fill of the tip jar: the season pot on a log scale (0 when empty). */
+  potFill: number;
+  potGnot: number;
+  /** Event banner text, or null on a normal day. */
+  event: string | null;
+  crew: CrewFigure[];
+  neon: boolean;
+  /** True when no town data could be read: the scene shows an empty, unlit street. */
+  noData: boolean;
+};
+
+const DRINKS_PER_CUSTOMER = 3;
+
+export function isNight(hour: number): boolean {
+  return hour >= 19 || hour < 6;
+}
+
+export function isDusk(hour: number): boolean {
+  return (hour >= 17 && hour < 19) || (hour >= 6 && hour < 7);
+}
+
+/** Lowest need below the threshold becomes the bubble text, else null. */
+export function needBubble(v: VillagerJson | null | undefined): string | null {
+  const n = v?.needs;
+  if (!n) return null;
+  const entries: [string, number][] = [
+    ['thirsty', n.thirst],
+    ['bored', n.fun],
+    ['tired', n.energy],
+  ];
+  entries.sort((a, b) => a[1] - b[1]);
+  const [name, val] = entries[0]!;
+  return val <= 400 ? name : null;
+}
+
+export function sceneModel(d: StageData): SceneModel {
+  const town = d.town && !d.town.error ? d.town : null;
+  const tav = d.tavern && !d.tavern.error ? d.tavern : null;
+  const hour = town ? ((town.hour % 24) + 24) % 24 : 21;
+  const isJoint = !!tav && tav.role !== 'farm';
+  const seats = isJoint ? Math.max(0, tav!.seats ?? 0) : 6;
+  let customers = 0;
+  if (isJoint && tav!.priceCg > 0 && tav!.profitTodayCg > 0) {
+    customers = Math.min(seats, Math.floor(tav!.profitTodayCg / tav!.priceCg / DRINKS_PER_CUSTOMER));
+  } else if (!tav && town) {
+    customers = Math.min(seats, town.pubs);
+  }
+  const dormant = isJoint && !!tav!.dormant;
+  if (dormant) customers = 0;
+  const potUgnot = town?.season?.potUgnot ?? town?.potUgnot ?? 0;
+  const potGnot = potUgnot / 1_000_000;
+  const potFill = potUgnot <= 0 ? 0 : Math.min(1, Math.log10(1 + potGnot) / 3);
+  const eventName = town?.event && town.event.kind !== 0 ? town.event.name : null;
+  const crew: CrewFigure[] = (d.crew?.crew ?? [])
+    .map((id, i) => ({ id, v: d.villagers[i] ?? null }))
+    .filter((c) => !!c.id)
+    .map((c) => ({ id: c.id, mood: c.v?.moodName ?? 'calm', bubble: needBubble(c.v) }));
+  let sign = 'The Joint';
+  if (tav) sign = tav.role === 'farm' ? `${tav.name} farm` : tav.name;
+  return {
+    hour,
+    night: isNight(hour),
+    dusk: isDusk(hour),
+    sign,
+    open: isJoint ? !dormant : !tav && !!town && town.pubs > 0,
+    dormant,
+    seats,
+    customers,
+    prices: (town?.market ?? []).map((m) => ({ name: m.name, price: m.price })),
+    potFill,
+    potGnot,
+    event: eventName,
+    crew,
+    neon: !!tav?.hasNeon,
+    noData: !town,
+  };
+}

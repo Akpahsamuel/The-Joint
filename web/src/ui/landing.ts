@@ -4,6 +4,10 @@ import type { AccountClient } from '../account/types';
 import { passwordStrength } from '../keys/password';
 import { handleError, normalizeHandle } from '../keys/handle';
 import { loginWithPassword, signupWithPassword } from '../account/session';
+import { TownReads } from '../chain/reads';
+import { createProvider } from '../chain/provider';
+import { config } from '../config';
+import type { TavernStage } from '../stage/tavern';
 
 export type LandingHandlers = {
   onAuthenticated: () => void;
@@ -12,14 +16,51 @@ export type LandingHandlers = {
 
 type Mode = 'home' | 'signup' | 'login' | 'forgot';
 
-export function renderLanding(root: HTMLElement, client: AccountClient, h: LandingHandlers): void {
+export function renderLanding(root: HTMLElement, client: AccountClient, handlers: LandingHandlers): void {
   let mode: Mode = 'home';
   let handleTimer: ReturnType<typeof setTimeout> | null = null;
+  let stage: TavernStage | null = null;
+  let alive = true;
+  const leave = () => {
+    alive = false;
+    stage?.dispose();
+    stage = null;
+  };
+  const h: LandingHandlers = {
+    onAuthenticated: () => {
+      leave();
+      handlers.onAuthenticated();
+    },
+    onSpectator: () => {
+      leave();
+      handlers.onSpectator();
+    },
+  };
+  root.innerHTML = `
+    <main class="room landing">
+      <div class="scene" id="stage" role="img" aria-label="The street at night"></div>
+      <section class="door" id="door"></section>
+      <div class="portrait-hint">Turn your phone sideways to see the street.</div>
+    </main>`;
+  const stageEl = root.querySelector('#stage') as HTMLElement;
+  void import('../stage/tavern').then(async ({ TavernStage }) => {
+    if (!alive) return;
+    stage = new TavernStage(stageEl);
+    stage.update({ town: null, crew: null, villagers: [] });
+    try {
+      const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
+      const town = await reads.town();
+      if (alive) stage?.update({ town, crew: null, villagers: [] });
+    } catch {
+      /* the street stays unlit when the town cannot be read */
+    }
+  });
+  const door = root.querySelector('#door') as HTMLElement;
 
   const paint = () => {
     if (mode === 'home') {
-      root.innerHTML = `
-        <main class="shell">
+      door.innerHTML = `
+        <div class="board home">
           <h1 class="brand">${escapeHtml(copy.brand)}</h1>
           <p class="lede">${escapeHtml(copy.tagline)}</p>
           <p class="honesty">${escapeHtml(copy.honesty)}</p>
@@ -30,28 +71,27 @@ export function renderLanding(root: HTMLElement, client: AccountClient, h: Landi
             <button type="button" id="btn-spectator" class="secondary">${escapeHtml(copy.spectator)}</button>
           </div>
           <p class="status" id="status" aria-live="polite"></p>
-          <div class="portrait-hint">Rotate your phone for the town stage.</div>
-        </main>`;
-      root.querySelector('#btn-google')!.addEventListener('click', () => {
+        </div>`;
+      door.querySelector('#btn-google')!.addEventListener('click', () => {
         // Full-page redirect; no Google JavaScript.
         // PROVISIONAL(19c)
         window.location.assign(client.googleStartUrl());
       });
-      root.querySelector('#btn-username')!.addEventListener('click', () => {
+      door.querySelector('#btn-username')!.addEventListener('click', () => {
         mode = 'signup';
         paint();
       });
-      root.querySelector('#btn-login')!.addEventListener('click', () => {
+      door.querySelector('#btn-login')!.addEventListener('click', () => {
         mode = 'login';
         paint();
       });
-      root.querySelector('#btn-spectator')!.addEventListener('click', h.onSpectator);
+      door.querySelector('#btn-spectator')!.addEventListener('click', h.onSpectator);
       return;
     }
 
     if (mode === 'forgot') {
-      root.innerHTML = `
-        <main class="shell narrow">
+      door.innerHTML = `
+        <div class="board">
           <h1 class="brand">${escapeHtml(copy.brand)}</h1>
           <h2>${escapeHtml(copy.forgotPassword)}</h2>
           <form id="form" class="form">
@@ -64,16 +104,16 @@ export function renderLanding(root: HTMLElement, client: AccountClient, h: Landi
             </div>
           </form>
           <p class="status" id="status" aria-live="polite"></p>
-        </main>`;
-      root.querySelector('#btn-back')!.addEventListener('click', () => {
+        </div>`;
+      door.querySelector('#btn-back')!.addEventListener('click', () => {
         mode = 'login';
         paint();
       });
-      root.querySelector('#form')!.addEventListener('submit', async (ev) => {
+      door.querySelector('#form')!.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const fd = new FormData(ev.target as HTMLFormElement);
         const email = String(fd.get('email') ?? '');
-        const status = root.querySelector('#status') as HTMLElement;
+        const status = door.querySelector('#status') as HTMLElement;
         status.textContent = copy.loading;
         try {
           // PROVISIONAL(19c)
@@ -87,8 +127,8 @@ export function renderLanding(root: HTMLElement, client: AccountClient, h: Landi
     }
 
     const isSignup = mode === 'signup';
-    root.innerHTML = `
-      <main class="shell narrow">
+    door.innerHTML = `
+      <div class="board">
         <h1 class="brand">${escapeHtml(copy.brand)}</h1>
         <h2>${escapeHtml(isSignup ? copy.playUsername : copy.login)}</h2>
         <p class="honesty">${escapeHtml(copy.honesty)}</p>
@@ -117,13 +157,13 @@ export function renderLanding(root: HTMLElement, client: AccountClient, h: Landi
           ${!isSignup ? `<button type="button" class="linkish" id="btn-forgot">${escapeHtml(copy.forgotPassword)}</button>` : ''}
         </form>
         <p class="status" id="status" aria-live="polite"></p>
-      </main>`;
+      </div>`;
 
-    root.querySelector('#btn-back')!.addEventListener('click', () => {
+    door.querySelector('#btn-back')!.addEventListener('click', () => {
       mode = 'home';
       paint();
     });
-    const forgot = root.querySelector('#btn-forgot');
+    const forgot = door.querySelector('#btn-forgot');
     if (forgot) {
       forgot.addEventListener('click', () => {
         mode = 'forgot';
@@ -132,10 +172,10 @@ export function renderLanding(root: HTMLElement, client: AccountClient, h: Landi
     }
 
     if (isSignup) {
-      const handleInput = root.querySelector('input[name="handle"]') as HTMLInputElement;
-      const handleStatus = root.querySelector('#handle-status') as HTMLElement;
-      const pwInput = root.querySelector('input[name="password"]') as HTMLInputElement;
-      const pwStrength = root.querySelector('#pw-strength') as HTMLElement;
+      const handleInput = door.querySelector('input[name="handle"]') as HTMLInputElement;
+      const handleStatus = door.querySelector('#handle-status') as HTMLElement;
+      const pwInput = door.querySelector('input[name="password"]') as HTMLInputElement;
+      const pwStrength = door.querySelector('#pw-strength') as HTMLElement;
       handleInput.addEventListener('input', () => {
         const err = handleError(handleInput.value);
         if (err) {
@@ -157,10 +197,10 @@ export function renderLanding(root: HTMLElement, client: AccountClient, h: Landi
       });
     }
 
-    root.querySelector('#form')!.addEventListener('submit', async (ev) => {
+    door.querySelector('#form')!.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target as HTMLFormElement);
-      const status = root.querySelector('#status') as HTMLElement;
+      const status = door.querySelector('#status') as HTMLElement;
       status.textContent = copy.loading;
       try {
         if (isSignup) {

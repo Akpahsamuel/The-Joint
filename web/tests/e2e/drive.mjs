@@ -128,8 +128,8 @@ try {
   log('buy-neon → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('[data-action="create-pub"]').waitFor({ timeout: 60_000 });
-  const afterReload = await page.locator('.handle').textContent();
+  await page.locator('[data-tab="business"]').waitFor({ timeout: 60_000 });
+  const afterReload = await page.locator('.who').textContent();
   log('after reload handle: ' + afterReload);
   if (!afterReload?.includes(HANDLE)) throw new Error('vault restore failed');
 
@@ -147,7 +147,7 @@ try {
   await loginSubmit.waitFor({ state: 'visible', timeout: 30_000 });
   await page.waitForTimeout(300);
   await loginSubmit.click({ force: true, timeout: 30_000 });
-  await page.locator('[data-action="create-pub"]').waitFor({ timeout: 60_000 });
+  await page.locator('[data-tab="business"]').waitFor({ timeout: 60_000 });
   log('logged in again');
 
   await page.click('[data-tab="settings"]');

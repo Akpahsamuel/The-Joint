@@ -1,7 +1,7 @@
 /** All player-visible copy in one place (U4 honesty pass). */
 export const copy = {
   brand: 'The Joint',
-  tagline: 'Run a joint in a shared town. No extensions required.',
+  tagline: 'Open a joint on a busy street. Set your price, pour drinks, keep the regulars happy.',
   honesty:
     "Testnet game. Your account is held by The Joint's server. Gold has no cash value. Income is not promised.",
   hostedWarning: 'This page could change. Prefer a dedicated test account.',

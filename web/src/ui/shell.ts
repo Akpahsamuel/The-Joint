@@ -27,16 +27,37 @@ export function mountShell(root: HTMLElement): void {
 
   const showSpectator = () => {
     store.setSpectator(true);
-    store.setStatus('Spectator mode: reads only. No account, no signing.');
     root.innerHTML = `
-      <main class="shell">
-        <h1 class="brand">${escapeHtml(copy.brand)}</h1>
-        <p class="honesty">${escapeHtml(copy.honesty)}</p>
-        <p class="status">${escapeHtml(store.get().status)}</p>
-        <div class="stage-frame">Town (spectator)</div>
-        <button type="button" class="secondary" id="btn-back">${escapeHtml(copy.back)}</button>
+      <main class="room landing">
+        <div class="scene" id="stage" role="img" aria-label="The town, read only"></div>
+        <section class="door"><div class="board">
+          <h1 class="brand">${escapeHtml(copy.brand)}</h1>
+          <p class="lede">You are watching the town. Nothing is signed in this view.</p>
+          <p class="honesty">${escapeHtml(copy.honesty)}</p>
+          <div class="row stack"><button type="button" id="btn-back">${escapeHtml(copy.back)}</button></div>
+        </div></section>
       </main>`;
-    root.querySelector('#btn-back')!.addEventListener('click', showLanding);
+    let stage: { dispose(): void; update(d: unknown): void } | null = null;
+    const stageEl = root.querySelector('#stage') as HTMLElement;
+    void import('../stage/tavern').then(async ({ TavernStage }) => {
+      if (!root.contains(stageEl)) return;
+      const st = new TavernStage(stageEl);
+      stage = st as unknown as typeof stage;
+      st.update({ town: null, crew: null, villagers: [] });
+      try {
+        const { TownReads } = await import('../chain/reads');
+        const { createProvider } = await import('../chain/provider');
+        const { config } = await import('../config');
+        const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
+        st.update({ town: await reads.town(), crew: null, villagers: [] });
+      } catch {
+        /* unlit street when the town cannot be read */
+      }
+    });
+    root.querySelector('#btn-back')!.addEventListener('click', () => {
+      stage?.dispose();
+      showLanding();
+    });
   };
 
   const path = window.location.pathname;
