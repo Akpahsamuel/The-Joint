@@ -172,6 +172,7 @@ VITE_ACCOUNT_URL="http://127.0.0.1:${ACCT_PORT}" \
 VITE_RPC_URL="http://${RPC}" \
 VITE_CHAIN_ID="$CHAINID" \
 VITE_TOWN_PKG="$TOWN_PKG" \
+VITE_VILLAGERS_PKG="gno.land/r/${NS}/villagersv1" \
 	npm run build
 
 echo "--- vite preview ---"

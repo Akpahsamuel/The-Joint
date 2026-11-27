@@ -8,6 +8,7 @@ import { TownReads } from '../chain/reads';
 import { createProvider } from '../chain/provider';
 import { config } from '../config';
 import type { CityStage } from '../city/world';
+import { try3d } from './no3d';
 
 export type LandingHandlers = {
   onAuthenticated: () => void;
@@ -45,7 +46,8 @@ export function renderLanding(root: HTMLElement, client: AccountClient, handlers
   const stageEl = root.querySelector('#stage') as HTMLElement;
   void import('../city/world').then(async ({ CityStage }) => {
     if (!alive) return;
-    stage = new CityStage(stageEl, { walk: false });
+    stage = try3d(stageEl, () => new CityStage(stageEl, { walk: false }));
+    if (!stage) return;
     try {
       const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
       const town = await reads.town();

@@ -1,11 +1,12 @@
-/** Runtime config. Paths are placeholders until Task 20 (scratch deploy). */
+/** Runtime config. Defaults point at the live Onyx deploy; local scripts override them. */
+const LIVE_NS = 'g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3';
 export const config = {
   rpcUrl: (import.meta.env.VITE_RPC_URL as string | undefined) ?? 'https://rpc.onyx.testnets.gno.land:443',
   accountUrl: (import.meta.env.VITE_ACCOUNT_URL as string | undefined) ?? 'http://127.0.0.1:8080',
-  /** Deployed joint realm path. After setns+deploy: gno.land/r/<ns>/jointv1. Local source path is gno.land/r/joint/town. */
-  townPkg: (import.meta.env.VITE_TOWN_PKG as string | undefined) ?? 'gno.land/r/joint/town',
-  /** After deploy: gno.land/r/<ns>/villagersv1. */
-  villagersPkg: (import.meta.env.VITE_VILLAGERS_PKG as string | undefined) ?? 'gno.land/r/joint/villagers',
+  /** Deployed joint realm path (live on Onyx since 2026-11-27). */
+  townPkg: (import.meta.env.VITE_TOWN_PKG as string | undefined) ?? `gno.land/r/${LIVE_NS}/jointv1`,
+  /** Deployed villagers realm path. */
+  villagersPkg: (import.meta.env.VITE_VILLAGERS_PKG as string | undefined) ?? `gno.land/r/${LIVE_NS}/villagersv1`,
   chainId: (import.meta.env.VITE_CHAIN_ID as string | undefined) ?? 'onyx-1',
   /** Gameplay settle gas-wanted (guard from findings). */
   settleGasWanted: 27_000_000n,

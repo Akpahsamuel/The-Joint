@@ -10,6 +10,7 @@ import { renderReset } from './reset';
 import { renderPlay } from './play';
 import { copy } from '../copy/strings';
 import { escapeHtml } from './dom';
+import { try3d } from './no3d';
 
 export function mountShell(root: HTMLElement): void {
   const client = createAccountClient();
@@ -41,7 +42,8 @@ export function mountShell(root: HTMLElement): void {
     const stageEl = root.querySelector('#stage') as HTMLElement;
     void import('../city/world').then(async ({ CityStage }) => {
       if (!root.contains(stageEl)) return;
-      const st = new CityStage(stageEl, { walk: true });
+      const st = try3d(stageEl, () => new CityStage(stageEl, { walk: true }));
+      if (!st) return;
       stage = st;
       stageEl.focus();
       try {

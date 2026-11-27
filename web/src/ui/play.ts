@@ -34,6 +34,7 @@ import {
   type ShopItem,
 } from '../chain/limits';
 import { businessPanel, crewPanel, marketPanel, seasonPanel, shopPanel, type PanelSnapshot } from './panels';
+import { try3d } from './no3d';
 
 type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'settings' | 'visit';
 
@@ -209,8 +210,8 @@ export function renderPlay(
     el.hidden = false;
     void import('../stage/tavern').then(({ TavernStage }) => {
       stage?.dispose();
-      stage = new TavernStage(host);
-      stage.update(stageData());
+      stage = try3d(host, () => new TavernStage(host));
+      stage?.update(stageData());
     });
   };
   const toggleMap = () => {
@@ -318,12 +319,17 @@ export function renderPlay(
         cityLoading = false;
         if (!root.contains(stageEl)) return;
         city?.dispose();
-        city = new CityStage(stageEl, {
-          walk: true,
-          me: s.address,
-          onNear: (p) => showPrompt(p),
-          onEnter: (p) => enter(p),
-        });
+        city = try3d(
+          stageEl,
+          () =>
+            new CityStage(stageEl, {
+              walk: true,
+              me: s.address,
+              onNear: (p) => showPrompt(p),
+              onEnter: (p) => enter(p),
+            }),
+        );
+        if (!city) return;
         city.setTown(snapshot.town ?? null);
         stageEl.focus();
       });

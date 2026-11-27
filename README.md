@@ -27,10 +27,12 @@ Package paths in this repo use the `joint` namespace for local work. On Onyx the
 
 ## Try it
 
-<!-- OWNER: fill after deploy -->
-- **Town on gnoweb:** `<!-- OWNER: fill after deploy — e.g. https://gnoweb…/r/<ns>/jointv1 -->`
-- **Villagers on gnoweb:** `<!-- OWNER: fill after deploy -->`
-- **Adoption example:** `<!-- OWNER: fill after deploy — townexample Render -->`
+Live on the Gno.land Onyx testnet (`onyx-1`).
+
+- **Town on gnoweb:** https://onyx.testnets.gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/jointv1
+- **Villagers on gnoweb:** https://onyx.testnets.gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/villagersv1
+- **Adoption example:** https://onyx.testnets.gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/jointexamplev1
+- **Shared formulas:** https://onyx.testnets.gno.land/p/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/townmath
 - **Web app:** `<!-- OWNER: fill after deploy -->`
 - **Demo video:** `<!-- OWNER: fill after record — DoraHacks / YouTube / etc. -->`
 

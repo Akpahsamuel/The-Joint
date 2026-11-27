@@ -81,6 +81,7 @@ VITE_ACCOUNT_URL="http://localhost:${ACCT_PORT}" \
 VITE_RPC_URL="http://${RPC}" \
 VITE_CHAIN_ID="$CHAINID" \
 VITE_TOWN_PKG="$TOWN_PKG" \
+VITE_VILLAGERS_PKG="gno.land/r/${NS}/villagersv1" \
 	npx vite --host localhost --port "$APP_PORT" --strictPort >"$SCRATCH/vite.log" 2>&1 &
 PIDS="$PIDS $!"
 for i in $(seq 1 60); do
