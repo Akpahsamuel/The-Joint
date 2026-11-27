@@ -22,7 +22,7 @@ Target stills **1920×1080** PNG (or 1280×800 for docs). Keep files small. Stor
 | Clip | Length | Content | Capture |
 | --- | --- | --- | --- |
 | A | 10–15s | Stage + clock ticking (sped-up) | Live preferred |
-| B | 20s | Signup → drip → create pub | Live or local e2e |
+| B | 20s | Signup → drip → create joint | Live or local e2e |
 | C | 15s | Hire + settle | Live |
 | D | 15s | Shop neon + cut to explorer | **Live required** for “real tx” claim |
 | E | 10s | gnoweb Render + townexample | Live |

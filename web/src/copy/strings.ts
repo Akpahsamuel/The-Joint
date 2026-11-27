@@ -1,7 +1,7 @@
 /** All player-visible copy in one place (U4 honesty pass). */
 export const copy = {
   brand: 'The Joint',
-  tagline: 'Run a pub in a shared town. No extensions required.',
+  tagline: 'Run a joint in a shared town. No extensions required.',
   honesty:
     "Testnet game. Your account is held by The Joint's server. Gold has no cash value. Income is not promised.",
   hostedWarning: 'This page could change. Prefer a dedicated test account.',
@@ -45,7 +45,7 @@ export const copy = {
   season: 'Season',
   shop: 'Shop',
   needsBoard: 'Town needs',
-  createPub: 'Open a pub',
+  createPub: 'Open a joint',
   createFarm: 'Start a farm',
   setPrice: 'Set drink price',
   hire: 'Hire staff',
@@ -54,7 +54,7 @@ export const copy = {
   dripFunded: 'Starter drip arrived.',
   dripPending: 'Waiting for starter drip…',
   shopFundingNote:
-    'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3). The starter drip is about 1 GNOT and covers a pub deposit and gas, not shop buys. Send testnet GNOT to your address below. Gold cannot be bought or cashed out. Income is not promised.',
+    'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3). The starter drip is about 1 GNOT and covers a joint deposit and gas, not shop buys. Send testnet GNOT to your address below. Gold cannot be bought or cashed out. Income is not promised.',
   available: 'Available',
   taken: 'Taken',
   strength: 'Strength',

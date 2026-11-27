@@ -207,7 +207,7 @@ function panelHtml(tab: Tab, address: string, snapshot: Snapshot): string {
             <div><dt>Today</dt><dd>${t.profitTodayCg} cg</dd></div>
           </dl>
           <p class="hint">${escapeHtml(t.note ?? '')}</p>`
-        : `<p class="hint">${escapeHtml(t?.error ?? 'No pub on chain yet — open one below.')}</p>`;
+        : `<p class="hint">${escapeHtml(t?.error ?? 'No joint on chain yet — open one below.')}</p>`;
     return `
       <h2>${escapeHtml(copy.myBusiness)}</h2>
       ${offline}

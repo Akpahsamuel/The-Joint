@@ -10,11 +10,11 @@ One page of exact numbers from the realm. Verified against `realm/r/joint/town` 
 
 ## Open a business
 
-- **One** pub **or** farm per address.
+- **One** joint **or** farm per address.
 - **Start gold:** 24 000 centigold (240.00 gold) — `StartGoldCg`.
 - **Default clock:** 60 real seconds per game hour (admin can change).
 
-### Pub start
+### Joint start
 
 | Field | Value |
 | --- | --- |
@@ -31,7 +31,7 @@ One page of exact numbers from the realm. Verified against `realm/r/joint/town` 
 | Grain on hand | 6 |
 | Default crop | grain |
 
-## Prices and brewing (pubs)
+## Prices and brewing (joints)
 
 | Action | Rule |
 | --- | --- |
@@ -57,9 +57,9 @@ Actual prices move with supply (`PriceFromSupply`). Max inventory per good per b
 
 | Direction | Rate |
 | --- | --- |
-| Pub buys from TF | from **130%** of market toward **200%** as *that pub* buys more today (ramp over **120** units; ramp halved on shortage days) |
+| Joint buys from TF | from **130%** of market toward **200%** as *that joint* buys more today (ramp over **120** units; ramp halved on shortage days) |
 | Farm sells to TF | **70%** of market |
-| Per-pub buy cap / day | 120 |
+| Per-joint buy cap / day | 120 |
 | Per-farm sell cap / day | 60 |
 | Global farm→TF / day | 600 |
 | Farm storage cap / good | 120 |
@@ -72,7 +72,7 @@ Gold-only player market. **5%** fee burned on purchase (`ListingFeeBps = 500`).
 ## Villagers and crew
 
 - Buy a **pack** in the shop (3 GNOT) to mint a villager NFT.
-- A pub crew holds up to **3** villagers (`MaxCrew`).
+- A joint crew holds up to **3** villagers (`MaxCrew`).
 - Crew mood/traits affect settle; needs tick with the same lazy time model.
 
 ## Shop (GNOT)
@@ -80,7 +80,7 @@ Gold-only player market. **5%** fee burned on purchase (`ListingFeeBps = 500`).
 | Item | Price | Effect |
 | --- | --- | --- |
 | Neon | **2 GNOT** | décor / shop item |
-| Floor | **5 GNOT** | +3 seats once per pub |
+| Floor | **5 GNOT** | +3 seats once per joint |
 | Pack | **3 GNOT** | mint villager |
 
 Default: **70%** of each payment to the live season pot (`PotBps = 7000`), rest treasury.
@@ -89,7 +89,7 @@ Default: **70%** of each payment to the live season pot (`PotBps = 7000`), rest 
 
 - Admin starts a season (1 minute … 30 days).
 - After end, anyone may **freeze**. Winners **claim** (direct wallet call).
-- Two boards, each top **10**: pubs (season profit / score rules in realm) and farms (**production**, not gold income).
+- Two boards, each top **10**: joints (season profit / score rules in realm) and farms (**production**, not gold income).
 - Rank shares of each board’s pot: **30%, 20%, 14%, 10%, 8%, 6%, 4.5%, 3%, 2.5%, 2%**.
 - If fewer than 10 winners, unpaid ranks’ GNOT **stays in the realm**.
 

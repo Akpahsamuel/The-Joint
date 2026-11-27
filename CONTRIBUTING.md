@@ -2,6 +2,8 @@
 
 Thanks for looking at The Joint. This is a small hackathon codebase; keep changes focused and testable.
 
+Code identifiers keep historical "tavern" naming (CreateTavern, GetTavern, the Tavern struct, api/tavern/... routes, JSON keys like pubs). Player-facing copy says "joint". Deployed realm paths are jointv1 / jointexamplev1 (see scripts/setns.sh).
+
 ## Ground rules
 
 - **No secrets.** Never commit mnemonics, private keys, `ACCOUNT_MASTER_KEY`, funder keys, SMTP/Google secrets, or key files. Do not paste them into issues or chat.

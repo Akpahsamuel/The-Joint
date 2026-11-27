@@ -16,7 +16,7 @@ Assume ~3 calendar days. Adjust if you finish early. Agents do **not** sign Onyx
 | Mid | Deploy with `docs/deploy/RUNBOOK.md`: each step `MODE=simulate` then `broadcast`; wait sequence between packages | 2–3h |
 | Mid | `06-postcheck.sh`; confirm `Admin()` = deployer | 20m |
 | Afternoon | Fund **funder** key (not main wallet); set account-server secrets in host store; deploy server + web HTTPS | 2–3h |
-| Afternoon | Smoke: create pub, settle (≥27M gas), `api/town` Render | 45m |
+| Afternoon | Smoke: create joint, settle (≥27M gas), `api/town` Render | 45m |
 | Evening | Buffer / sleep on any RPC or gas surprise | — |
 
 **Exit criteria:** live town + villagers (+ townexample) on Onyx; web can read chain; drip works for one throwaway signup.

@@ -18,10 +18,10 @@ Record at **1920×1080**. Prefer the live web app + gnoweb after Onyx deploy. If
 | Notifications / Focus mode off; mic levels OK | |
 | Onyx deploy live; README “Try it” links work | |
 | Account server up; drip funder above floor | |
-| Demo accounts funded (pub A/B, farm C/D) — see `scripts/demo/NOTES.md` | |
+| Demo accounts funded (joint A/B, farm C/D) — see `scripts/demo/NOTES.md` | |
 | Admin set `SecondsPerGameHour` to **10** (or keep 10 from demo-data) | |
 | Season started; pot has a visible balance after a neon buy | |
-| Pub A has hire + crew villager; optional day-off already toggled once | |
+| Joint A has hire + crew villager; optional day-off already toggled once | |
 | Block explorer / gnoweb tab ready for shop tx hash | |
 | Fallback: local `E2E_OK` or demo-rehearsal screen recording on disk | |
 
@@ -41,13 +41,13 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 
 ## Shot list
 
-### 0:00–0:10 — Hook (living tavern)
+### 0:00–0:10 — Hook (living joint)
 
 | | |
 | --- | --- |
-| **On screen** | Web app play view: Three.js stage (or 2D fallback), pub name, clock, gold. No slides. |
-| **Clicks** | Already logged in as demo Pub A (`@…`). Tab **My business**. |
-| **Narration** | “This is The Joint — a shared tavern on Gno.land testnet where every pub pulls customers from the same town.” |
+| **On screen** | Web app play view: Three.js stage (or 2D fallback), joint name, clock, gold. No slides. |
+| **Clicks** | Already logged in as demo Joint A (`@…`). Tab **My business**. |
+| **Narration** | “This is The Joint — a shared hangout on Gno.land testnet where every joint pulls customers from the same town.” |
 | **Duration** | 10s |
 
 ### 0:10–0:25 — Idea + honesty
@@ -56,7 +56,7 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 | --- | --- |
 | **On screen** | Same play UI; briefly show the honesty line in the footer. |
 | **Clicks** | None (or scroll to show “Gold has no cash value”). |
-| **Narration** | “You run a pub or a farm. Gold is game-only — no cash-out, and income is not promised. Built solo with AI coding agents for the Gnome Tavern hackathon.” |
+| **Narration** | “You run a joint or a farm. Gold is game-only — no cash-out, and income is not promised. Built solo with AI coding agents for the Gnome Tavern hackathon.” |
 | **Duration** | 15s |
 
 ### 0:25–0:45 — Signup without a wallet extension
@@ -69,13 +69,13 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 | **Duration** | 20s |
 | **Note** | Prefer a fresh throwaway handle for the take. Disclose custody is intentional for the hackathon. |
 
-### 0:45–1:05 — Create a pub
+### 0:45–1:05 — Create a joint
 
 | | |
 | --- | --- |
-| **On screen** | Play → **Open a pub** → status “Done on chain” → business panel with start gold 240.00. |
-| **Clicks** | `[data-action="create-pub"]` (Open a pub). |
-| **Narration** | “One business per address. Opening a pub writes the tavern on-chain — start gold twenty-four thousand centigold.” |
+| **On screen** | Play → **Open a joint** → status “Done on chain” → business panel with start gold 240.00. |
+| **Clicks** | `[data-action="create-pub"]` (Open a joint). |
+| **Narration** | “One business per address. Opening a joint writes the joint on-chain — start gold twenty-four thousand centigold.” |
 | **Duration** | 20s |
 
 ### 1:05–1:25 — World moving (clock, customers, event, market)
@@ -93,7 +93,7 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 | --- | --- |
 | **On screen** | Hire staff → gold drops by 120.00; status Done. |
 | **Clicks** | Hire staff. |
-| **Narration** | “Hire costs twelve thousand centigold, once — paid from the pub’s gold.” |
+| **Narration** | “Hire costs twelve thousand centigold, once — paid from the joint’s gold.” |
 | **Duration** | 15s |
 
 ### 1:40–2:00 — Villager crew + day off
@@ -119,9 +119,9 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 
 | | |
 | --- | --- |
-| **On screen** | Season / Shop: neon **2 GNOT** → confirm Done; switch to gnoweb or explorer showing the tx; pot balance; Top pubs. |
+| **On screen** | Season / Shop: neon **2 GNOT** → confirm Done; switch to gnoweb or explorer showing the tx; pot balance; Top joints. |
 | **Clicks** | Buy neon (or pack). Copy tx hash → paste in explorer/gnoweb. Open Season / leaderboard. |
-| **Narration** | “Shop sales in GNOT fund the season pot — default seventy percent. Top pubs and farms claim after freeze. Here is the real shop transaction on the explorer.” |
+| **Narration** | “Shop sales in GNOT fund the season pot — default seventy percent. Top joints and farms claim after freeze. Here is the real shop transaction on the explorer.” |
 | **Duration** | 20s |
 
 ### 2:35–2:50 — What is on-chain
@@ -149,7 +149,7 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 ## Fallback if the network is slow
 
 1. **Pre-record** a clean local pass: `bash web/tests/e2e/run.sh` UI + `bash scripts/demo/rehearse-local.sh` gnoweb/Render queries on gnodev; edit into the live take at stall points.
-2. **Reduced path (≈90s):** hook → create pub → settle (sped-up clock) → shop neon + explorer → Render + honesty close. Skip signup, crew, and farm if RPC crawls.
+2. **Reduced path (≈90s):** hook → create joint → settle (sped-up clock) → shop neon + explorer → Render + honesty close. Skip signup, crew, and farm if RPC crawls.
 3. **Still say:** which segments are live Onyx vs local rehearsal; never invent player counts.
 
 ---
