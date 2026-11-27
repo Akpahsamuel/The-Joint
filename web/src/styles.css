@@ -303,3 +303,83 @@ input {
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }
+
+/* ---------- the city and its overlays ---------- */
+.city { position: absolute; inset: 0; outline: none; cursor: crosshair; }
+.city:focus-visible { outline: 3px solid var(--lamp); outline-offset: -3px; }
+.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.mini {
+  position: absolute;
+  left: 1.25rem;
+  bottom: 1.25rem;
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+.mini canvas {
+  width: 168px;
+  height: 168px;
+  border: 4px solid var(--wood);
+  border-radius: 8px;
+  background: #2f3b27;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.mini button { background: rgba(20, 33, 46, 0.85); }
+.walk-hint {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  background: rgba(20, 33, 46, 0.78);
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  color: var(--chalk-dim);
+  pointer-events: none;
+}
+.door-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 2rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  background: rgba(20, 33, 46, 0.92);
+  border: 2px solid var(--lamp);
+  border-radius: 10px;
+  padding: 0.55rem 0.6rem 0.55rem 1rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.door-prompt[hidden], .bigmap[hidden], .inside[hidden] { display: none; }
+.bigmap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 16, 23, 0.7);
+  z-index: 5;
+}
+.bigmap-card {
+  background: var(--night-2);
+  border: 6px solid var(--wood);
+  border-radius: 8px;
+  padding: 1rem;
+  display: grid;
+  gap: 0.6rem;
+  max-height: 96%;
+}
+.bigmap-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.bigmap-head h2 { font-family: var(--display); font-weight: 400; }
+.bigmap canvas { width: min(70vh, 62vw); height: min(70vh, 62vw); cursor: pointer; border-radius: 4px; }
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.82rem; }
+.legend li { display: flex; align-items: center; gap: 0.35rem; }
+.sw { width: 0.8rem; height: 0.8rem; border-radius: 2px; display: inline-block; }
+.sw-joint { background: #d62839; } .sw-farm { background: #6a9a3a; } .sw-market { background: #ffb000; }
+.sw-shop { background: #3a86ff; } .sw-hotel { background: #8a7fb8; } .sw-house { background: #c9b48f; }
+.sw-park { background: #3f6b33; } .sw-lot { background: #6b5d48; }
+.inside { position: absolute; inset: 0; z-index: 4; background: var(--night); }
+.inside-stage { position: absolute; inset: 0; }
+.inside > button { position: absolute; left: 1.25rem; bottom: 1.25rem; }
+.topbar { z-index: 3; }

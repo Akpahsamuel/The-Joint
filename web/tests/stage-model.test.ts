@@ -76,6 +76,12 @@ describe('sceneModel maps real reads to the street', () => {
     expect(full.potFill).toBeLessThanOrEqual(1);
   });
 
+  it('street life grows with the town and is empty without data', () => {
+    expect(sceneModel({ town: town({ pubs: 0, farms: 0 }), crew: null, villagers: [] }).walkers).toBe(1);
+    expect(sceneModel({ town: town({ pubs: 40, farms: 40 }), crew: null, villagers: [] }).walkers).toBe(5);
+    expect(sceneModel({ town: null, crew: null, villagers: [] }).walkers).toBe(0);
+  });
+
   it('marks missing town data instead of inventing numbers', () => {
     const m = sceneModel({ town: null, crew: null, villagers: [] });
     expect(m.noData).toBe(true);

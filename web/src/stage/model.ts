@@ -31,6 +31,8 @@ export type SceneModel = {
   event: string | null;
   crew: CrewFigure[];
   neon: boolean;
+  /** People walking past: grows with the number of businesses in the town (0 without data). */
+  walkers: number;
   /** True when no town data could be read: the scene shows an empty, unlit street. */
   noData: boolean;
 };
@@ -98,6 +100,7 @@ export function sceneModel(d: StageData): SceneModel {
     event: eventName,
     crew,
     neon: !!tav?.hasNeon,
+    walkers: town ? Math.min(5, 1 + Math.floor((town.pubs + town.farms) / 2)) : 0,
     noData: !town,
   };
 }

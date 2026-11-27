@@ -32,24 +32,26 @@ export function mountShell(root: HTMLElement): void {
         <div class="scene" id="stage" role="img" aria-label="The town, read only"></div>
         <section class="door"><div class="board">
           <h1 class="brand">${escapeHtml(copy.brand)}</h1>
-          <p class="lede">You are watching the town. Nothing is signed in this view.</p>
+          <p class="lede">You are walking the town as a visitor. Walk with W A S D or a click. Nothing is signed in this view.</p>
           <p class="honesty">${escapeHtml(copy.honesty)}</p>
           <div class="row stack"><button type="button" id="btn-back">${escapeHtml(copy.back)}</button></div>
         </div></section>
       </main>`;
-    let stage: { dispose(): void; update(d: unknown): void } | null = null;
+    let stage: { dispose(): void } | null = null;
     const stageEl = root.querySelector('#stage') as HTMLElement;
-    void import('../stage/tavern').then(async ({ TavernStage }) => {
+    void import('../city/world').then(async ({ CityStage }) => {
       if (!root.contains(stageEl)) return;
-      const st = new TavernStage(stageEl);
-      stage = st as unknown as typeof stage;
-      st.update({ town: null, crew: null, villagers: [] });
+      const st = new CityStage(stageEl, { walk: true });
+      stage = st;
+      stageEl.focus();
       try {
         const { TownReads } = await import('../chain/reads');
         const { createProvider } = await import('../chain/provider');
         const { config } = await import('../config');
         const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
-        st.update({ town: await reads.town(), crew: null, villagers: [] });
+        st.setTown(await reads.town());
+        const list = await reads.businesses(40);
+        st.setBusinesses(list.map((b) => ({ owner: b.owner, name: b.name, role: b.role })));
       } catch {
         /* unlit street when the town cannot be read */
       }

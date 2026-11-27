@@ -81,7 +81,11 @@ export class TavernStage {
   private bulbs: THREE.Mesh[] = [];
   private glows: THREE.Sprite[] = [];
   private smoke: THREE.Sprite[] = [];
-  private bobbers: { obj: THREE.Object3D; base: number; phase: number }[] = [];
+  private bobbers: { obj: THREE.Object3D; base: number; phase: number; pop?: number }[] = [];
+  private walkers = new THREE.Group();
+  private walkerData: { obj: THREE.Object3D; speed: number; z: number; offset: number }[] = [];
+  private introAt = -1;
+  private prevCustomers = -1;
   private windows: THREE.Mesh[] = [];
   private signMesh!: THREE.Mesh;
   private boardMesh!: THREE.Mesh;
@@ -114,7 +118,7 @@ export class TavernStage {
     this.camera.position.set(5.5, 4.4, 14);
     this.camera.lookAt(0.3, 1.5, -0.6);
     this.moon.position.set(-6, 10, 6);
-    this.scene.add(this.hemi, this.moon, this.barLight, this.stringLight, this.streetLight, this.dynamic);
+    this.scene.add(this.hemi, this.moon, this.barLight, this.stringLight, this.streetLight, this.dynamic, this.walkers);
     this.barLight.position.set(0, 2.6, -1);
     this.stringLight.position.set(0, 2.8, 2.2);
     this.streetLight.position.set(6.9, 4.2, 3.4);
@@ -286,6 +290,8 @@ export class TavernStage {
     this.applyLighting(m);
     this.paintTextures(m);
     this.rebuildPeople(m);
+    this.rebuildWalkers(m.walkers);
+    if (this.introAt < 0) this.introAt = this.reduced ? -2 : this.clock.getElapsedTime();
     const fill = Math.max(0.02, m.potFill);
     this.jarFill.scale.y = fill;
     this.jarFill.position.y = 0.94 + 0.33 * fill;
@@ -400,8 +406,9 @@ export class TavernStage {
       }
       this.dynamic.add(box(0.5, 0.06, 0.5, mat(chairColor), cx, 0.55, 2.4));
       this.dynamic.add(box(0.06, 0.5, 0.5, mat(chairColor), cx + side * 0.25, 0.83, 2.4));
-      if (i < m.customers) this.addPerson(cx, 0.6, 2.4, i, true);
+      if (i < m.customers) this.addPerson(cx, 0.6, 2.4, i, true, this.prevCustomers >= 0 && i >= this.prevCustomers);
     }
+    this.prevCustomers = m.customers;
     // Crew behind the counter.
     m.crew.slice(0, 3).forEach((c, i) => {
       const x = -1.6 + i * 1.6;
@@ -431,7 +438,28 @@ export class TavernStage {
     });
   }
 
-  private addPerson(x: number, y: number, z: number, seed: number, seated: boolean): void {
+  private rebuildWalkers(n: number): void {
+    if (this.walkerData.length === n) return;
+    this.walkers.clear();
+    this.walkerData = [];
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.Group();
+      const cloth = CLOTH[(i * 3 + 1) % CLOTH.length]!;
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 3, 8), mat(cloth));
+      body.position.y = 0.85;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(SKIN[(i + 2) % SKIN.length]!));
+      head.position.y = 1.45;
+      const legs = box(0.3, 0.5, 0.18, mat(0x2b2f33), 0, 0.3, 0);
+      g.add(body, head, legs);
+      const dir = i % 2 === 0 ? 1 : -1;
+      const z = dir > 0 ? 3.1 : 3.6;
+      g.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.walkers.add(g);
+      this.walkerData.push({ obj: g, speed: dir * (0.8 + (i % 3) * 0.25), z, offset: i * 7.3 });
+    }
+  }
+
+  private addPerson(x: number, y: number, z: number, seed: number, seated: boolean, pop = false): void {
     const g = new THREE.Group();
     const cloth = CLOTH[seed % CLOTH.length]!;
     const skin = SKIN[seed % SKIN.length]!;
@@ -447,15 +475,28 @@ export class TavernStage {
     g.position.set(x, y, z);
     g.rotation.y = seated ? (seed % 2 ? -0.6 : 0.6) : 0;
     this.dynamic.add(g);
-    this.bobbers.push({ obj: g, base: y, phase: seed * 0.9 });
+    if (pop && !this.reduced) g.scale.setScalar(0.01);
+    this.bobbers.push({ obj: g, base: y, phase: seed * 0.9, pop: pop && !this.reduced ? this.clock.getElapsedTime() : undefined });
   }
 
   private loop = (): void => {
     if (this.disposed || !this.renderer) return;
     this.raf = requestAnimationFrame(this.loop);
     const t = this.clock.getElapsedTime();
+    this.walkerData.forEach((w, i) => {
+      const span = 30;
+      const x = ((((this.reduced ? 0 : t) * w.speed + w.offset) % span) + span) % span - span / 2;
+      w.obj.position.set(x, Math.abs(Math.sin(t * 6 + i)) * (this.reduced ? 0 : 0.05), w.z);
+    });
     if (!this.reduced) {
-      this.bobbers.forEach((b) => (b.obj.position.y = b.base + Math.sin(t * 1.6 + b.phase) * 0.025));
+      this.bobbers.forEach((b) => {
+        b.obj.position.y = b.base + Math.sin(t * 1.6 + b.phase) * 0.025;
+        if (b.pop !== undefined) {
+          const k = Math.min(1, (t - b.pop) / 0.6);
+          b.obj.scale.setScalar(Math.max(0.01, 1 - Math.pow(1 - k, 3)));
+          if (k >= 1) b.pop = undefined;
+        }
+      });
       this.smoke.forEach((sp) => {
         const p = (t * 0.25 + (sp.userData.phase as number)) % 1;
         sp.position.set(-5.6 + Math.sin(p * 6 + t) * 0.25, 1.2 + p * 3, 2.3 - p * 0.6);
@@ -463,9 +504,14 @@ export class TavernStage {
         (sp.material as THREE.SpriteMaterial).opacity = 0.55 * (1 - p);
       });
       if (this.model && (this.model.night || this.model.dusk) && this.model.open) {
+        // One orchestrated moment on load: the string lights come on bulb by bulb, then shimmer.
+        const since = this.introAt >= 0 ? t - this.introAt : 99;
         this.bulbs.forEach((b, i) => {
-          (b.material as Mat).emissiveIntensity = 2.1 + Math.sin(t * 3 + i * 1.7) * 0.35;
+          const on = since > 0.4 + i * 0.07;
+          (b.material as Mat).emissiveIntensity = on ? 2.1 + Math.sin(t * 3 + i * 1.7) * 0.35 : 0;
         });
+        const sm = this.signMesh.material as Mat;
+        sm.emissiveIntensity = Math.min(1, since / 1.2);
       }
     }
     this.renderer.render(this.scene, this.camera);

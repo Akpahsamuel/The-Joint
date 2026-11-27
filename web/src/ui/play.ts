@@ -10,6 +10,10 @@ import { createProvider } from '../chain/provider';
 import { config } from '../config';
 import { realmPanicMessage } from '../chain/errors';
 import type { TavernStage } from '../stage/tavern';
+import type { CityStage } from '../city/world';
+import type { Plot } from '../city/layout';
+import { drawMap, mapToGround, MAP_LEGEND, type MapView } from '../city/map';
+import type { TavernJson } from '../chain/reads';
 import {
   CROP_GRAIN,
   CROP_HOPS,
@@ -31,7 +35,7 @@ import {
 } from '../chain/limits';
 import { businessPanel, crewPanel, marketPanel, seasonPanel, shopPanel, type PanelSnapshot } from './panels';
 
-type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'settings';
+type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'settings' | 'visit';
 
 type Snapshot = PanelSnapshot;
 
@@ -45,7 +49,30 @@ export function renderPlay(
   let listingsOffset = 0;
   let snapshot: Snapshot = {};
   let stage: TavernStage | null = null;
-  let stageLoading = false;
+  let city: CityStage | null = null;
+  let cityLoading = false;
+  let visit: { plot: Plot; record?: TavernJson | null } | null = null;
+  let mapView: MapView | null = null;
+  let timers: ReturnType<typeof setInterval>[] = [];
+  const keyHandler = (e: KeyboardEvent) => {
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
+    if (e.key.toLowerCase() === 'm') toggleMap();
+    if (e.key === 'Escape') {
+      closeMap();
+      leaveInside();
+    }
+  };
+  window.addEventListener('keydown', keyHandler);
+  const teardown = () => {
+    window.removeEventListener('keydown', keyHandler);
+    timers.forEach(clearInterval);
+    timers = [];
+    city?.dispose();
+    city = null;
+    stage?.dispose();
+    stage = null;
+  };
 
   const session = () => store.get().session;
 
@@ -119,6 +146,15 @@ export function renderPlay(
       snapshot.offline = !snapshot.town;
       store.setTownSnapshot(snapshot.town);
       stage?.update(stageData());
+      city?.setTown(snapshot.town ?? null);
+      try {
+        const list = await reads.businesses(40);
+        const own = snapshot.tavern && !snapshot.tavern.error ? snapshot.tavern : null;
+        if (own && !list.some((b) => b.owner === own.owner)) list.unshift(own);
+        city?.setBusinesses(list.map((b) => ({ owner: b.owner, name: b.name, role: b.role })));
+      } catch {
+        /* the city keeps its last known businesses */
+      }
     } catch {
       snapshot.offline = true;
     }
@@ -140,13 +176,114 @@ export function renderPlay(
     return `${(t.goldCg / 100).toFixed(2)} gold`;
   };
 
+  const KIND_LABEL: Record<string, string> = {
+    joint: 'joint', farm: 'farm', market: 'Market square', house: 'home', hotel: 'hotel', shop: 'shop',
+  };
+  const showPrompt = (p: Plot | null) => {
+    const box = root.querySelector('#door-prompt') as HTMLElement | null;
+    const text = root.querySelector('#door-text') as HTMLElement | null;
+    if (!box || !text) return;
+    if (!p) {
+      box.hidden = true;
+      return;
+    }
+    const mine = p.owner && p.owner === session()?.address;
+    text.textContent = mine
+      ? `Your ${p.kind === 'farm' ? 'farm' : 'joint'}: ${p.name ?? ''}`
+      : p.name
+        ? `${p.name} (${KIND_LABEL[p.kind]})`
+        : `A ${KIND_LABEL[p.kind] ?? 'building'} in ${p.district}`;
+    box.hidden = false;
+  };
+  const leaveInside = () => {
+    const el = root.querySelector('#inside') as HTMLElement | null;
+    if (el) el.hidden = true;
+    stage?.dispose();
+    stage = null;
+    (root.querySelector('#stage') as HTMLElement | null)?.focus();
+  };
+  const goInside = () => {
+    const el = root.querySelector('#inside') as HTMLElement | null;
+    const host = root.querySelector('#inside-stage') as HTMLElement | null;
+    if (!el || !host) return;
+    el.hidden = false;
+    void import('../stage/tavern').then(({ TavernStage }) => {
+      stage?.dispose();
+      stage = new TavernStage(host);
+      stage.update(stageData());
+    });
+  };
+  const toggleMap = () => {
+    const el = root.querySelector('#bigmap') as HTMLElement | null;
+    if (!el) return;
+    el.hidden = !el.hidden;
+    if (!el.hidden && city) {
+      const cv = root.querySelector('#bigmap-canvas') as HTMLCanvasElement;
+      mapView = drawMap(cv, city.cityPlan, city.playerPos, { labels: true, me: session()?.address });
+    }
+  };
+  const closeMap = () => {
+    const el = root.querySelector('#bigmap') as HTMLElement | null;
+    if (el) el.hidden = true;
+  };
+  const enter = (p: Plot) => {
+    const me = session()?.address;
+    if (p.owner && p.owner === me) {
+      tab = 'business';
+      if (p.kind === 'joint') goInside();
+      paint();
+      return;
+    }
+    if (p.kind === 'market') {
+      tab = 'market';
+      paint();
+      return;
+    }
+    visit = { plot: p };
+    tab = 'visit';
+    paint();
+    if (p.owner) {
+      void (async () => {
+        try {
+          const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
+          const rec = await reads.tavern(p.owner!);
+          if (visit && visit.plot === p) {
+            visit.record = rec;
+            if (tab === 'visit') paint();
+          }
+        } catch {
+          /* visit card stays without live numbers */
+        }
+      })();
+    }
+  };
+
   let mounted = false;
   const mount = () => {
     const s = session();
     if (!s) return;
     root.innerHTML = `
       <main class="room">
-        <div class="scene" id="stage" role="img" aria-label="Your joint on the street at night"></div>
+        <div class="scene" id="scene">
+          <div class="city" id="stage" role="application" aria-label="The city. Walk with W A S D or the arrow keys, or click the ground. Press E at a door to go in, M for the map."></div>
+          <div class="hud">
+            <div class="door-prompt" id="door-prompt" hidden><span id="door-text"></span><button type="button" id="btn-enter">Go in (E)</button></div>
+            <div class="mini"><canvas id="minimap" width="200" height="200" aria-hidden="true"></canvas><button type="button" class="ghost" id="btn-map">Map (M)</button></div>
+            <p class="walk-hint">Walk with W A S D, the arrow keys or a click. Press E at a door.</p>
+          </div>
+          <div class="bigmap" id="bigmap" hidden>
+            <div class="bigmap-card">
+              <div class="bigmap-head"><h2>Town map</h2><button type="button" class="ghost" id="btn-map-close">Close (Esc)</button></div>
+              <canvas id="bigmap-canvas" width="900" height="900"></canvas>
+              <p class="hint">Click anywhere on the map to walk there.</p>
+              <ul class="legend">${MAP_LEGEND.map(([k, label]) => `<li><span class="sw sw-${k}"></span>${escapeHtml(label)}</li>`).join('')}</ul>
+            </div>
+          </div>
+          <div class="inside" id="inside" hidden>
+            <div class="inside-stage" id="inside-stage"></div>
+            <button type="button" id="btn-leave">Back to the street (Esc)</button>
+          </div>
+        </div>
         <header class="topbar">
           <h1 class="brand-sign">${escapeHtml(copy.brand)}</h1>
           <p class="clock" id="clock"></p>
@@ -175,16 +312,40 @@ export function renderPlay(
       });
     });
     const stageEl = root.querySelector('#stage') as HTMLElement;
-    if (!stageLoading) {
-      stageLoading = true;
-      void import('../stage/tavern').then(({ TavernStage }) => {
-        stageLoading = false;
+    if (!cityLoading) {
+      cityLoading = true;
+      void import('../city/world').then(({ CityStage }) => {
+        cityLoading = false;
         if (!root.contains(stageEl)) return;
-        stage?.dispose();
-        stage = new TavernStage(stageEl);
-        stage.update(stageData());
+        city?.dispose();
+        city = new CityStage(stageEl, {
+          walk: true,
+          me: s.address,
+          onNear: (p) => showPrompt(p),
+          onEnter: (p) => enter(p),
+        });
+        city.setTown(snapshot.town ?? null);
+        stageEl.focus();
       });
     }
+    root.querySelector('#btn-enter')!.addEventListener('click', () => city?.enterNearest());
+    root.querySelector('#btn-map')!.addEventListener('click', () => toggleMap());
+    root.querySelector('#btn-map-close')!.addEventListener('click', () => closeMap());
+    root.querySelector('#btn-leave')!.addEventListener('click', () => leaveInside());
+    const big = root.querySelector('#bigmap-canvas') as HTMLCanvasElement;
+    big.addEventListener('click', (ev) => {
+      if (!city || !mapView) return;
+      const r = big.getBoundingClientRect();
+      const px = ((ev.clientX - r.left) / r.width) * big.width;
+      const py = ((ev.clientY - r.top) / r.height) * big.height;
+      const g = mapToGround(mapView, px, py);
+      city.walkTo(g.x, g.z);
+      closeMap();
+    });
+    const mini = root.querySelector('#minimap') as HTMLCanvasElement;
+    timers.push(setInterval(() => {
+      if (city && root.contains(mini)) drawMap(mini, city.cityPlan, city.playerPos, { labels: false, me: s.address });
+    }, 300));
     mounted = true;
   };
 
@@ -215,13 +376,16 @@ export function renderPlay(
         tab = 'business';
         paint();
       }, () => {
-        stage?.dispose();
-        stage = null;
+        teardown();
         onLoggedOut();
       });
       return;
     }
-    panel.innerHTML = panelHtml(tab, s.address, snapshot);
+    panel.innerHTML = tab === 'visit' ? visitHtml(visit, s.address) : panelHtml(tab, s.address, snapshot);
+    panel.querySelector('#btn-visit-back')?.addEventListener('click', () => {
+      tab = 'business';
+      paint();
+    });
 
     panel.querySelector('#btn-copy-addr')?.addEventListener('click', async () => {
       try {
@@ -410,4 +574,32 @@ function bindActions(
     if (!frozen) return setStatus('town: season not frozen', 'err');
     void withTx((tx) => tx.claimPrize());
   });
+}
+
+function visitHtml(v: { plot: Plot; record?: TavernJson | null } | null, me: string): string {
+  if (!v) return '<p class="hint">Walk up to a door and press E to go in.</p>';
+  const p = v.plot;
+  const back = '<button type="button" class="ghost" id="btn-visit-back">Back to my business</button>';
+  if (p.owner) {
+    const r = v.record;
+    const what = p.kind === 'farm' ? 'farm' : 'joint';
+    const body = r && !r.error
+      ? `<div class="ledger"><p class="ledger-name">${escapeHtml(r.name)}<span>${what} in ${escapeHtml(p.district)}${r.dormant ? ', closed for now' : ''}</span></p>
+          <dl>
+            ${what === 'joint'
+              ? `<div><dt>Drink price</dt><dd>${(r.priceCg / 100).toFixed(2)}</dd></div><div><dt>Seats</dt><dd>${r.seats}</dd></div>`
+              : `<div><dt>Growing</dt><dd>${r.crop === 1 ? 'hops' : 'grain'}</dd></div><div><dt>In store</dt><dd>${r.stock}</dd></div>`}
+            <div><dt>Made today</dt><dd>${(r.profitTodayCg / 100).toFixed(2)}</dd></div>
+          </dl></div>`
+      : '<p class="hint">Reading their books from the chain…</p>';
+    const owner = p.owner === me ? 'You' : `${p.owner.slice(0, 8)}…${p.owner.slice(-4)}`;
+    return `<h2 class="panel-title">Visiting</h2>${body}<p class="fine">Owner: ${escapeHtml(owner)}. You can buy what farms list on the market tab.</p>${back}`;
+  }
+  const flavour: Record<string, string> = {
+    hotel: 'Rooms for travellers. Hotels are scenery for now: they are not part of the on-chain game.',
+    shop: 'A neighbourhood shop. Scenery for now: only joints, farms and the market are on chain.',
+    house: 'Somebody lives here. Villagers you hire come from homes like this one.',
+    farm: 'A field waiting for a farmer. Start a farm from My business to work one like it.',
+  };
+  return `<h2 class="panel-title">${escapeHtml(p.district)}</h2><p>${escapeHtml(flavour[p.kind] ?? 'Nothing to do here yet.')}</p>${back}`;
 }

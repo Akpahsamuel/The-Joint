@@ -138,6 +138,23 @@ export class TownReads {
   crew(address: string) {
     return this.renderJson<CrewJson>(`api/crew/${address}`);
   }
+
+  /** Owner addresses of stored businesses (page of up to 50) via the realm's BusinessOwners read. */
+  async businessOwners(offset = 0, count = 50): Promise<string[]> {
+    try {
+      const raw = await this.provider.evaluateExpression(this.townPkg, `BusinessOwners(${offset}, ${count})`);
+      return Array.from(new Set(String(raw).match(/g1[02-9ac-hj-np-z]{38}/g) ?? []));
+    } catch {
+      return [];
+    }
+  }
+
+  /** Every business we can show in the city (capped), with its public record. */
+  async businesses(limit = 40): Promise<TavernJson[]> {
+    const owners = (await this.businessOwners(0, Math.min(50, limit))).slice(0, limit);
+    const rows = await Promise.all(owners.map((o) => this.tavern(o)));
+    return rows.filter((r): r is TavernJson => !!r && !r.error);
+  }
 }
 
 function extractJson(raw: string): string {

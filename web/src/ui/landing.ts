@@ -7,7 +7,7 @@ import { loginWithPassword, signupWithPassword } from '../account/session';
 import { TownReads } from '../chain/reads';
 import { createProvider } from '../chain/provider';
 import { config } from '../config';
-import type { TavernStage } from '../stage/tavern';
+import type { CityStage } from '../city/world';
 
 export type LandingHandlers = {
   onAuthenticated: () => void;
@@ -19,7 +19,7 @@ type Mode = 'home' | 'signup' | 'login' | 'forgot';
 export function renderLanding(root: HTMLElement, client: AccountClient, handlers: LandingHandlers): void {
   let mode: Mode = 'home';
   let handleTimer: ReturnType<typeof setTimeout> | null = null;
-  let stage: TavernStage | null = null;
+  let stage: CityStage | null = null;
   let alive = true;
   const leave = () => {
     alive = false;
@@ -43,14 +43,15 @@ export function renderLanding(root: HTMLElement, client: AccountClient, handlers
       <div class="portrait-hint">Turn your phone sideways to see the street.</div>
     </main>`;
   const stageEl = root.querySelector('#stage') as HTMLElement;
-  void import('../stage/tavern').then(async ({ TavernStage }) => {
+  void import('../city/world').then(async ({ CityStage }) => {
     if (!alive) return;
-    stage = new TavernStage(stageEl);
-    stage.update({ town: null, crew: null, villagers: [] });
+    stage = new CityStage(stageEl, { walk: false });
     try {
       const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
       const town = await reads.town();
-      if (alive) stage?.update({ town, crew: null, villagers: [] });
+      if (alive) stage?.setTown(town);
+      const list = await reads.businesses(40);
+      if (alive) stage?.setBusinesses(list.map((b) => ({ owner: b.owner, name: b.name, role: b.role })));
     } catch {
       /* the street stays unlit when the town cannot be read */
     }
