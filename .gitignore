@@ -20,3 +20,4 @@ server/secrets/
 server/*.db
 server/**/*.db
 *.sqlite
+.keybase-testnet/

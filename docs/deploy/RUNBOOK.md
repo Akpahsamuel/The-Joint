@@ -70,6 +70,21 @@ gnokey will **prompt for your password on the terminal**. Never put the password
 
 **Agents must not run these against Onyx.** Only you do.
 
+## Testnet shortcut: one key for deploy and gas sponsoring (owner decision, testnet only)
+
+If the mnemonic of your deploy key is in `server/secrets/funder.mnemonic` (the same key then also funds the account server's drips) and `server/.env` has `DEPLOY_KEYBASE_PASSWORD=<8+ characters>`, you can skip the interactive `gnokey add` and run every step through the wrapper. It imports the key into a git-ignored local keybase (`.keybase-testnet/`) and feeds the keybase password to `gnokey` without ever printing the mnemonic or the password:
+
+```
+sh scripts/deploy/testnet-key.sh import      # once; prints only the public address
+export NS=$(sh scripts/deploy/testnet-key.sh address) VER=v1 CHAINID=onyx-1 REMOTE=https://rpc.onyx.testnets.gno.land:443
+sh scripts/setns.sh $NS $VER
+MODE=simulate  sh scripts/deploy/testnet-key.sh run scripts/deploy/00-preflight.sh
+MODE=simulate  sh scripts/deploy/testnet-key.sh run scripts/deploy/01-deploy-townmath.sh
+MODE=broadcast sh scripts/deploy/testnet-key.sh run scripts/deploy/01-deploy-townmath.sh
+```
+
+The namespace is the key's own address, so every package path uses it. Risk: the account-server host holds the key that is also the realms' admin; this is acceptable only on a testnet.
+
 ## Gas wanted and max-deposit
 
 | Step | `-gas-wanted` | Notes |
