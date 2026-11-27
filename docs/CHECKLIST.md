@@ -21,7 +21,7 @@ After filling, delete the HTML comments so judges see clean links.
 2. **Deploy to Onyx** using `docs/deploy/RUNBOOK.md` (you sign every tx). Confirm `Admin()` equals the deployer.
 3. **Host the account server** (`server/README.md`): master key, session secret, funder (not your main wallet), drip caps, HTTPS, CORS origin, optional Google OAuth + SMTP.
 4. **Host the web app** with `VITE_USE_MOCK_ACCOUNT=0`, `VITE_ACCOUNT_URL`, and the deployed town package path / RPC.
-5. **Smoke on Onyx:** open a pub, settle (≥27M gas-wanted), buy a cheap shop item if funded, open Render + `api/town`.
+5. **Smoke on Onyx:** open a joint, settle (≥27M gas-wanted), buy a cheap shop item if funded, open Render + `api/town`.
 6. **Fill README “Try it” links** (table above).
 7. **Record a short demo video** (connect/login → open business → settle / brew or buy → show gnoweb Render). Upload and paste the URL into README line 31.
 8. **Write the DoraHacks short description** (reuse the README one-liner + “testnet; gold has no cash value; income not promised”).

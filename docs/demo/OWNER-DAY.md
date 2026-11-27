@@ -32,7 +32,7 @@ Assume ~3 calendar days. Adjust if you finish early. Agents do **not** sign Onyx
 | Mid | Confirm sped-up clock (**10 s/game hour**) and say so in notes | 10m |
 | Mid | Buy neon or pack on camera path; save **tx hash** for explorer shot | 20m |
 | Afternoon | Capture live screenshots 05–11 (`docs/demo/SCREENSHOTS.md`) | 1h |
-| Afternoon | Soft test with **2–3 real people** (friends): signup, open pub, settle; note bugs only if blocking | 2h |
+| Afternoon | Soft test with **2–3 real people** (friends): signup, open joint, settle; note bugs only if blocking | 2h |
 | Evening | Freeze feature work; README placeholders still empty until URLs final | — |
 
 **Exit criteria:** town looks alive; shop tx exists; no critical play-blocker; demo accounts disclosed in your notes.

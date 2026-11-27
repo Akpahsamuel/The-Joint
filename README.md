@@ -34,7 +34,7 @@ Until those are filled, run locally (commands below) or open the screenshots abo
 
 ## How the game works
 
-**Pubs and farms.** You open one business per address: a joint (sells ale) or a farm (grows grain or hops). Starting gold is 24 000 centigold (240.00 gold). Joints start with stock, a drink price of 600 cg, reputation 360, and 5 seats. Farms start with 1 plot and 6 grain.
+**Joints and farms.** You open one business per address: a joint (sells ale) or a farm (grows grain or hops). Starting gold is 24 000 centigold (240.00 gold). Joints start with stock, a drink price of 600 cg, reputation 360, and 5 seats. Farms start with 1 plot and 6 grain.
 
 **Shared customer pool.** Every active joint pulls from one town pool. Your share depends on weight (seats, reputation, price vs a fixed **reference price of 600 cg**, crew bonuses). Town-wide prices use a **weight-weighted** average so dust joints cannot starve the pool by themselves. Demand also follows an hour-of-day curve.
 
@@ -172,7 +172,7 @@ Honest model for this hackathon build:
 - **Town Farm ramp.** A single 100-unit order stays at the 130% floor; the ramp bites on units 101–120 or smaller stepped buys. Live ramp top is hard to hit in tests once start gold runs out.
 - **Unpaid payout ranks.** If a board has fewer than 10 winners, GNOT for empty ranks stays in the realm (accepted for v1; no silent sweep).
 - **Farm daily score cap** (`DailyFarmScoreCap = 200`) limits season score growth per game day.
-- **Idle prune.** Pubs idle **48 game hours** leave town totals (dormant) until the owner acts again.
+- **Idle prune.** Joints idle **48 game hours** leave town totals (dormant) until the owner acts again.
 - **Weak randomness.** Daily event seed and pack mint seed mix public chain data; a caller can bias them by choosing the block. Cosmetic / pack traits only — not secure randomness.
 - **Pause clock.** Pause does not freeze the game clock; the first settle after unpause can credit up to 24 paused hours.
 - **BuyGood slippage.** No max-cost guard; grain price can move between read and execution (up to ~1.8× in supply math).

@@ -112,7 +112,7 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 | --- | --- |
 | **On screen** | Buy grain (Town Farm) and/or second window with farm demo account selling; market prices. |
 | **Clicks** | Buy good / show Market; cut to farm settle if pre-seeded. |
-| **Narration** | “Pubs and farms share one market. The Town Farm sells grain and hops on a per-buyer price ramp, and farms sell back at seventy percent of market — within daily caps.” |
+| **Narration** | “Joints and farms share one market. The Town Farm sells grain and hops on a per-buyer price ramp, and farms sell back at seventy percent of market — within daily caps.” |
 | **Duration** | 15s |
 
 ### 2:15–2:35 — Season pot + leaderboards + shop tx

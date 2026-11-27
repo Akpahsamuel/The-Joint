@@ -16,13 +16,13 @@ A living hangout-tycoon on Gno.land testnet: shared town, joints and farms, GRC7
 
 ## Short description (~100 words)
 
-The Joint is a shared-economy game on Gno.land testnet Onyx. Players open one pub or farm in the same town, compete for a single customer pool, and trade grain and hops through a Town Farm and player listings. Villagers are on-chain GRC721 collectibles that can staff a joint crew. A small GNOT shop funds a season pot paid to top joints and farms after freeze. The realm uses lazy settlement: no background loop—touches catch up game hours with deterministic integer formulas. A web app signs in-page after handle or Google login. Gold has no cash value; income is not promised. Built by one person with AI coding agents.
+The Joint is a shared-economy game on Gno.land testnet Onyx. Players open one joint or farm in the same town, compete for a single customer pool, and trade grain and hops through a Town Farm and player listings. Villagers are on-chain GRC721 collectibles that can staff a joint crew. A small GNOT shop funds a season pot paid to top joints and farms after freeze. The realm uses lazy settlement: no background loop—touches catch up game hours with deterministic integer formulas. A web app signs in-page after handle or Google login. Gold has no cash value; income is not promised. Built by one person with AI coding agents.
 
 ## Long description (~300 words)
 
-The Joint puts a living hangout economy on Gno.land’s Onyx testnet. Every address owns one business—a joint that sells drinks or a farm that grows grain and hops. Customers come from one town-wide pool. A pub’s share depends on seats, reputation, crew, and price against a fixed reference, with weight-weighted elasticity so dust joints cannot starve the average alone. Farms harvest on the same lazy clock and sell to the Town Farm at a discount; pubs buy ingredients on a per-buyer price ramp with daily caps.
+The Joint puts a living hangout economy on Gno.land’s Onyx testnet. Every address owns one business—a joint that sells drinks or a farm that grows grain and hops. Customers come from one town-wide pool. A joint’s share depends on seats, reputation, crew, and price against a fixed reference, with weight-weighted elasticity so dust joints cannot starve the average alone. Farms harvest on the same lazy clock and sell to the Town Farm at a discount; joints buy ingredients on a per-buyer price ramp with daily caps.
 
-There is no ticking background process. When a player settles (or otherwise touches state), the realm applies up to twenty-four game hours of catch-up using pure integer math from a shared `townmath` package. Villagers live in a GRC721 realm with needs and moods; up to three can join a joint crew. Shop items (neon, floor, pack) cost 2, 5, and 3 GNOT; most of each payment goes to the live season pot. After freeze, top-ten pub and farm boards claim fixed rank shares. Farms are scored by production, not gold received.
+There is no ticking background process. When a player settles (or otherwise touches state), the realm applies up to twenty-four game hours of catch-up using pure integer math from a shared `townmath` package. Villagers live in a GRC721 realm with needs and moods; up to three can join a joint crew. Shop items (neon, floor, pack) cost 2, 5, and 3 GNOT; most of each payment goes to the live season pot. After freeze, top-ten joint and farm boards claim fixed rank shares. Farms are scored by production, not gold received.
 
 Players use a browser app without a wallet extension: signup creates a game key the account server stores encrypted and releases after login, with a starter GNOT drip for gas. That custody model is intentional for a friction-free hackathon demo and is testnet-only. Judges can also read human and JSON `Render` pages on gnoweb, including a small adoption example realm.
 
@@ -83,6 +83,6 @@ Solo builder, **AI-assisted** (coding agents for implementation and docs). Owner
 ## Social copy (≤280 characters)
 
 ```
-The Joint: shared pubs & farms on Gno.land testnet Onyx. Lazy on-chain settle, GRC721 villagers, GNOT shop → season pot. Gold has no cash value; income not promised. Solo + AI-assisted.
+The Joint: shared joints & farms on Gno.land testnet Onyx. Lazy on-chain settle, GRC721 villagers, GNOT shop → season pot. Gold has no cash value; income not promised. Solo + AI-assisted.
 <!-- OWNER: add repo or app URL -->
 ```

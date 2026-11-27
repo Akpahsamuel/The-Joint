@@ -247,7 +247,7 @@ JSON reads use gnoweb-style Render routes; see `docs/api/render-json.md` (`api/t
 | jointexamplev1 | ~0.32 (local measure) |
 | **full deploy** | **~31.1** |
 
-Gameplay txs after that cost little gas in GNOT; storage for new pubs/villagers is paid by the signer of those txs (smoke key / players).
+Gameplay txs after that cost little gas in GNOT; storage for new joints/villagers is paid by the signer of those txs (smoke key / players).
 
 ## Local rehearsal (optional, agents / you)
 

@@ -72,12 +72,12 @@ Town clock, counts, today's event, market, Town Farm day totals, season snapshot
 
 ## `api/tavern/<address>`
 
-One business (pub or farm). **Settled-at values only** — call `Settle` to refresh.
+One business (joint or farm). **Settled-at values only** — call `Settle` to refresh.
 
 ```json
 {
   "owner": "g1...",
-  "role": "pub",
+  "role": "joint",
   "name": "Quote\\\"Name",
   "goldCg": 24000,
   "priceCg": 600,
@@ -109,20 +109,20 @@ One business (pub or farm). **Settled-at values only** — call `Settle` to refr
 
 | field | unit / notes |
 | --- | --- |
-| `role` | `pub` or `farm` |
+| `role` | `joint` or `farm` |
 | `goldCg`, `priceCg`, `profitTodayCg`, `seasonProfitCg` | centigold |
 | `inv` | `[ale, grain, hops, mead]` units |
-| `stock` | pub ale stock (legacy / brew stock) |
+| `stock` | joint ale stock (legacy / brew stock) |
 | `crop` | farm crop id (`0`/`CropGrain`, `1` hops) |
-| `plots` | farm plots (0 on a pub) |
+| `plots` | farm plots (0 on a joint) |
 | `storageCap` | farm per-good cap (`FarmStorageCap`) |
 | `dormant` | true when idle-pruned (joints only) |
-| `weight` | pub pool weight (0 for farms) |
+| `weight` | joint pool weight (0 for farms) |
 | `tfBought`, `tfSold` | this business's Town Farm counters for its `TFDay` |
 | `townFarmSellBps` | owner's sell bps to the Town Farm |
 | `crew` | up to 3 villager id strings (`""` = empty) |
 | `crewRestUntil` | game hour each slot's day-off ends |
-| `seasonScore` / `seasonProd` | pub score / farm production this season |
+| `seasonScore` / `seasonProd` | joint score / farm production this season |
 | `note` | always present; reminds client to Settle |
 
 There is **no** on-chain `customersToday` field; use `profitTodayCg` (and client-side settle replay if needed).
@@ -177,7 +177,7 @@ Paginated villagers (count clamped to 50). `total` is the full mint count.
 
 ## `api/crew/<address>`
 
-Crew ids for the business at `address` (empty strings for empty slots). Does not require the address to own a tavern; missing tavern yields three empty slots.
+Crew ids for the business at `address` (empty strings for empty slots). Does not require the address to own a joint; missing joint yields three empty slots.
 
 ```json
 { "owner": "g1...", "crew": ["1", "2", ""] }
@@ -242,4 +242,4 @@ Season snapshot only (same object as `api/town`'s `season` field).
 { "error": "unknown api path" }
 ```
 
-Malformed pagination, missing address/id, unknown tavern/villager, and unknown `api/*` paths all use this shape.
+Malformed pagination, missing address/id, unknown joint/villager, and unknown `api/*` paths all use this shape.
