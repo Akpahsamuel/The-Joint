@@ -21,3 +21,4 @@ server/*.db
 server/**/*.db
 *.sqlite
 .keybase-testnet/
+!.env.example

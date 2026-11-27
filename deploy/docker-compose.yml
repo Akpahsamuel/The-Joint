@@ -1,0 +1,41 @@
+# Production stack for one small server: web app + account server behind Caddy (automatic HTTPS).
+# Fill deploy/.env (APP_DOMAIN, API_DOMAIN, NS) and server/.env first. See docs/deploy/HOSTING.md.
+services:
+  web:
+    build:
+      context: ../web
+      args:
+        VITE_ACCOUNT_URL: https://${API_DOMAIN}
+        VITE_TOWN_PKG: gno.land/r/${NS}/jointv1
+        VITE_VILLAGERS_PKG: gno.land/r/${NS}/villagersv1
+    restart: unless-stopped
+  accountserver:
+    build: ../server
+    env_file: ../server/.env
+    environment:
+      ACCOUNT_LISTEN: ":8080"
+      ACCOUNT_DB_PATH: /data/account.db
+      ACCOUNT_ALLOWED_ORIGIN: https://${APP_DOMAIN}
+      ACCOUNT_APP_ORIGIN: https://${APP_DOMAIN}
+      GOOGLE_REDIRECT_URL: https://${API_DOMAIN}/auth/google/callback
+      ACCOUNT_FUNDER_KEY_FILE: /run/secrets/funder.key
+    volumes:
+      - account_data:/data
+      - ../server/secrets/funder.mnemonic:/run/secrets/funder.key:ro
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web, accountserver]
+    restart: unless-stopped
+volumes:
+  account_data:
+  caddy_data:

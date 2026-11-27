@@ -1,0 +1,7 @@
+# HTTPS for both public names, certificates from Let's Encrypt automatically.
+{$APP_DOMAIN} {
+	reverse_proxy web:80
+}
+{$API_DOMAIN} {
+	reverse_proxy accountserver:8080
+}
