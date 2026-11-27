@@ -7,6 +7,10 @@ charater.jpeg
 node_modules/
 .superpowers/
 
+# Local live-drive output (handles and a generated password)
+live-shots/
+**/accounts.txt
+
 # Planning documents stay local (owner request)
 docs/superpowers/
 AGENTS.md
