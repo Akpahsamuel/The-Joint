@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"gno.land/p/nt/ufmt/v0"
 	"gno.land/p/joint/townmath"
+	"gno.land/p/nt/ufmt/v0"
 	town "gno.land/r/joint/town"
 	villagers "gno.land/r/joint/villagers"
 )
@@ -92,8 +92,15 @@ func TestRenderMarketEmpty(cur realm, t *testing.T) {
 	if out == "" {
 		t.Fatal("market page is empty")
 	}
-	if town.ListingCount() == 0 && !strings.Contains(out, "No listings") {
-		t.Fatalf("empty market:\n%s", out)
+	if town.ListingCount() == 0 {
+		if !strings.Contains(out, "No listings") {
+			t.Fatalf("empty market should say so:\n%s", out)
+		}
+		return
+	}
+	// With listings from earlier tests the page must show them, not the empty note.
+	if strings.Contains(out, "No listings") {
+		t.Fatalf("market has %d listings but says none:\n%s", town.ListingCount(), out)
 	}
 }
 

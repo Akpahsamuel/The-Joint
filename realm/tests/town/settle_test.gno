@@ -668,3 +668,28 @@ func TestTopReturnsCopy(cur realm, t *testing.T) {
 		t.Fatalf("stored entry changed through the copy: %v", b[0])
 	}
 }
+
+// A farm's season score grows by at most DailyFarmScoreCap per day, never
+// falls, and treats bad inputs (negative or a day start above the old score)
+// safely. Pure function: independent of suite order.
+func TestFarmScoreDailyCap(cur realm, t *testing.T) {
+	dcap := town.DailyFarmScoreCap
+	if dcap != 200 {
+		t.Fatalf("DailyFarmScoreCap = %d", dcap)
+	}
+	cases := [][4]int64{
+		// old, dayStart, seasonProd, want
+		{0, 0, 150, 150},             // under the cap: production counts in full
+		{0, 0, 5000, dcap},           // over the cap in one day: capped
+		{300, 300, 5000, 300 + dcap}, // capped from the day start
+		{900, 900, 100, 900},         // never falls
+		{100, 999, 5000, 100 + dcap}, // day start above the old score is the old score
+		{-5, -5, -5, 0},              // negatives clamp to zero
+	}
+	for i := 0; i < len(cases); i++ {
+		c := cases[i]
+		if got := town.NextFarmScore(c[0], c[1], c[2]); got != c[3] {
+			t.Fatalf("case %d: NextFarmScore(%d,%d,%d) = %d, want %d", i, c[0], c[1], c[2], got, c[3])
+		}
+	}
+}

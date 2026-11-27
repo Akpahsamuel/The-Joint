@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"gno.land/p/nt/ufmt/v0"
 	"gno.land/p/joint/townmath"
+	"gno.land/p/nt/ufmt/v0"
 	town "gno.land/r/joint/town"
 )
 
@@ -610,33 +610,50 @@ func TestDustPubsDoNotStarvePool(cur realm, t *testing.T) {
 	vA := viewPool()
 	_, _, _, priceA := town.TownStats()
 
-	// Four dust pubs, not three: pubs created by earlier tests (the farm
-	// score tests among them) already sit in the average, and three priced
-	// at 1200 no longer move the plain per-pub average by 5 percent.
-	for _, d := range []string{"dust-d0", "dust-d1", "dust-d2", "dust-d3"} {
-		testing.SetRealm(testing.NewUserRealm(user(d)))
+	// Add dust pubs (tiny weight, top price) until the plain per-pub average
+	// would cost the honest pub 5% or more in every hour checked. How many that
+	// takes depends on how many pubs earlier tests left in the town, so the
+	// count is found here instead of being fixed (at most 24).
+	plainHurts := func(vB poolView, priceB int64) bool {
+		for hod := 17; hod <= 21; hod++ {
+			oldBefore := unweightedHourMilli(vA.pubs, vA.w, priceA, wh, hod, vA.k, vA.scale)
+			oldAfter := unweightedHourMilli(vB.pubs, vB.w, priceB, wh, hod, vB.k, vB.scale)
+			if oldAfter*100 >= oldBefore*95 {
+				return false
+			}
+		}
+		return true
+	}
+	added := 0
+	var vB poolView
+	var priceB int64
+	for added < 24 {
+		d := user(ufmt.Sprintf("dust-d%d", added))
+		testing.SetRealm(testing.NewUserRealm(d))
 		town.CreateTavern(cross(cur), "Dust Inn")
 		town.SetPrice(cross(cur), 1200)
-		if dw := town.GetTavern(user(d).String()).Weight; dw*10 > wh {
+		if dw := town.GetTavern(d.String()).Weight; dw*10 > wh {
 			t.Fatalf("setup: dust weight %d not tiny against %d", dw, wh)
 		}
+		added++
+		vB = viewPool()
+		_, _, _, priceB = town.TownStats()
+		if added >= 3 && plainHurts(vB, priceB) {
+			break
+		}
 	}
-	vB := viewPool()
-	_, _, _, priceB := town.TownStats()
-	if vB.pubs != vA.pubs+4 {
-		t.Fatalf("setup: %d pubs joined, want 4", vB.pubs-vA.pubs)
+	if vB.pubs != vA.pubs+int64(added) {
+		t.Fatalf("setup: %d pubs joined, want %d", vB.pubs-vA.pubs, added)
+	}
+	if !plainHurts(vB, priceB) {
+		t.Fatalf("setup: %d dust pubs still do not move the plain average; the scenario proves nothing", added)
 	}
 
 	for hod := 17; hod <= 21; hod++ {
 		before := poolHourMilli(poolSlot{pubs: vA.pubs, w: vA.w, pw: vA.pw}, wh, hod, 10000, vA.k, vA.scale)
 		after := poolHourMilli(poolSlot{pubs: vB.pubs, w: vB.w, pw: vB.pw}, wh, hod, 10000, vB.k, vB.scale)
 		if before <= 0 || after*100 < before*95 {
-			t.Fatalf("hour %d: honest share %d -> %d milli, fell 5%% or more", hod, before, after)
-		}
-		oldBefore := unweightedHourMilli(vA.pubs, vA.w, priceA, wh, hod, vA.k, vA.scale)
-		oldAfter := unweightedHourMilli(vB.pubs, vB.w, priceB, wh, hod, vB.k, vB.scale)
-		if oldAfter*100 >= oldBefore*95 {
-			t.Fatalf("setup: the plain average would also keep %d of %d milli; the scenario proves nothing", oldAfter, oldBefore)
+			t.Fatalf("hour %d: honest share %d -> %d milli with %d dust pubs, fell 5%% or more", hod, before, after, added)
 		}
 	}
 
