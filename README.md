@@ -199,6 +199,8 @@ Art and game code in this repository are **original**. No EA or The Sims assets,
 | Dependency | License | Where |
 | --- | --- | --- |
 | Three.js (`three`) | MIT | `web/` |
+| Alfa Slab One font (`@fontsource/alfa-slab-one`) | SIL OFL 1.1 | `web/` (self-hosted) |
+| Atkinson Hyperlegible Next font (`@fontsource/atkinson-hyperlegible-next`) | SIL OFL 1.1 | `web/` (self-hosted) |
 | `@gnolang/gno-js-client` | Apache-2.0 | `web/` |
 | `@gnolang/tm2-js-client` | Apache-2.0 | `web/` |
 | `buffer` | MIT | `web/` |
