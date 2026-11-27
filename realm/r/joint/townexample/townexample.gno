@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/r/tavern/town"
+	"gno.land/r/joint/town"
 )
 
 // Render is a small supplier dashboard that only reads the town realm.

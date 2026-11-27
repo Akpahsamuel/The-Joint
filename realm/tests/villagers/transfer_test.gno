@@ -3,7 +3,7 @@ package villagers_test
 import (
 	"testing"
 
-	villagers "gno.land/r/tavern/villagers"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // Transfers go through the GRC721 caller teller: the actor is the signer, and

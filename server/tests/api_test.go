@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"taverntown/server/internal/store"
+	"thejoint/server/internal/store"
 )
 
 func TestHealthz(t *testing.T) {

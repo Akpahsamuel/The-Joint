@@ -6,8 +6,8 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/ufmt/v0"
-	town "gno.land/r/tavern/town"
-	townexample "gno.land/r/tavern/townexample"
+	town "gno.land/r/joint/town"
+	townexample "gno.land/r/joint/townexample"
 )
 
 func TestExampleRenders(t *testing.T) {

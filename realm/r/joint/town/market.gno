@@ -1,6 +1,6 @@
 package town
 
-import "gno.land/p/tavern/townmath"
+import "gno.land/p/joint/townmath"
 
 // Town market: one supply counter per good. Prices come from the supply
 // level (townmath.PriceFromSupply). Buying from the town draws its supply

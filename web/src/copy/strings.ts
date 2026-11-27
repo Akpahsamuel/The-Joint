@@ -1,9 +1,9 @@
 /** All player-visible copy in one place (U4 honesty pass). */
 export const copy = {
-  brand: 'Tavern Town',
-  tagline: 'Run a tavern in a shared town. No extensions required.',
+  brand: 'The Joint',
+  tagline: 'Run a pub in a shared town. No extensions required.',
   honesty:
-    "Testnet game. Your account is held by Tavern Town's server. Gold has no cash value. Income is not promised.",
+    "Testnet game. Your account is held by The Joint's server. Gold has no cash value. Income is not promised.",
   hostedWarning: 'This page could change. Prefer a dedicated test account.',
   spectator: 'Watch the town (read only)',
   continueGoogle: 'Continue with Google',

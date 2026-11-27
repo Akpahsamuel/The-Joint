@@ -3,7 +3,7 @@ package town
 import (
 	"chain/runtime"
 
-	"gno.land/p/tavern/townmath"
+	"gno.land/p/joint/townmath"
 )
 
 // Settlement, daily events and the live leaderboard.

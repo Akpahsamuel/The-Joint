@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
 )
 
 // Roles: pubs and farms share one business tree (one per address), and the

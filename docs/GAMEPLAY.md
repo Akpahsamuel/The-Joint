@@ -1,6 +1,6 @@
-# Tavern Town — player guide
+# The Joint — player guide
 
-One page of exact numbers from the realm. Verified against `realm/r/tavern/town` and `realm/p/tavern/townmath` (and their tests) on 2026-11-26 unless noted.
+One page of exact numbers from the realm. Verified against `realm/r/joint/town` and `realm/p/joint/townmath` (and their tests) on 2026-11-26 unless noted.
 
 ## Before you play
 

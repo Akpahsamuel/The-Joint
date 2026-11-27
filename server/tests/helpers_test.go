@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"taverntown/server/internal/api"
-	"taverntown/server/internal/config"
-	"taverntown/server/internal/drip"
-	"taverntown/server/internal/email"
-	"taverntown/server/internal/pow"
-	"taverntown/server/internal/store"
+	"thejoint/server/internal/api"
+	"thejoint/server/internal/config"
+	"thejoint/server/internal/drip"
+	"thejoint/server/internal/email"
+	"thejoint/server/internal/pow"
+	"thejoint/server/internal/store"
 
 	"github.com/gnolang/gno/gno.land/pkg/gnoclient"
 	"github.com/gnolang/gno/tm2/pkg/crypto"

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
 )
 
 // The Town Farm: pubs buy from it at 130% of the market price rising to

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shared helpers for Tavern Town demo-data scripts.
+# Shared helpers for The Joint demo-data scripts.
 # Env (same as deploy/smoke): KEYNAME NS CHAINID REMOTE KEYHOME MODE VER
 # Never prints key material. Never puts a password on the command line.
 # shellcheck shell=sh

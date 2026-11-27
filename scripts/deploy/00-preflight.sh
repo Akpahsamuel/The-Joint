@@ -8,7 +8,7 @@ export PATH="${HOME}/.gno/bin:${PATH:-}"
 : "${GNOROOT:=${HOME}/.gno/src/gno}"
 export GNOROOT
 
-echo "=== Tavern Town deploy preflight ==="
+echo "=== The Joint deploy preflight ==="
 print_paths
 require_deploy_tree
 

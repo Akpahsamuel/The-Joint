@@ -1,4 +1,4 @@
-module taverntown/server
+module thejoint/server
 
 go 1.25.9
 

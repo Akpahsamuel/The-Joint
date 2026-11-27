@@ -1,8 +1,8 @@
-# Tavern Town — Onyx deploy runbook
+# The Joint — Onyx deploy runbook
 
 You sign every transaction. Agents prepare scripts and rehearse locally; they never use your key and never broadcast to Onyx.
 
-**Product name:** Tavern Town (not a Gno-prefixed name). Gold is non-cashable; income is not promised.
+**Product name:** The Joint (not a Gno-prefixed name). Gold is non-cashable; income is not promised.
 
 ## What you need
 
@@ -179,7 +179,7 @@ export SIGNER_ADDR=<smoke-bech32>
 export NS=g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3
 export CHAINID=onyx-1
 export REMOTE=https://rpc.onyx.testnets.gno.land:443
-export RESULTS_FILE=/tmp/tavern-smoke.tsv
+export RESULTS_FILE=/tmp/joint-smoke.tsv
 : > "$RESULTS_FILE"
 
 export MODE=broadcast

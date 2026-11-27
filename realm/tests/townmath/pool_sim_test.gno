@@ -3,7 +3,7 @@ package townmath_test
 import (
 	"testing"
 
-	"gno.land/p/tavern/townmath"
+	"gno.land/p/joint/townmath"
 )
 
 // Pool economy simulation (Task 9). N identical pubs share one customer pool.

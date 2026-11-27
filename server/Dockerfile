@@ -1,4 +1,4 @@
-# Multi-stage build for the Tavern Town account + drip server.
+# Multi-stage build for The Joint account + drip server.
 # Non-root, read-only rootfs friendly (write only to /data volume).
 FROM golang:1.25-bookworm AS build
 WORKDIR /src

@@ -1,6 +1,6 @@
 package town
 
-import "gno.land/p/tavern/townmath"
+import "gno.land/p/joint/townmath"
 
 // Shared customer pool and the hourly snapshot ring.
 //

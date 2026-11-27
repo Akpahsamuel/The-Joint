@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
 )
 
 // Shared customer pool settlement and the snapshot ring. Each test switches

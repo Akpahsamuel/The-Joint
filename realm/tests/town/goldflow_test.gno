@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
 )
 
 // Gold flow: every change of any business's gold is counted as created

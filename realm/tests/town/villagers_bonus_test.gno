@@ -3,9 +3,9 @@ package town_test
 import (
 	"testing"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // The regular bonus in settlement: every crew villager still owned by the

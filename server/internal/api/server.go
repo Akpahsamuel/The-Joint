@@ -18,14 +18,14 @@ import (
 	"strings"
 	"time"
 
-	"taverntown/server/internal/config"
-	"taverntown/server/internal/cryptox"
-	"taverntown/server/internal/drip"
-	"taverntown/server/internal/email"
-	"taverntown/server/internal/googleoidc"
-	"taverntown/server/internal/pow"
-	"taverntown/server/internal/ratelimit"
-	"taverntown/server/internal/store"
+	"thejoint/server/internal/config"
+	"thejoint/server/internal/cryptox"
+	"thejoint/server/internal/drip"
+	"thejoint/server/internal/email"
+	"thejoint/server/internal/googleoidc"
+	"thejoint/server/internal/pow"
+	"thejoint/server/internal/ratelimit"
+	"thejoint/server/internal/store"
 )
 
 const (
@@ -423,8 +423,8 @@ func (s *Server) handleResetRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	token := hex.EncodeToString(raw)
 	link := strings.TrimRight(s.cfg.AppOrigin, "/") + "/reset?token=" + url.QueryEscape(token)
-	body := "Reset your Tavern Town password using this link (expires in 30 minutes):\n\n" + link + "\n"
-	if err := s.mail.Send(emailAddr, "Tavern Town password reset", body); err != nil {
+	body := "Reset your The Joint password using this link (expires in 30 minutes):\n\n" + link + "\n"
+	if err := s.mail.Send(emailAddr, "The Joint password reset", body); err != nil {
 		s.log.Error("smtp send failed")
 	}
 }

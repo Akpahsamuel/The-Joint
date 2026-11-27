@@ -3,7 +3,7 @@ package town_test
 import (
 	"testing"
 
-	town "gno.land/r/tavern/town"
+	town "gno.land/r/joint/town"
 )
 
 // Farms are scored by units harvested this season, capped per day, and only

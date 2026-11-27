@@ -1,4 +1,4 @@
-// Package villagers holds Tavern Town's collectible villagers: GRC721 tokens
+// Package villagers holds The Joint's collectible villagers: GRC721 tokens
 // with two traits, a job, loyalty and three needs that decay over game hours.
 // Only the town realm (its path is set once by the admin) can mint villagers
 // and change their needs; owners move them with the GRC721 calls below.
@@ -14,7 +14,7 @@ import (
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/grc721/v0"
 	"gno.land/p/nt/ownable/v0"
-	"gno.land/p/tavern/townmath"
+	"gno.land/p/joint/townmath"
 )
 
 // Starting values of a new villager.
@@ -71,7 +71,7 @@ func init(cur realm) {
 		deployer = noKeyAdmin
 	}
 	admin = ownable.NewWithAddress(deployer)
-	token, ledger = grc721.NewToken("Tavern Town Villager", "TTV", 0, cur)
+	token, ledger = grc721.NewToken("The Joint Villager", "TJV", 0, cur)
 	teller = ledger.CallerTeller()
 }
 

@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"testing"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // Villager crews. This file sorts after the older test files so the pubs it
@@ -17,7 +17,7 @@ import (
 // be set once per instance: villagersReady sets it only when it is still
 // empty and otherwise checks the stored path, so every test passes alone and
 // in the suite. setns.sh rewrites the path below together with the imports.
-const townRealmPath = "gno.land/r/tavern/town"
+const townRealmPath = "gno.land/r/joint/town"
 
 // villagersReady makes sure the villagers realm answers to the town. The
 // test body must have called testing.SetRealm(testing.NewUserRealm(villagers.Admin())).

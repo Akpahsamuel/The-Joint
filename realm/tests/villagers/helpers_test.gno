@@ -6,7 +6,7 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/ufmt/v0"
-	villagers "gno.land/r/tavern/villagers"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // Realm state persists across test functions in this package, so every test

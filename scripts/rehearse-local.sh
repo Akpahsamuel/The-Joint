@@ -32,7 +32,7 @@ mkdir -p "$KB" "$WS"
 
 exec > >(tee -a "$LOG") 2>&1
 
-echo "=== Tavern Town local rehearsal $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+echo "=== The Joint local rehearsal $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 echo "ROOT=$ROOT SCRATCH=$SCRATCH RPC=$RPC"
 gno version 2>/dev/null || true
 gnokey version || true

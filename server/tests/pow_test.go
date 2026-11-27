@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"taverntown/server/internal/pow"
+	"thejoint/server/internal/pow"
 )
 
 func TestPOWSolveAndConsume(t *testing.T) {

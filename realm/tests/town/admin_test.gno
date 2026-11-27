@@ -3,7 +3,7 @@ package town_test
 import (
 	"testing"
 
-	town "gno.land/r/tavern/town"
+	town "gno.land/r/joint/town"
 )
 
 func TestAdminOnly(cur realm, t *testing.T) {

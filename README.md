@@ -1,4 +1,4 @@
-# Tavern Town
+# The Joint
 
 A living tavern-tycoon on Gno.land testnet (Onyx, `onyx-1`): one shared town, pubs and farms, GRC721 villagers, and a season pot funded by GNOT shop sales.
 
@@ -8,7 +8,7 @@ A living tavern-tycoon on Gno.land testnet (Onyx, `onyx-1`): one shared town, pu
 
 ## What is it
 
-Tavern Town is a shared-economy game where every player runs one business in the same town: a pub that sells drinks, or a farm that grows grain and hops. Customers come from one town-wide pool. Villagers are on-chain collectibles you can put on a pub crew. Shop sales in GNOT feed a season pot paid to the top pubs and farms. Gold is in-game only. Built by one person with AI coding agents for the Gnome Tavern hackathon.
+The Joint is a shared-economy game where every player runs one business in the same town: a pub that sells drinks, or a farm that grows grain and hops. Customers come from one town-wide pool. Villagers are on-chain collectibles you can put on a pub crew. Shop sales in GNOT feed a season pot paid to the top pubs and farms. Gold is in-game only. Built by one person with AI coding agents for the Gnome Tavern hackathon.
 
 ## Why Gno
 
@@ -19,7 +19,7 @@ Tavern Town is a shared-economy game where every player runs one business in the
 - **Readable pages.** The town realm `Render`s human pages and machine `api/…` JSON for the web app.
 - **Adoption example.** `r/…/townexample` shows how another realm can call into town (read / adopt patterns for hackathon reviewers).
 
-Package paths in this repo use the `tavern` namespace for local work. On Onyx the owner deploys under their address namespace (see `docs/deploy/RUNBOOK.md`).
+Package paths in this repo use the `joint` namespace for local work. On Onyx the owner deploys under their address namespace (see `docs/deploy/RUNBOOK.md`).
 
 ## Try it
 
@@ -63,10 +63,10 @@ Browser (web/)  --login/drip-->  Account server (server/)
 
 | Piece | Role |
 | --- | --- |
-| `realm/p/tavern/townmath` | Pure formulas: pool, demand, harvest, season payouts |
-| `realm/r/tavern/town` | Taverns, market, Town Farm, listings, shop, seasons, Render |
-| `realm/r/tavern/villagers` | GRC721 villagers + needs |
-| `realm/r/tavern/townexample` | Small adoption / integration example realm |
+| `realm/p/joint/townmath` | Pure formulas: pool, demand, harvest, season payouts |
+| `realm/r/joint/town` | Taverns, market, Town Farm, listings, shop, seasons, Render |
+| `realm/r/joint/villagers` | GRC721 villagers + needs |
+| `realm/r/joint/townexample` | Small adoption / integration example realm |
 | `web/` | Vite + TypeScript + Three.js play UI; in-page signing |
 | `server/` | Account + drip: email/password or Google, encrypted key custody |
 
@@ -104,7 +104,7 @@ Per-suite PASS counts from `gno test … -v` the same day: **townmath 66**, **to
 
 ```bash
 cd server && go test ./tests -count=1
-# ok  taverntown/server/tests  (~7–8s) — 32 PASS
+# ok  thejoint/server/tests  (~7–8s) — 32 PASS
 ```
 
 **Web unit tests:**

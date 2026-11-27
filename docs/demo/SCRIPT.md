@@ -1,4 +1,4 @@
-# Demo video script — Tavern Town
+# Demo video script — The Joint
 
 **Target length:** 2:30–3:00.  
 **Audience:** hackathon judges (developers; not all Gno experts).  
@@ -47,7 +47,7 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 | --- | --- |
 | **On screen** | Web app play view: Three.js stage (or 2D fallback), pub name, clock, gold. No slides. |
 | **Clicks** | Already logged in as demo Pub A (`@…`). Tab **My business**. |
-| **Narration** | “This is Tavern Town — a shared tavern on Gno.land testnet where every pub pulls customers from the same town.” |
+| **Narration** | “This is The Joint — a shared tavern on Gno.land testnet where every pub pulls customers from the same town.” |
 | **Duration** | 10s |
 
 ### 0:10–0:25 — Idea + honesty

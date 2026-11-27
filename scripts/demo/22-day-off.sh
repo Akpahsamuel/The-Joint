@@ -5,8 +5,8 @@ set -eu
 export PATH="${HOME}/.gno/bin:${PATH:-}"
 
 VID="${DEMO_VID:-}"
-if [ -z "$VID" ] && [ -f "${DEMO_VID_FILE:-/tmp/tavern-demo-vid.txt}" ]; then
-	VID=$(cat "${DEMO_VID_FILE:-/tmp/tavern-demo-vid.txt}")
+if [ -z "$VID" ] && [ -f "${DEMO_VID_FILE:-/tmp/joint-demo-vid.txt}" ]; then
+	VID=$(cat "${DEMO_VID_FILE:-/tmp/joint-demo-vid.txt}")
 fi
 : "${VID:?set DEMO_VID or DEMO_VID_FILE}"
 

@@ -4,8 +4,8 @@ import (
 	"chain"
 	"testing"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
 )
 
 // Player listings: farms list grain and hops at their own price (the goods

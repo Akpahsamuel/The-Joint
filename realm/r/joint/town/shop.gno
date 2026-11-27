@@ -6,8 +6,8 @@ import (
 	"chain/runtime"
 	"chain/runtime/unsafe"
 
-	"gno.land/p/tavern/townmath"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // GNOT shop. Gold is not involved: a sale splits ugnot between the live

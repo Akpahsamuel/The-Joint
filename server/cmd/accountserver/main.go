@@ -8,11 +8,11 @@ import (
 	"syscall"
 	"time"
 
-	"taverntown/server/internal/api"
-	"taverntown/server/internal/config"
-	"taverntown/server/internal/drip"
-	"taverntown/server/internal/email"
-	"taverntown/server/internal/store"
+	"thejoint/server/internal/api"
+	"thejoint/server/internal/config"
+	"thejoint/server/internal/drip"
+	"thejoint/server/internal/email"
+	"thejoint/server/internal/store"
 )
 
 func main() {

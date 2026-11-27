@@ -3,7 +3,7 @@ package town_test
 import (
 	"testing"
 
-	town "gno.land/r/tavern/town"
+	town "gno.land/r/joint/town"
 )
 
 // A business opened during a live season is already in that generation.

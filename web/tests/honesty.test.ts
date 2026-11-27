@@ -9,7 +9,7 @@ const EXPORT_KEYS = new Set(['exportAccount', 'exportWarning', 'exportShow', 'ex
 describe('U4 honesty copy', () => {
   it('landing honesty line names custody, testnet, and no income', () => {
     expect(copy.honesty).toMatch(/Testnet/);
-    expect(copy.honesty).toMatch(/held by Tavern Town's server/);
+    expect(copy.honesty).toMatch(/held by The Joint's server/);
     expect(copy.honesty).toMatch(/no cash value/i);
     expect(copy.honesty).toMatch(/Income is not promised/);
   });

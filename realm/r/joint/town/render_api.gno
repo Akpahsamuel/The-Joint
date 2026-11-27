@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/p/tavern/townmath"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // uint64ToDec writes n in decimal without strconv.FormatUint (not in the

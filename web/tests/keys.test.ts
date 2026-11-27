@@ -23,7 +23,7 @@ describe('key generation and address', () => {
 
   it('signs a message deterministically for the same key', async () => {
     const key = crypto.getRandomValues(new Uint8Array(32));
-    const msg = new TextEncoder().encode('tavern-town-sign-test');
+    const msg = new TextEncoder().encode('the-joint-sign-test');
     const w1 = await GnoWallet.fromPrivateKey(key);
     const w2 = await GnoWallet.fromPrivateKey(new Uint8Array(key));
     const sig1 = new Uint8Array(await w1.getSigner().signData(msg));

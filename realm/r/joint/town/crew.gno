@@ -2,8 +2,8 @@ package town
 
 import (
 	"gno.land/p/nt/avl/v0"
-	"gno.land/p/tavern/townmath"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // Villager crews. A pub has up to MaxCrew villagers from the villagers realm

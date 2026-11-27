@@ -1,6 +1,6 @@
 package town
 
-import "gno.land/p/tavern/townmath"
+import "gno.land/p/joint/townmath"
 
 // Roles, farms and town stats.
 //

@@ -6,8 +6,8 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
 )
 
 // Realm state persists across test functions in this package, so every test

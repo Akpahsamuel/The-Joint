@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/p/tavern/townmath"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // Town-needs bands. Wide on purpose: a small price move must not flip the
@@ -22,7 +22,7 @@ const (
 
 // renderRoot is this realm's gnoweb path. Render builds links from it so a
 // click stays inside the package. scripts/setns.sh rewrites the prefix.
-const renderRoot = "/r/tavern/town"
+const renderRoot = "/r/joint/town"
 
 // Render is the gnoweb view of the town. It is not a crossing function and
 // it only reads: no settle, no coins, no stored write. A path it does not
@@ -51,14 +51,14 @@ func Render(path string) string {
 }
 
 func renderHelp() string {
-	return "# Tavern Town\n\n" +
+	return "# The Joint\n\n" +
 		"Pages: home, needs, market, market?page=N, tavern/<address>, business/<address>, villager/<id>.\n" +
 		"JSON: api/town, api/tavern/<address>, api/villager/<id>, api/villagers/<offset>/<count>, api/crew/<address>, api/listings/<offset>/<count>, api/top, api/topfarms, api/season.\n"
 }
 
 func renderHome() string {
 	h := CurrentGameHour()
-	s := "# Tavern Town\n\n"
+	s := "# The Joint\n\n"
 	s += ufmt.Sprintf("Day %d, hour %d. Today: %s.\n\n", h/24, h%24, eventKindName(EventOnDay(h/24).Kind))
 	s += "## Market\n\n"
 	for g := GoodAle; g <= GoodMead; g++ {

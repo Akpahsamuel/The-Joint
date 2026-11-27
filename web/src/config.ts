@@ -3,8 +3,8 @@ export const config = {
   rpcUrl: (import.meta.env.VITE_RPC_URL as string | undefined) ?? 'https://rpc.onyx.testnets.gno.land:443',
   accountUrl: (import.meta.env.VITE_ACCOUNT_URL as string | undefined) ?? 'http://127.0.0.1:8080',
   /** Deployed town package path; empty until owner deploys. */
-  townPkg: (import.meta.env.VITE_TOWN_PKG as string | undefined) ?? 'gno.land/r/tavern/town',
-  villagersPkg: (import.meta.env.VITE_VILLAGERS_PKG as string | undefined) ?? 'gno.land/r/tavern/villagers',
+  townPkg: (import.meta.env.VITE_TOWN_PKG as string | undefined) ?? 'gno.land/r/joint/town',
+  villagersPkg: (import.meta.env.VITE_VILLAGERS_PKG as string | undefined) ?? 'gno.land/r/joint/villagers',
   chainId: (import.meta.env.VITE_CHAIN_ID as string | undefined) ?? 'onyx-1',
   /** Gameplay settle gas-wanted (guard from findings). */
   settleGasWanted: 27_000_000n,

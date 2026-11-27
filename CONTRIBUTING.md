@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking at Tavern Town. This is a small hackathon codebase; keep changes focused and testable.
+Thanks for looking at The Joint. This is a small hackathon codebase; keep changes focused and testable.
 
 ## Ground rules
 

@@ -9,17 +9,17 @@
 #                             empty dirs pruned (contract code only; deploy each package
 #                             from here with `gnokey maketx addpkg -pkgdir`)
 # Path rewrites:
-#   gno.land/p/tavern/            -> gno.land/p/<ns>/   (also covers the tests' imports
+#   gno.land/p/joint/            -> gno.land/p/<ns>/   (also covers the tests' imports
 #                                    and the tests gnomod.toml module line)
-#   gno.land/r/tavern/town        -> gno.land/r/<ns>/town<ver>
-#   gno.land/r/tavern/villagers   -> gno.land/r/<ns>/villagers<ver>
-#   gno.land/r/tavern/townexample -> gno.land/r/<ns>/townexample<ver>
-#   gno.land/r/tavern/tests/      -> gno.land/r/<ns>/tests/   (realm test modules)
-#   /r/tavern/townexample         -> /r/<ns>/townexample<ver> (gnoweb hrefs, before town)
-#   /r/tavern/town                -> /r/<ns>/town<ver>        (gnoweb hrefs such as Render links)
+#   gno.land/r/joint/town        -> gno.land/r/<ns>/town<ver>
+#   gno.land/r/joint/villagers   -> gno.land/r/<ns>/villagers<ver>
+#   gno.land/r/joint/townexample -> gno.land/r/<ns>/townexample<ver>
+#   gno.land/r/joint/tests/      -> gno.land/r/<ns>/tests/   (realm test modules)
+#   /r/joint/townexample         -> /r/<ns>/townexample<ver> (gnoweb hrefs, before town)
+#   /r/joint/town                -> /r/<ns>/town<ver>        (gnoweb hrefs such as Render links)
 # Package clauses: a realm's package name must equal its last path element, so in
-# r/tavern/<name>/ the clause `package <name>` becomes `package <name><ver>`.
-# Tests import realms with an explicit alias (town "gno.land/r/tavern/town") so
+# r/joint/<name>/ the clause `package <name>` becomes `package <name><ver>`.
+# Tests import realms with an explicit alias (town "gno.land/r/joint/town") so
 # they keep compiling after the rewrite.
 # Names are lowercase [a-z0-9_] (Gno path elements are lowercase; ver ends up in the
 # realm path element town<ver>). The build copy gets an empty gnowork.toml.
@@ -68,13 +68,13 @@ find "$dst" -name '.DS_Store' -type f -exec rm -f {} +
 find "$dst" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) | while IFS= read -r f; do
 	tmp="$f.setns.tmp"
 	sed \
-		-e "s#gno\.land/p/tavern/#gno.land/p/$ns/#g" \
-		-e "s#gno\.land/r/tavern/tests/#gno.land/r/$ns/tests/#g" \
-		-e "s#gno\.land/r/tavern/townexample#gno.land/r/$ns/townexample$ver#g" \
-		-e "s#/r/tavern/townexample#/r/$ns/townexample$ver#g" \
-		-e "s#gno\.land/r/tavern/villagers#gno.land/r/$ns/villagers$ver#g" \
-		-e "s#gno\.land/r/tavern/town#gno.land/r/$ns/town$ver#g" \
-		-e "s#/r/tavern/town#/r/$ns/town$ver#g" \
+		-e "s#gno\.land/p/joint/#gno.land/p/$ns/#g" \
+		-e "s#gno\.land/r/joint/tests/#gno.land/r/$ns/tests/#g" \
+		-e "s#gno\.land/r/joint/townexample#gno.land/r/$ns/townexample$ver#g" \
+		-e "s#/r/joint/townexample#/r/$ns/townexample$ver#g" \
+		-e "s#gno\.land/r/joint/villagers#gno.land/r/$ns/villagers$ver#g" \
+		-e "s#gno\.land/r/joint/town#gno.land/r/$ns/town$ver#g" \
+		-e "s#/r/joint/town#/r/$ns/town$ver#g" \
 		"$f" >"$tmp"
 	cat "$tmp" >"$f"
 	rm -f "$tmp"
@@ -82,7 +82,7 @@ done
 
 # realm package clauses: package <name> -> package <name><ver> (path element rule)
 for name in town villagers townexample; do
-	d="$dst/r/tavern/$name"
+	d="$dst/r/joint/$name"
 	[ -d "$d" ] || continue
 	find "$d" -maxdepth 1 -type f -name '*.gno' | while IFS= read -r f; do
 		tmp="$f.setns.tmp"

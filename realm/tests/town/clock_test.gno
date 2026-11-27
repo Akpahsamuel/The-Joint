@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	town "gno.land/r/tavern/town"
+	town "gno.land/r/joint/town"
 )
 
 // Clock state (hour base and anchor) persists across tests, so every test

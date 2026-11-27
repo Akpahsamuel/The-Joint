@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"taverntown/server/internal/drip"
+	"thejoint/server/internal/drip"
 
 	"github.com/gnolang/gno/gno.land/pkg/gnoclient"
 	"github.com/gnolang/gno/tm2/pkg/crypto"

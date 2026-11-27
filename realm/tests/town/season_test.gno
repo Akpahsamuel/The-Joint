@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // Seasons, the frozen prize snapshot and the pub/farm pot split.

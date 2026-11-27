@@ -3,7 +3,7 @@
 services:
   accountserver:
     build: .
-    image: taverntown-accountserver:local
+    image: thejoint-accountserver:local
     read_only: true
     tmpfs:
       - /tmp

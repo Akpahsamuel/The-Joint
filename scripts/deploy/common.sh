@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shared helpers for Tavern Town deploy scripts.
+# Shared helpers for The Joint deploy scripts.
 # Never prints key material. gnokey prompts for the password on the terminal
 # unless GNOKEY_INSECURE_STDIN=1 (throwaway rehearsal only).
 # shellcheck shell=sh
@@ -21,10 +21,10 @@ VILLAGERS_PATH="gno.land/r/${NS}/villagers${VER}"
 TOWN_PATH="gno.land/r/${NS}/town${VER}"
 TOWNEXAMPLE_PATH="gno.land/r/${NS}/townexample${VER}"
 
-TOWNMATH_DIR="$DEPLOY_TREE/p/tavern/townmath"
-VILLAGERS_DIR="$DEPLOY_TREE/r/tavern/villagers"
-TOWN_DIR="$DEPLOY_TREE/r/tavern/town"
-TOWNEXAMPLE_DIR="$DEPLOY_TREE/r/tavern/townexample"
+TOWNMATH_DIR="$DEPLOY_TREE/p/joint/townmath"
+VILLAGERS_DIR="$DEPLOY_TREE/r/joint/villagers"
+TOWN_DIR="$DEPLOY_TREE/r/joint/town"
+TOWNEXAMPLE_DIR="$DEPLOY_TREE/r/joint/townexample"
 
 # Gas wanted (measured local + margin). Town needs >= 250M after JSON routes.
 GAS_TOWNMATH="${GAS_TOWNMATH:-60000000}"

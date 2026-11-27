@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"taverntown/server/internal/googleoidc"
-	"taverntown/server/internal/store"
+	"thejoint/server/internal/googleoidc"
+	"thejoint/server/internal/store"
 )
 
 func googleEnv(t *testing.T) (*testEnv, *fakeOIDC) {

@@ -6,7 +6,7 @@ import (
 	"chain"
 	"chain/banker"
 
-	"gno.land/p/tavern/townmath"
+	"gno.land/p/joint/townmath"
 )
 
 // Seasons and the prize pot. The realm keeps one season. While it is running,

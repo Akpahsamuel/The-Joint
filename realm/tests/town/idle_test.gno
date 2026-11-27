@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
 )
 
 // The idle pass: a pub whose owner has not acted for 48 game hours can be

@@ -1,10 +1,10 @@
-# Tavern Town — design summary
+# The Joint — design summary
 
 Public overview of the game systems. Numbers match the realm source in this repo (verified against `realm/` constants and tests). For player-facing figures see [GAMEPLAY.md](GAMEPLAY.md).
 
 ## What the game is
 
-Tavern Town is a shared tavern-tycoon on Gno.land **testnet Onyx** (`onyx-1`). Every player owns **one** business: a **pub** or a **farm**. Pubs compete for a single town customer pool. Farms produce grain and hops. Villagers are GRC721 NFTs that can staff a pub crew. A **shop** sells a few GNOT items; most of that GNOT funds a **season pot** paid to top pubs and top farms after freeze.
+The Joint is a shared tavern-tycoon on Gno.land **testnet Onyx** (`onyx-1`). Every player owns **one** business: a **pub** or a **farm**. Pubs compete for a single town customer pool. Farms produce grain and hops. Villagers are GRC721 NFTs that can staff a pub crew. A **shop** sells a few GNOT items; most of that GNOT funds a **season pot** paid to top pubs and top farms after freeze.
 
 There is no cash-out. Centigold (“gold”) stays inside the game ledgers. Income is not promised.
 

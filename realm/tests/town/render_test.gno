@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"gno.land/p/nt/ufmt/v0"
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // gnoweb Render is read-only Markdown. These tests share the town realm, so
@@ -21,7 +21,7 @@ func TestRenderHome(cur realm, t *testing.T) {
 			t.Fatalf("Render(%q) is empty", path)
 		}
 		for _, want := range []string{
-			"Tavern Town", "ale", "grain", "hops", "mead",
+			"The Joint", "ale", "grain", "hops", "mead",
 			"Top", "Top farms", "Town needs", "Income is not promised",
 		} {
 			if !strings.Contains(out, want) {
@@ -230,7 +230,7 @@ func TestRenderEscapesName(cur realm, t *testing.T) {
 
 func TestRenderAbsoluteLinks(cur realm, t *testing.T) {
 	home := town.Render("")
-	if !strings.Contains(home, "/r/tavern/town:market") || !strings.Contains(home, "/r/tavern/town:needs") {
+	if !strings.Contains(home, "/r/joint/town:market") || !strings.Contains(home, "/r/joint/town:needs") {
 		t.Fatalf("home links:\n%s", home)
 	}
 	if strings.Contains(home, "](market)") || strings.Contains(home, "](needs)") {
@@ -241,7 +241,7 @@ func TestRenderAbsoluteLinks(cur realm, t *testing.T) {
 	town.CreateFarm(cross(cur), "Link Farm")
 	town.ListGoods(cross(cur), town.GoodGrain, 1, 50)
 	page := town.Render("market?page=2")
-	if !strings.Contains(page, "/r/tavern/town:market?page=") {
+	if !strings.Contains(page, "/r/joint/town:market?page=") {
 		t.Fatalf("market page link:\n%s", page)
 	}
 	if strings.Contains(page, "](market?page=") {

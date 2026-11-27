@@ -2,7 +2,7 @@ package town
 
 import (
 	"gno.land/p/nt/avl/v0"
-	"gno.land/p/tavern/townmath"
+	"gno.land/p/joint/townmath"
 )
 
 // Player listings. A farm puts grain or hops up for sale at its own price;

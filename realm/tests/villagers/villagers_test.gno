@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"testing"
 
-	"gno.land/p/tavern/townmath"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	villagers "gno.land/r/joint/villagers"
 )
 
 const maxSeed = ^uint64(0)

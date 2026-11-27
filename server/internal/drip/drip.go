@@ -109,7 +109,7 @@ func (f *Funder) SendDrip(toAddr string) (string, error) {
 	cfg := gnoclient.BaseTxCfg{
 		GasWanted: gasWanted,
 		GasFee:    fmt.Sprintf("%dugnot", gasWanted/1000),
-		Memo:      "tavern-town-starter-drip",
+		Memo:      "the-joint-starter-drip",
 	}
 	res, err := f.client.Send(cfg, msg)
 	if err != nil {

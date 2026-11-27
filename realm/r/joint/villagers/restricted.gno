@@ -2,7 +2,7 @@ package villagers
 
 import (
 	"gno.land/p/nt/grc721/v0"
-	"gno.land/p/tavern/townmath"
+	"gno.land/p/joint/townmath"
 )
 
 // Restricted functions: only the realm whose package path is the stored

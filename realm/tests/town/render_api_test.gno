@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	town "gno.land/r/tavern/town"
-	villagers "gno.land/r/tavern/villagers"
+	town "gno.land/r/joint/town"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // JSON Render routes (api/*). Each test uses its own addresses. jsonLooksOK

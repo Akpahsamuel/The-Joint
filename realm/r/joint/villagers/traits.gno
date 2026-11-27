@@ -1,6 +1,6 @@
 package villagers
 
-import "gno.land/p/tavern/townmath"
+import "gno.land/p/joint/townmath"
 
 // TraitCount is the number of traits; trait indexes are 0..TraitCount-1.
 const TraitCount = 8

@@ -1,9 +1,9 @@
 {
-  "name": "tavern-town-web",
+  "name": "the-joint-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Tavern Town browser app. Testnet game; gold has no cash value; income is not promised.",
+  "description": "The Joint browser app. Testnet game; gold has no cash value; income is not promised.",
   "engines": {
     "node": ">=20"
   },

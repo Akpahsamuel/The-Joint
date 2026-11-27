@@ -1,4 +1,4 @@
-# Tavern Town — Render JSON routes
+# The Joint — Render JSON routes
 
 Read-only JSON for the web app via `Render("api/...")`. No state writes.
 Settled-at fields on a business are whatever the last Settle left; the client may call `Settle` to refresh.

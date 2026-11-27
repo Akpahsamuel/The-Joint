@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"testing"
 
-	"gno.land/p/tavern/townmath"
-	town "gno.land/r/tavern/town"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	town "gno.land/r/joint/town"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // GNOT shop: neon, a floor (seats) and a villager pack. Payment splits into

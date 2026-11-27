@@ -27,7 +27,7 @@ export NS CHAINID REMOTE MODE VER
 export RESULTS_FILE="${RESULTS_FILE:-$ROOT/build/demo-results.tsv}"
 : >"$RESULTS_FILE"
 
-echo "=== Tavern Town demo-data plan ==="
+echo "=== The Joint demo-data plan ==="
 echo "NS=$NS CHAINID=$CHAINID REMOTE=$REMOTE MODE=$MODE DEMO_RUN=$DEMO_RUN"
 echo "RESULTS_FILE=$RESULTS_FILE"
 echo ""
@@ -112,7 +112,7 @@ export KEYNAME="$PUB_A_KEY"
 # shellcheck disable=SC1091
 . "$DEMO/common.sh"
 PUB_A_ADDR=$(resolve_signer)
-export DEMO_TO="$PUB_A_ADDR" DEMO_SEED=42 DEMO_VID_FILE="${DEMO_VID_FILE:-/tmp/tavern-demo-vid.txt}"
+export DEMO_TO="$PUB_A_ADDR" DEMO_SEED=42 DEMO_VID_FILE="${DEMO_VID_FILE:-/tmp/joint-demo-vid.txt}"
 
 run_as "$ADMIN_KEY" "$DEMO/20-mint-villager.sh"
 run_as "$PUB_A_KEY" "$DEMO/21-assign-crew.sh"

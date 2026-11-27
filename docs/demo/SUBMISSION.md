@@ -6,7 +6,7 @@ Fill every `<!-- OWNER: … -->` after deploy, hosting, and video upload. Keep h
 
 ## Project name
 
-**Tavern Town**
+**The Joint**
 
 (Do not use a “Gno” prefix.)
 
@@ -16,11 +16,11 @@ A living tavern-tycoon on Gno.land testnet: shared town, pubs and farms, GRC721 
 
 ## Short description (~100 words)
 
-Tavern Town is a shared-economy game on Gno.land testnet Onyx. Players open one pub or farm in the same town, compete for a single customer pool, and trade grain and hops through a Town Farm and player listings. Villagers are on-chain GRC721 collectibles that can staff a pub crew. A small GNOT shop funds a season pot paid to top pubs and farms after freeze. The realm uses lazy settlement: no background loop—touches catch up game hours with deterministic integer formulas. A web app signs in-page after handle or Google login. Gold has no cash value; income is not promised. Built by one person with AI coding agents.
+The Joint is a shared-economy game on Gno.land testnet Onyx. Players open one pub or farm in the same town, compete for a single customer pool, and trade grain and hops through a Town Farm and player listings. Villagers are on-chain GRC721 collectibles that can staff a pub crew. A small GNOT shop funds a season pot paid to top pubs and farms after freeze. The realm uses lazy settlement: no background loop—touches catch up game hours with deterministic integer formulas. A web app signs in-page after handle or Google login. Gold has no cash value; income is not promised. Built by one person with AI coding agents.
 
 ## Long description (~300 words)
 
-Tavern Town puts a living tavern economy on Gno.land’s Onyx testnet. Every address owns one business—a pub that sells drinks or a farm that grows grain and hops. Customers come from one town-wide pool. A pub’s share depends on seats, reputation, crew, and price against a fixed reference, with weight-weighted elasticity so dust pubs cannot starve the average alone. Farms harvest on the same lazy clock and sell to the Town Farm at a discount; pubs buy ingredients on a per-buyer price ramp with daily caps.
+The Joint puts a living tavern economy on Gno.land’s Onyx testnet. Every address owns one business—a pub that sells drinks or a farm that grows grain and hops. Customers come from one town-wide pool. A pub’s share depends on seats, reputation, crew, and price against a fixed reference, with weight-weighted elasticity so dust pubs cannot starve the average alone. Farms harvest on the same lazy clock and sell to the Town Farm at a discount; pubs buy ingredients on a per-buyer price ramp with daily caps.
 
 There is no ticking background process. When a player settles (or otherwise touches state), the realm applies up to twenty-four game hours of catch-up using pure integer math from a shared `townmath` package. Villagers live in a GRC721 realm with needs and moods; up to three can join a pub crew. Shop items (neon, floor, pack) cost 2, 5, and 3 GNOT; most of each payment goes to the live season pot. After freeze, top-ten pub and farm boards claim fixed rank shares. Farms are scored by production, not gold received.
 
@@ -83,6 +83,6 @@ Solo builder, **AI-assisted** (coding agents for implementation and docs). Owner
 ## Social copy (≤280 characters)
 
 ```
-Tavern Town: shared pubs & farms on Gno.land testnet Onyx. Lazy on-chain settle, GRC721 villagers, GNOT shop → season pot. Gold has no cash value; income not promised. Solo + AI-assisted.
+The Joint: shared pubs & farms on Gno.land testnet Onyx. Lazy on-chain settle, GRC721 villagers, GNOT shop → season pot. Gold has no cash value; income not promised. Solo + AI-assisted.
 <!-- OWNER: add repo or app URL -->
 ```

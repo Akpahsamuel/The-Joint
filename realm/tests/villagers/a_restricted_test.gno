@@ -3,8 +3,8 @@ package villagers_test
 import (
 	"testing"
 
-	"gno.land/p/tavern/townmath"
-	villagers "gno.land/r/tavern/villagers"
+	"gno.land/p/joint/townmath"
+	villagers "gno.land/r/joint/villagers"
 )
 
 // This file sorts first among the test files, so TestRestrictedOnlyTown runs

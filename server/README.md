@@ -1,4 +1,4 @@
-# Tavern Town account + drip server
+# The Joint account + drip server
 
 Browser players pick an `@handle` and play without a wallet extension. The web app creates a 32-byte game key in the browser and sends it to this server over TLS at signup. The server stores the key **AES-GCM encrypted** with `ACCOUNT_MASTER_KEY`, releases it after login (email/password or Google), and sends a starter GNOT drip so the browser key can pay gas and storage deposits.
 
@@ -107,5 +107,5 @@ Google flows are tested against a **local fake OIDC** (JWKS + signed ID tokens).
 
 ```bash
 cd server
-docker build -t taverntown-accountserver:local .
+docker build -t thejoint-accountserver:local .
 ```

@@ -1,8 +1,8 @@
-# Tavern Town web app
+# The Joint web app
 
-Browser game for Tavern Town. Players pick an `@handle` (email + password) or continue with Google.
+Browser game for The Joint. Players pick an `@handle` (email + password) or continue with Google.
 The account server holds the game key encrypted and releases it after login; the browser signs in-page.
-Testnet only: **Your account is held by Tavern Town's server. Gold has no cash value. Income is not promised.**
+Testnet only: **Your account is held by The Joint's server. Gold has no cash value. Income is not promised.**
 
 ## Scripts
 

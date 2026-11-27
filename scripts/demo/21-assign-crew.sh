@@ -1,13 +1,13 @@
 #!/bin/sh
 # Demo pub owner: AssignVillager(id).
-# Env: DEMO_VID or DEMO_VID_FILE (default /tmp/tavern-demo-vid.txt)
+# Env: DEMO_VID or DEMO_VID_FILE (default /tmp/joint-demo-vid.txt)
 set -eu
 . "$(dirname "$0")/common.sh"
 export PATH="${HOME}/.gno/bin:${PATH:-}"
 
 VID="${DEMO_VID:-}"
-if [ -z "$VID" ] && [ -f "${DEMO_VID_FILE:-/tmp/tavern-demo-vid.txt}" ]; then
-	VID=$(cat "${DEMO_VID_FILE:-/tmp/tavern-demo-vid.txt}")
+if [ -z "$VID" ] && [ -f "${DEMO_VID_FILE:-/tmp/joint-demo-vid.txt}" ]; then
+	VID=$(cat "${DEMO_VID_FILE:-/tmp/joint-demo-vid.txt}")
 fi
 : "${VID:?set DEMO_VID or create DEMO_VID_FILE from 20-mint-villager.sh}"
 

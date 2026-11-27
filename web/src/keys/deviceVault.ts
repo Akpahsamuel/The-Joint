@@ -1,6 +1,6 @@
 import { fromBase64, toBase64, wipe } from './bytes';
 
-const DB_NAME = 'tavern-town';
+const DB_NAME = 'the-joint';
 const DB_VERSION = 2;
 const STORE = 'vault';
 const AES_ID = 'deviceAesKey';

@@ -3,7 +3,7 @@ package townmath_test
 import (
 	"testing"
 
-	"gno.land/p/tavern/townmath"
+	"gno.land/p/joint/townmath"
 )
 
 func baseIn() townmath.SettleIn {

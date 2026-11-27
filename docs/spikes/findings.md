@@ -13,19 +13,19 @@ export PATH="$HOME/.gno/bin:$PATH" GNOROOT="$HOME/.gno/src/gno"
 ```
 The clone is the best source for examples: `$GNOROOT/examples/gno.land/{p,r}`, `$GNOROOT/docs/resources/*.md`, `$GNOROOT/gnovm/stdlibs`.
 
-**gnomod.toml** (old gno.mod is gone), made by `gno mod init gno.land/p/tavern/townmath`:
+**gnomod.toml** (old gno.mod is gone), made by `gno mod init gno.land/p/joint/townmath`:
 ```toml
-module = "gno.land/p/tavern/townmath"
+module = "gno.land/p/joint/townmath"
 gno = "0.9"
 ```
 `gno = "0.9"` is what every examples package uses in v1.8.0.
 
-**Running tests.** From the repo root, `gno test ./realm/p/tavern/townmath -v` needs a `gnowork.toml` at the repo root (an empty file is enough; it enables workspace mode). Without it: `gnowork.toml file not found in current or any parent directory and gnomod.toml doesn't exists in current directory`. Inside a package dir, `gno test .` works without it only for packages with no local imports (a realm importing a p/ package needs the workspace file; scripts/setns.sh adds one to build copies). Proved (re-run by the controller):
+**Running tests.** From the repo root, `gno test ./realm/p/joint/townmath -v` needs a `gnowork.toml` at the repo root (an empty file is enough; it enables workspace mode). Without it: `gnowork.toml file not found in current or any parent directory and gnomod.toml doesn't exists in current directory`. Inside a package dir, `gno test .` works without it only for packages with no local imports (a realm importing a p/ package needs the workspace file; scripts/setns.sh adds one to build copies). Proved (re-run by the controller):
 ```
 === RUN   TestSmoke
 --- PASS: TestSmoke (0.00s)
 --- GAS:  349888
-ok      ./realm/p/tavern/townmath 	0.87s
+ok      ./realm/p/joint/townmath 	0.87s
 ```
 `gno fmt` prints to stdout; use `-w` to write, `-diff` to fail on a diff. `gno lint` is silent when clean. Run `gno lint` on realms: a bad cross-realm call was otherwise caught only at gnodev deploy time.
 
@@ -63,7 +63,7 @@ Test addresses: `testutils.TestAddress("alice")` from `gno.land/p/nt/testutils/v
 
 ## Realm tests from a separate test package (Task 5)
 
-- Module path for realm tests is an r-path (`gno.land/r/tavern/tests/town`, package `town_test`) because on chain a p package may not import an r package. Import the realm with an explicit alias (`town "gno.land/r/tavern/town"`) so the tests still compile after `setns.sh` renames the package to `town<ver>`.
+- Module path for realm tests is an r-path (`gno.land/r/joint/tests/town`, package `town_test`) because on chain a p package may not import an r package. Import the realm with an explicit alias (`town "gno.land/r/joint/town"`) so the tests still compile after `setns.sh` renames the package to `town<ver>`.
 - `testing.SetRealm(testing.NewUserRealm(addr))` works only when called in the test body itself. The override is tied to the calling frame; calling it from a helper made the admin check fail ("admin only"). Never wrap SetRealm in a helper.
 - A test package cannot build a realm struct literal (`&town.Tavern{...}`: "cannot allocate ... in realm"); compare fields one by one.
 - Package `init` runs with an empty caller in the test VM (`addr=""`). On chain it is the deployer.

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	town "gno.land/r/tavern/town"
+	town "gno.land/r/joint/town"
 )
 
 func TestDefaults(cur realm, t *testing.T) {

@@ -1,2 +1,2 @@
-module = "gno.land/r/tavern/tests/town"
+module = "gno.land/r/joint/tests/town"
 gno = "0.9"

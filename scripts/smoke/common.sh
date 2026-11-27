@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shared helpers for Tavern Town smoke scripts (post-deploy).
+# Shared helpers for The Joint smoke scripts (post-deploy).
 # Uses the same env as deploy: KEYNAME NS CHAINID REMOTE KEYHOME MODE VER.
 # Never prints key material.
 # shellcheck shell=sh
