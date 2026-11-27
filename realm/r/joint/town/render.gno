@@ -65,14 +65,14 @@ func renderHome() string {
 		s += ufmt.Sprintf("- %s: %d cg, supply %d\n", goodLabel(g), GoodPriceCg(g), MarketSupply(g))
 	}
 	s += "\n" + renderNeedsBody()
-	s += "\n" + renderBoard("Top pubs", Top())
+	s += "\n" + renderBoard("Top joints", Top())
 	s += "\n" + renderBoard("Top farms", TopFarms())
 	season := GetSeason()
 	state := "open"
 	if season.Frozen {
 		state = "frozen"
 	}
-	s += ufmt.Sprintf("\n## Season\n\nSeason %d, %s, ends %d, pot %d ugnot, pub share %d bps.\n\n",
+	s += ufmt.Sprintf("\n## Season\n\nSeason %d, %s, ends %d, pot %d ugnot, joint share %d bps.\n\n",
 		season.Number, state, season.EndsAt, PotNow(), PubPotBps())
 	s += "[Market](" + renderRoot + ":market)\n\n[Town needs](" + renderRoot + ":needs)\n\nIncome is not promised.\n"
 	return s
@@ -102,7 +102,7 @@ func renderNeedsPage() string {
 func renderNeedsBody() string {
 	pubs, farms, _, _ := TownStats()
 	s := "## Town needs\n\n"
-	s += ufmt.Sprintf("Pubs: %d. Farms: %d.\n", pubs, farms)
+	s += ufmt.Sprintf("Joints: %d. Farms: %d.\n", pubs, farms)
 	for _, g := range []int{GoodGrain, GoodHops} {
 		s += ufmt.Sprintf("%s price %d cg, supply %d.\n", titleGood(g), GoodPriceCg(g), MarketSupply(g))
 	}
@@ -192,13 +192,13 @@ func renderMarket(path string, page int) string {
 
 func renderBusiness(addr string) string {
 	if addr == "" {
-		return "No tavern at this address.\n"
+		return "No joint at this address.\n"
 	}
 	t := GetTavern(addr)
 	if t == nil {
-		return "No tavern at this address.\n"
+		return "No joint at this address.\n"
 	}
-	role := "pub"
+	role := "joint"
 	if t.Role == RoleFarm {
 		role = "farm"
 	}

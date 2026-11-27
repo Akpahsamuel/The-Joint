@@ -96,7 +96,7 @@ func TestAPITavernPubAndFarm(cur realm, t *testing.T) {
 		"inv", "dormant", "seasonScore", "profitTodayCg", "crew",
 		"townFarmSellBps", "lastHour", "note",
 	)
-	if !strings.Contains(pubOut, `"role":"pub"`) {
+	if !strings.Contains(pubOut, `"role":"joint"`) {
 		t.Fatalf("pub role:\n%s", pubOut)
 	}
 	// Escaped quote and backslash in the name.

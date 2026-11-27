@@ -327,13 +327,13 @@ func assertFarm(t *Tavern) {
 // assertPub aborts unless t is a pub.
 func assertPub(t *Tavern) {
 	if t.Role != RolePub {
-		panic("town: pubs only")
+		panic("town: joints only")
 	}
 }
 
 // assertNoBusiness aborts if the address already has a pub or a farm.
 func assertNoBusiness(key string) {
 	if taverns.Has(key) {
-		panic("town: address already has a tavern or farm")
+		panic("town: address already has a joint or farm")
 	}
 }

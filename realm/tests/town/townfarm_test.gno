@@ -521,7 +521,7 @@ func TestTownFarmRoles(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(f))
 	town.CreateFarm(cross(cur), "Roles Farm")
 	fb := town.GetTavern(f.String())
-	abortsContains(t, "town: pubs only", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
+	abortsContains(t, "town: joints only", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
 	if !sameAll(fb, town.GetTavern(f.String())) {
 		t.Fatalf("farm changed")
 	}

@@ -403,7 +403,7 @@ func TestPruneGuards(cur realm, t *testing.T) {
 		}
 	}
 
-	abortsContains(t, "town: pubs only", func() { town.Prune(cross(cur), f.String()) })
+	abortsContains(t, "town: joints only", func() { town.Prune(cross(cur), f.String()) })
 	same("farm prune")
 	abortsContains(t, "no tavern", func() { town.Prune(cross(cur), user("pr-guard-nobody").String()) })
 	same("unknown owner")
@@ -531,7 +531,7 @@ func TestRecountSkipsDormant(cur realm, t *testing.T) {
 	checkRecount(t)
 	town.Prune(cross(cur), b.String())
 	checkRecount(t)
-	abortsContains(t, "pubs only", func() { town.Prune(cross(cur), f.String()) })
+	abortsContains(t, "joints only", func() { town.Prune(cross(cur), f.String()) })
 
 	setHour(h + 60)
 	testing.SetRealm(testing.NewUserRealm(a))

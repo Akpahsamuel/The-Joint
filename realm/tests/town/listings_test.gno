@@ -335,7 +335,7 @@ func TestBuyListingGuards(cur realm, t *testing.T) {
 	}
 
 	testing.SetRealm(testing.NewUserRealm(f))
-	abortsContains(t, "town: pubs only", func() { town.BuyListing(cross(cur), l.ID, 1) })
+	abortsContains(t, "town: joints only", func() { town.BuyListing(cross(cur), l.ID, 1) })
 	same("farm buyer")
 	testing.SetRealm(testing.NewUserRealm(p))
 	for _, q := range []int64{0, -1, 21} {

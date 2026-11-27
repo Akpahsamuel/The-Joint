@@ -158,10 +158,10 @@ func TestRenderMarketPage(cur realm, t *testing.T) {
 
 func TestRenderUnknownTavern(cur realm, t *testing.T) {
 	out := town.Render("tavern/" + user("ru-missing").String())
-	if !strings.Contains(out, "No tavern") {
+	if !strings.Contains(out, "No joint") {
 		t.Fatalf("unknown tavern:\n%s", out)
 	}
-	if biz := town.Render("business/" + user("ru-missing-b").String()); !strings.Contains(biz, "No tavern") {
+	if biz := town.Render("business/" + user("ru-missing-b").String()); !strings.Contains(biz, "No joint") {
 		t.Fatalf("unknown business:\n%s", biz)
 	}
 }

@@ -74,7 +74,7 @@ func TestCreateFarmOK(cur realm, t *testing.T) {
 		town.ReferencePriceCg != 600 || town.FarmStartPlots > townmath.MaxFarmPlots {
 		t.Fatalf("role constants changed")
 	}
-	// TavernCount counts pubs only: a farm leaves it unchanged
+	// TavernCount counts joints only: a farm leaves it unchanged
 	pubs, farms, _, _ := town.TownStats()
 	if town.TavernCount() != count || int(pubs) != count || farms != farms0+1 {
 		t.Fatalf("pub count %d (want %d), stats pubs %d farms %d (want farms %d)",
@@ -102,7 +102,7 @@ func TestOneBusinessPerAddress(cur realm, t *testing.T) {
 	before := town.GetTavern(a.String())
 	count := town.TavernCount()
 	p0, f0, w0, pr0 := town.TownStats()
-	abortsContains(t, "already has a tavern or farm", func() { town.CreateFarm(cross(cur), "Then Farm") })
+	abortsContains(t, "already has a joint or farm", func() { town.CreateFarm(cross(cur), "Then Farm") })
 	if !sameBusiness(before, town.GetTavern(a.String())) || town.TavernCount() != count {
 		t.Fatalf("farm after tavern changed state")
 	}
@@ -117,8 +117,8 @@ func TestOneBusinessPerAddress(cur realm, t *testing.T) {
 	if p1 != p0 || f1 != f0+1 || w1 != w0 || pr1 != pr0 {
 		t.Fatalf("farm create changed pub totals")
 	}
-	abortsContains(t, "already has a tavern or farm", func() { town.CreateTavern(cross(cur), "Then Pub") })
-	abortsContains(t, "already has a tavern or farm", func() { town.CreateFarm(cross(cur), "Farm Again") })
+	abortsContains(t, "already has a joint or farm", func() { town.CreateTavern(cross(cur), "Then Pub") })
+	abortsContains(t, "already has a joint or farm", func() { town.CreateFarm(cross(cur), "Farm Again") })
 	if !sameBusiness(fb, town.GetTavern(b.String())) || town.TavernCount() != count {
 		t.Fatalf("second business changed state")
 	}
@@ -189,10 +189,10 @@ func TestPubOnlyActionsRejectFarm(cur realm, t *testing.T) {
 	before := town.GetTavern(fa.String())
 	p0, f0, w0, pr0 := town.TownStats()
 
-	abortsContains(t, "town: pubs only", func() { town.SetPrice(cross(cur), 800) })
-	abortsContains(t, "town: pubs only", func() { town.Hire(cross(cur)) })
-	abortsContains(t, "town: pubs only", func() { town.Brew(cross(cur)) })
-	abortsContains(t, "town: pubs only", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
+	abortsContains(t, "town: joints only", func() { town.SetPrice(cross(cur), 800) })
+	abortsContains(t, "town: joints only", func() { town.Hire(cross(cur)) })
+	abortsContains(t, "town: joints only", func() { town.Brew(cross(cur)) })
+	abortsContains(t, "town: joints only", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
 
 	after := town.GetTavern(fa.String())
 	if !sameBusiness(before, after) {

@@ -387,7 +387,7 @@ func noEvent() townmath.Event {
 func mustTavern(owner string) *Tavern {
 	v := taverns.Get(owner)
 	if v == nil {
-		panic("town: no tavern for this address")
+		panic("town: no joint for this address")
 	}
 	return v.(*Tavern)
 }

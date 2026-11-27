@@ -110,7 +110,7 @@ func hire(actor address) {
 	assertPub(t)
 	settleTavern(t)
 	if t.HasBarmaid {
-		panic("town: tavern already has a barmaid")
+		panic("town: joint already has a barmaid")
 	}
 	if t.GoldCg < HireCostCg {
 		panic("town: not enough gold")
