@@ -17,6 +17,9 @@ services:
       ACCOUNT_DB_PATH: /data/account.db
       ACCOUNT_ALLOWED_ORIGIN: https://${APP_DOMAIN}
       ACCOUNT_APP_ORIGIN: https://${APP_DOMAIN}
+      # GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET come from server/.env (env_file above).
+      # Do not set them here: an empty host value would override the file and turn Google off.
+      # This replaces any localhost redirect saved in server/.env.
       GOOGLE_REDIRECT_URL: https://${API_DOMAIN}/auth/google/callback
       ACCOUNT_FUNDER_KEY_FILE: /run/secrets/funder.key
     volumes:

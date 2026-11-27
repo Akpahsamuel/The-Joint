@@ -6,7 +6,10 @@
 #
 # What you get: the real realms deployed on a local gnodev chain (game clock sped up to 10 s per hour), four demo
 # players already playing (2 joints, 2 farms, a villager, some trades), the real account server (username +
-# password signup works and drips 10 GNOT), and the web app via `vite dev`. Google login is off locally.
+# password signup works and drips 10 GNOT), and the web app via `vite dev`.
+# Google sign-in is on when server/.env has GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. The script never
+# prints those values. It always points the redirect and the app origin at this stack's localhost ports
+# (not 127.0.0.1, and not whatever port is saved in server/.env).
 # Env overrides: APP_PORT (5174), ACCT_PORT (18080), RPC_PORT (26881).
 set -eu
 
@@ -58,15 +61,62 @@ echo "chain ready: NS=$NS town=$TOWN_PKG"
 echo "--- account server ---"
 ( cd "$ROOT/server" && go build -o "$SCRATCH/bin/accountserver" ./cmd/accountserver ) 2>&1 | grep -v -E "warning|mdbx|note:" || true
 ORIGIN="http://localhost:${APP_PORT}"
-ACCOUNT_LISTEN="127.0.0.1:${ACCT_PORT}" \
-ACCOUNT_ALLOWED_ORIGIN="$ORIGIN" ACCOUNT_APP_ORIGIN="$ORIGIN" \
-ACCOUNT_MASTER_KEY="$(openssl rand -base64 32)" SESSION_SECRET="$(openssl rand -base64 32)" \
-ACCOUNT_DB_PATH="$SCRATCH/data/account.db" \
-ACCOUNT_RPC_URL="http://${RPC}" ACCOUNT_CHAIN_ID="$CHAINID" \
-ACCOUNT_FUNDER_KEY_FILE="$SCRATCH/funder.mnemonic" \
-ACCOUNT_DRIP_UGNOT=10000000 ACCOUNT_DRIP_FLOOR_UGNOT=1000000 \
-ACCOUNT_POW_DIFFICULTY=8 ACCOUNT_SIGNUPS_PER_IP_PER_DAY=50 \
-	"$SCRATCH/bin/accountserver" >"$SCRATCH/accountserver.log" 2>&1 &
+# Public URLs stay on localhost (same host as the web app). 127.0.0.1 is a different site for cookies and OAuth.
+GOOGLE_REDIRECT_URL="http://localhost:${ACCT_PORT}/auth/google/callback"
+# Read one key from an env file. The value stays in the caller; this function does not echo it.
+dotenv_get() {
+	key=$1
+	file=$2
+	[ -f "$file" ] || return 0
+	awk -v key="$key" '
+		/^[[:space:]]*#/ { next }
+		/^[[:space:]]*$/ { next }
+		{
+			line = $0
+			sub(/^export[[:space:]]+/, "", line)
+			eq = index(line, "=")
+			if (eq == 0) next
+			k = substr(line, 1, eq - 1)
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+			if (k != key) next
+			v = substr(line, eq + 1)
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+			gsub(/\r/, "", v)
+			if ((v ~ /^".*"$/) || (v ~ /^'\''.*'\''$/)) v = substr(v, 2, length(v) - 2)
+			print v
+			exit
+		}
+	' "$file"
+}
+ENV_FILE="$ROOT/server/.env"
+gid=$(dotenv_get GOOGLE_CLIENT_ID "$ENV_FILE")
+gsec=$(dotenv_get GOOGLE_CLIENT_SECRET "$ENV_FILE")
+GOOGLE_NOTE="Google:      off (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in server/.env to enable)"
+if [ -n "$gid" ] && [ -z "$gsec" ]; then
+	GOOGLE_NOTE="Google:      off (GOOGLE_CLIENT_ID is set but GOOGLE_CLIENT_SECRET is empty)"
+	gid=""
+elif [ -n "$gid" ] && [ -n "$gsec" ]; then
+	GOOGLE_NOTE="Google:      on — register this redirect URI: ${GOOGLE_REDIRECT_URL}"
+fi
+(
+	# Drop anything inherited from the parent shell, then set Google only for this process.
+	unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URL
+	unset GOOGLE_AUTH_URL GOOGLE_TOKEN_URL GOOGLE_JWKS_URL GOOGLE_ISSUER
+	if [ -n "$gid" ] && [ -n "$gsec" ]; then
+		# Set the URL again here: the unset above clears the parent copy.
+		export GOOGLE_CLIENT_ID="$gid" GOOGLE_CLIENT_SECRET="$gsec"
+		export GOOGLE_REDIRECT_URL="http://localhost:${ACCT_PORT}/auth/google/callback"
+	fi
+	export ACCOUNT_LISTEN="127.0.0.1:${ACCT_PORT}"
+	export ACCOUNT_ALLOWED_ORIGIN="$ORIGIN" ACCOUNT_APP_ORIGIN="$ORIGIN"
+	export ACCOUNT_MASTER_KEY="$(openssl rand -base64 32)" SESSION_SECRET="$(openssl rand -base64 32)"
+	export ACCOUNT_DB_PATH="$SCRATCH/data/account.db"
+	export ACCOUNT_RPC_URL="http://${RPC}" ACCOUNT_CHAIN_ID="$CHAINID"
+	export ACCOUNT_FUNDER_KEY_FILE="$SCRATCH/funder.mnemonic"
+	export ACCOUNT_DRIP_UGNOT=10000000 ACCOUNT_DRIP_FLOOR_UGNOT=1000000
+	export ACCOUNT_POW_DIFFICULTY=8 ACCOUNT_SIGNUPS_PER_IP_PER_DAY=50
+	exec "$SCRATCH/bin/accountserver"
+) >"$SCRATCH/accountserver.log" 2>&1 &
 PIDS="$PIDS $!"
 for i in $(seq 1 30); do
 	curl -sf "http://127.0.0.1:${ACCT_PORT}/healthz" >/dev/null && break
@@ -95,6 +145,7 @@ cat <<MSG
 ==================================================================
   The Joint, local stack is up (no Onyx, throwaway keys)
   Open:        http://localhost:${APP_PORT}     (use "localhost", not 127.0.0.1)
+  ${GOOGLE_NOTE}
   Sign up:     any username + a password of 10+ characters (you get 10 test GNOT)
   Demo town:   Amber Arms, Copper Cup (joints); River Plots, Hill Hops (farms)
   Game clock:  10 seconds per game hour
