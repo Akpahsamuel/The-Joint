@@ -76,7 +76,7 @@ func TestRenderNeeds(cur realm, t *testing.T) {
 		t.Fatal("needs page is empty")
 	}
 	pubs, farms, _, _ := town.TownStats()
-	if !strings.Contains(out, ufmt.Sprintf("Pubs: %d", pubs)) || !strings.Contains(out, ufmt.Sprintf("Farms: %d", farms)) {
+	if !strings.Contains(out, ufmt.Sprintf("Joints: %d", pubs)) || !strings.Contains(out, ufmt.Sprintf("Farms: %d", farms)) {
 		t.Fatalf("needs counts pubs %d farms %d:\n%s", pubs, farms, out)
 	}
 	if !strings.Contains(strings.ToLower(out), "scarce") || !strings.Contains(strings.ToLower(out), "farm") {

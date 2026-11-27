@@ -116,7 +116,7 @@ One business (pub or farm). **Settled-at values only** — call `Settle` to refr
 | `crop` | farm crop id (`0`/`CropGrain`, `1` hops) |
 | `plots` | farm plots (0 on a pub) |
 | `storageCap` | farm per-good cap (`FarmStorageCap`) |
-| `dormant` | true when idle-pruned (pubs only) |
+| `dormant` | true when idle-pruned (joints only) |
 | `weight` | pub pool weight (0 for farms) |
 | `tfBought`, `tfSold` | this business's Town Farm counters for its `TFDay` |
 | `townFarmSellBps` | owner's sell bps to the Town Farm |
@@ -127,7 +127,7 @@ One business (pub or farm). **Settled-at values only** — call `Settle` to refr
 
 There is **no** on-chain `customersToday` field; use `profitTodayCg` (and client-side settle replay if needed).
 
-Unknown address: `{"error":"no tavern at this address"}`.
+Unknown address: `{"error":"no joint at this address"}`.
 
 ## `api/villager/<id>`
 
