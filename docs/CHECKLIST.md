@@ -17,7 +17,7 @@ After filling, delete the HTML comments so judges see clean links.
 
 ## Manual steps (owner)
 
-1. **Publish the repo** publicly (GitHub or equivalent). Before publishing, rebuild a clean git history (two early local commits still contain private planning files) and run `git ls-files | grep -iE "superpowers|AGENTS"` to confirm nothing private is tracked.
+1. **Publish the repo** publicly (GitHub or equivalent). The git history was already rebuilt without private planning files. Before pushing, re-check with `git log --all --name-only --format= | grep -iE "superpowers|AGENTS"` (it should print nothing).
 2. **Deploy to Onyx** using `docs/deploy/RUNBOOK.md` (you sign every tx). Confirm `Admin()` equals the deployer.
 3. **Host the account server** (`server/README.md`): master key, session secret, funder (not your main wallet), drip caps, HTTPS, CORS origin, optional Google OAuth + SMTP.
 4. **Host the web app** with `VITE_USE_MOCK_ACCOUNT=0`, `VITE_ACCOUNT_URL`, and the deployed town package path / RPC.
