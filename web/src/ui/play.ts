@@ -5,27 +5,35 @@ import type { AccountClient } from '../account/types';
 import { renderSettings } from './settings';
 import { fetchSequence, walletFromPrivateKey } from '../chain/wallet';
 import { TxClient } from '../chain/tx';
-import type { CrewJson, ListingsJson, SeasonJson, TavernJson, TopJson, TownJson } from '../chain/reads';
 import { TownReads } from '../chain/reads';
 import { createProvider } from '../chain/provider';
 import { config } from '../config';
 import { realmPanicMessage } from '../chain/errors';
 import type { TavernStage } from '../stage/tavern';
-import type { VillagerJson } from '../chain/reads';
+import {
+  CROP_GRAIN,
+  CROP_HOPS,
+  LISTINGS_PAGE,
+  MAX_BUY_QTY,
+  MAX_LISTING_PRICE_CG,
+  MAX_LISTING_QTY,
+  nextListingsOffset,
+  parseIntInRange,
+  prevListingsOffset,
+  shopPriceUgnot,
+  shopRefusal,
+  validateCrop,
+  validateGrainOrHops,
+  validateListingPrice,
+  validateListingQty,
+  validateTownQty,
+  type ShopItem,
+} from '../chain/limits';
+import { businessPanel, crewPanel, marketPanel, seasonPanel, shopPanel, type PanelSnapshot } from './panels';
 
 type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'settings';
 
-type Snapshot = {
-  drip?: { funded: boolean; balanceUgnot: number };
-  town?: TownJson | null;
-  tavern?: TavernJson | null;
-  season?: SeasonJson | null;
-  top?: TopJson | null;
-  listings?: ListingsJson | null;
-  crew?: CrewJson | null;
-  villagers?: (VillagerJson | null)[];
-  offline?: boolean;
-};
+type Snapshot = PanelSnapshot;
 
 export function renderPlay(
   root: HTMLElement,
@@ -34,6 +42,7 @@ export function renderPlay(
 ): void {
   let tab: Tab = 'business';
   let busy = false;
+  let listingsOffset = 0;
   let snapshot: Snapshot = {};
   let stage: TavernStage | null = null;
   let stageLoading = false;
@@ -57,18 +66,30 @@ export function renderPlay(
     }
     if (busy) return;
     busy = true;
+    snapshot.busy = true;
+    setPendingButtons(true);
     setStatus(copy.pendingTx, 'pending');
+    let ok = false;
     try {
       const wallet = await walletFromPrivateKey(s.privateKey);
       const tx = new TxClient(wallet, config.townPkg, () => fetchSequence(s.address));
       await fn(tx);
+      ok = true;
       setStatus(copy.txOk, 'ok');
-      await refresh();
     } catch (err) {
       setStatus(realmPanicMessage(err) || copy.txFail, 'err');
     } finally {
       busy = false;
+      snapshot.busy = false;
     }
+    if (ok) await refresh();
+    else setPendingButtons(false);
+  };
+
+  const setPendingButtons = (on: boolean) => {
+    root.querySelectorAll('button[data-action]').forEach((btn) => {
+      (btn as HTMLButtonElement).disabled = on;
+    });
   };
 
   const refresh = async () => {
@@ -85,10 +106,16 @@ export function renderPlay(
       snapshot.tavern = await reads.tavern(s.address);
       snapshot.season = await reads.season();
       snapshot.top = await reads.top();
-      snapshot.listings = await reads.listings(0, 10);
+      snapshot.topFarms = await reads.topFarms();
+      snapshot.listingsOffset = listingsOffset;
+      snapshot.listings = await reads.listings(listingsOffset, LISTINGS_PAGE);
       snapshot.crew = await reads.crew(s.address);
       const ids = (snapshot.crew?.crew ?? []).filter(Boolean).slice(0, 3);
       snapshot.villagers = await Promise.all(ids.map((id) => reads.villager(id)));
+      const head = await reads.villagers(0, 1);
+      const total = head?.total ?? 0;
+      const start = Math.max(0, total - 50);
+      snapshot.owned = total > 0 ? await reads.villagers(start, 50) : head;
       snapshot.offline = !snapshot.town;
       store.setTownSnapshot(snapshot.town);
       stage?.update({
@@ -99,15 +126,14 @@ export function renderPlay(
     } catch {
       snapshot.offline = true;
     }
+    // A logout during this read must not paint the play shell back over the landing page.
+    if (session()?.address !== s.address) return;
     paint();
   };
 
   const paint = () => {
     const s = session();
-    if (!s) {
-      onLoggedOut();
-      return;
-    }
+    if (!s) return;
     if (tab === 'settings') {
       stage?.dispose();
       stage = null;
@@ -175,7 +201,15 @@ export function renderPlay(
       }
     });
 
-    bindActions(root, withTx, setStatus);
+    bindActions(root, withTx, setStatus, snapshot, {
+      offset: () => listingsOffset,
+      set: (n) => {
+        listingsOffset = n;
+      },
+      reload: () => {
+        void refresh();
+      },
+    }, () => paint());
   };
 
   void refresh();
@@ -193,87 +227,156 @@ function panelHtml(tab: Tab, address: string, snapshot: Snapshot): string {
       : copy.dripPending
     : 'Drip status unavailable';
   const offline = snapshot.offline ? `<p class="hint">${escapeHtml(copy.offlineChain)}</p>` : '';
+  if (tab === 'business') return businessPanel(address, snapshot, dripLine, offline);
+  if (tab === 'market') return marketPanel(snapshot, offline);
+  if (tab === 'crew') return crewPanel(snapshot, offline);
+  if (tab === 'season') return seasonPanel(address, snapshot, offline);
+  return shopPanel(address, snapshot);
+}
 
-  if (tab === 'business') {
-    const t = snapshot.tavern;
-    const body =
-      t && !t.error
-        ? `<dl class="stats">
-            <div><dt>Name</dt><dd>${escapeHtml(t.name)}</dd></div>
-            <div><dt>Role</dt><dd>${escapeHtml(t.role)}</dd></div>
-            <div><dt>Gold</dt><dd>${t.goldCg} cg</dd></div>
-            <div><dt>Price</dt><dd>${t.priceCg} cg</dd></div>
-            <div><dt>Stock</dt><dd>${t.stock}</dd></div>
-            <div><dt>Today</dt><dd>${t.profitTodayCg} cg</dd></div>
-          </dl>
-          <p class="hint">${escapeHtml(t.note ?? '')}</p>`
-        : `<p class="hint">${escapeHtml(t?.error ?? 'No joint on chain yet — open one below.')}</p>`;
-    return `
-      <h2>${escapeHtml(copy.myBusiness)}</h2>
-      ${offline}
-      <p class="hint" id="drip-status">${escapeHtml(dripLine)}</p>
-      <p class="mono">${escapeHtml(address)}</p>
-      ${body}
-      <div class="row">
-        <button type="button" data-action="create-pub">${escapeHtml(copy.createPub)}</button>
-        <button type="button" data-action="create-farm">${escapeHtml(copy.createFarm)}</button>
-        <button type="button" data-action="set-price">${escapeHtml(copy.setPrice)}</button>
-        <button type="button" data-action="hire">${escapeHtml(copy.hire)}</button>
-        <button type="button" data-action="brew">${escapeHtml(copy.brew)}</button>
-        <button type="button" data-action="settle">${escapeHtml(copy.settleNow)}</button>
-      </div>
-      <p class="hint">${escapeHtml(copy.settleHint)}</p>`;
-  }
-  if (tab === 'market') {
-    return `
-      <h2>${escapeHtml(copy.market)}</h2>
-      ${offline}
-      <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.listings ?? snapshot.town?.market ?? { note: copy.offlineChain }, null, 2))}</pre>`;
-  }
-  if (tab === 'crew') {
-    return `
-      <h2>${escapeHtml(copy.crew)}</h2>
-      ${offline}
-      <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.crew ?? { note: copy.offlineChain }, null, 2))}</pre>`;
-  }
-  if (tab === 'season') {
-    return `
-      <h2>${escapeHtml(copy.season)}</h2>
-      ${offline}
-      <pre class="snapshot">${escapeHtml(JSON.stringify({ season: snapshot.season, top: snapshot.top }, null, 2))}</pre>`;
-  }
-  return `
-    <h2>${escapeHtml(copy.shop)}</h2>
-    <p class="honesty">${escapeHtml(copy.shopFundingNote)}</p>
-    <p class="honesty">${escapeHtml(copy.honesty)}</p>
-    <p class="mono" id="shop-addr">${escapeHtml(address)}</p>
-    <button type="button" id="btn-copy-addr">${escapeHtml(copy.copyAddress)}</button>
-    <pre class="snapshot">${escapeHtml(JSON.stringify(snapshot.town?.shop ?? { neon: 2_000_000, floor: 5_000_000, pack: 3_000_000 }, null, 2))}</pre>`;
+function inputValue(root: HTMLElement, name: string): string {
+  const el = root.querySelector(`input[name="${name}"]`) as HTMLInputElement | null;
+  return el?.value ?? '';
 }
 
 function bindActions(
   root: HTMLElement,
   withTx: (fn: (tx: TxClient) => Promise<unknown>) => Promise<void>,
   setStatus: (s: string, kind?: 'ok' | 'err' | 'pending' | '') => void,
+  snapshot: Snapshot,
+  listings: { offset: () => number; set: (n: number) => void; reload: () => void },
+  repaint: () => void,
 ): void {
   const s = store.get().session;
-  root.querySelector('[data-action="create-pub"]')?.addEventListener('click', () => {
-    void withTx((tx) => tx.createTavern(s?.handle ?? 'pub'));
+  const refuse = (msg: string | null): boolean => {
+    if (!msg) return false;
+    setStatus(msg, 'err');
+    return true;
+  };
+  const on = (action: string, fn: (btn: HTMLElement) => void) => {
+    root.querySelectorAll(`[data-action="${action}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => fn(btn as HTMLElement));
+    });
+  };
+
+  on('create-pub', () => {
+    void withTx((tx) => tx.createTavern(s?.handle ?? 'joint'));
   });
-  root.querySelector('[data-action="create-farm"]')?.addEventListener('click', () => {
-    void withTx((tx) => tx.createFarm((s?.handle ?? 'farm') + '_farm'));
+  on('create-farm', () => {
+    const farmName = `${s?.handle ?? 'farm'}_farm`.slice(0, 24);
+    void withTx((tx) => tx.createFarm(farmName));
   });
-  root.querySelector('[data-action="set-price"]')?.addEventListener('click', () => {
+  on('set-price', () => {
     void withTx((tx) => tx.setPrice(600));
   });
-  root.querySelector('[data-action="hire"]')?.addEventListener('click', () => {
+  on('hire', () => {
     void withTx((tx) => tx.hire());
   });
-  root.querySelector('[data-action="brew"]')?.addEventListener('click', () => {
+  on('brew', () => {
     void withTx((tx) => tx.brew());
   });
-  root.querySelector('[data-action="settle"]')?.addEventListener('click', () => {
+  on('settle', () => {
     if (!s) return setStatus(copy.notSignedIn, 'err');
     void withTx((tx) => tx.settle(s.address));
+  });
+  on('buy-good', (btn) => {
+    const good = Number(btn.dataset.good);
+    const qty = parseIntInRange(inputValue(root, 'buy-qty'), 1, MAX_BUY_QTY);
+    if (refuse(validateGrainOrHops(good) ?? (qty === null ? 'town: quantity must be 1 to 100' : validateTownQty(qty)))) return;
+    void withTx((tx) => tx.buyGood(good, qty!));
+  });
+  on('sell-good', (btn) => {
+    const good = Number(btn.dataset.good);
+    const qty = parseIntInRange(inputValue(root, 'sell-qty'), 1, MAX_BUY_QTY);
+    if (refuse(validateGrainOrHops(good) ?? (qty === null ? 'town: quantity must be 1 to 100' : validateTownQty(qty)))) return;
+    void withTx((tx) => tx.sellGood(good, qty!));
+  });
+  on('set-crop', (btn) => {
+    const crop = Number(btn.dataset.crop);
+    if (refuse(validateCrop(crop))) return;
+    if (crop !== CROP_GRAIN && crop !== CROP_HOPS) return;
+    void withTx((tx) => tx.setCrop(crop));
+  });
+  on('list-goods', (btn) => {
+    const good = Number(btn.dataset.good);
+    const qty = parseIntInRange(inputValue(root, 'list-qty'), 1, MAX_LISTING_QTY);
+    const price = parseIntInRange(inputValue(root, 'list-price'), 1, MAX_LISTING_PRICE_CG);
+    if (refuse(validateGrainOrHops(good))) return;
+    if (refuse(qty === null ? 'town: listing quantity must be 1 to 200' : validateListingQty(qty))) return;
+    if (refuse(price === null ? 'town: listing price must be 50 to 2000 centigold' : validateListingPrice(price))) return;
+    void withTx((tx) => tx.listGoods(good, qty!, price!));
+  });
+  on('buy-listing', () => {
+    const id = parseIntInRange(inputValue(root, 'listing-id'), 1, Number.MAX_SAFE_INTEGER);
+    const qty = parseIntInRange(inputValue(root, 'listing-qty'), 1, MAX_LISTING_QTY);
+    if (id === null) return setStatus('town: quantity must be 1 to what the listing has left', 'err');
+    if (refuse(qty === null ? 'town: listing quantity must be 1 to 200' : validateListingQty(qty))) return;
+    void withTx((tx) => tx.buyListing(id, qty!));
+  });
+  on('cancel-listing', () => {
+    const id = parseIntInRange(inputValue(root, 'listing-id'), 1, Number.MAX_SAFE_INTEGER);
+    if (id === null) return setStatus('town: not your listing', 'err');
+    void withTx((tx) => tx.cancelListing(id));
+  });
+  on('listings-prev', () => {
+    listings.set(prevListingsOffset(listings.offset(), LISTINGS_PAGE));
+    listings.reload();
+  });
+  on('listings-next', () => {
+    const total = snapshot.listings?.total ?? 0;
+    listings.set(nextListingsOffset(listings.offset(), LISTINGS_PAGE, total));
+    listings.reload();
+  });
+  const villagerId = () => inputValue(root, 'villager-id').trim();
+  on('assign-villager', () => {
+    const id = villagerId();
+    if (!id) return setStatus('town: not your villager', 'err');
+    void withTx((tx) => tx.assignVillager(id));
+  });
+  on('unassign-villager', () => {
+    const id = villagerId();
+    if (!id) return setStatus('town: not in the crew', 'err');
+    void withTx((tx) => tx.unassignVillager(id));
+  });
+  on('buy-round', () => {
+    const id = villagerId();
+    if (!id) return setStatus('town: not in the crew', 'err');
+    void withTx((tx) => tx.buyRound(id));
+  });
+  on('day-off', () => {
+    const id = villagerId();
+    if (!id) return setStatus('town: not in the crew', 'err');
+    void withTx((tx) => tx.dayOff(id));
+  });
+  on('buy-item', (btn) => {
+    const item = btn.dataset.item as ShopItem | undefined;
+    if (item !== 'neon' && item !== 'floor' && item !== 'pack') return;
+    const price = shopPriceUgnot(snapshot.town?.shop, item);
+    if (refuse(shopRefusal(snapshot.drip?.balanceUgnot, price))) return;
+    void withTx(async (tx) => {
+      await tx.buyItem(item, BigInt(price));
+    }).then(async () => {
+      if (item !== 'pack' || !s) return;
+      try {
+        const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
+        const head = await reads.villagers(0, 1);
+        const total = head?.total ?? 0;
+        const page = total > 0 ? await reads.villagers(Math.max(0, total - 50), 50) : null;
+        const mine = (page?.villagers ?? [])
+          .filter((v) => v.owner === s.address && !v.error)
+          .sort((a, b) => Number(a.id) - Number(b.id));
+        const newest = mine.at(-1);
+        if (!newest) return;
+        snapshot.minted = (await reads.villager(newest.id)) ?? newest;
+        repaint();
+      } catch {
+        /* minted line stays empty; the tx itself already succeeded */
+      }
+    });
+  });
+  on('claim-prize', () => {
+    const frozen = !!snapshot.season && (snapshot.season.frozen || snapshot.season.state === 'frozen');
+    if (!frozen) return setStatus('town: season not frozen', 'err');
+    void withTx((tx) => tx.claimPrize());
   });
 }
