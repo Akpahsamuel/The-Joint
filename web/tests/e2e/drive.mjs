@@ -89,9 +89,14 @@ try {
   log('logged out');
 
   await page.click('#btn-login');
+  await page.locator('input[name="id"]').waitFor({ state: 'visible', timeout: 30_000 });
   await page.fill('input[name="id"]', HANDLE);
   await page.fill('input[name="password"]', PASSWORD);
-  await page.click('button[type="submit"]');
+  // Form can remount while the landing view settles; wait then force-click.
+  const loginSubmit = page.getByRole('button', { name: 'Log in' });
+  await loginSubmit.waitFor({ state: 'visible', timeout: 30_000 });
+  await page.waitForTimeout(300);
+  await loginSubmit.click({ force: true, timeout: 30_000 });
   await page.locator('[data-action="create-pub"]').waitFor({ timeout: 60_000 });
   log('logged in again');
 

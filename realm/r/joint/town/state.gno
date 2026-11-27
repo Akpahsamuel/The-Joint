@@ -1,4 +1,4 @@
-// Package town is the The Joint game realm: taverns, params and admin.
+// Package town is The Joint game realm: joints, params and admin.
 // The realm has no background loop; time is read from the block (time.Now())
 // and converted to game hours on demand.
 package town

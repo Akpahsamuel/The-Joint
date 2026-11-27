@@ -33,9 +33,9 @@ Technical quality rests on exported realm APIs, bounded loops, gold-flow conserv
 ## What is built on Gno
 
 - `p/…/townmath` — pure deterministic formulas (pool, demand, harvest, season payouts)
-- `r/…/town` — taverns, farms, market, Town Farm, listings, shop, seasons, Render + `api/*` JSON
-- `r/…/villagers` — GRC721 villagers with traits/needs; town integration for crews
-- `r/…/townexample` — small realm showing adoption / cross-realm read patterns
+- `r/…/jointv1` — joints, farms, market, Town Farm, listings, shop, seasons, Render + `api/*` JSON
+- `r/…/villagersv1` — GRC721 villagers with traits/needs; town integration for crews
+- `r/…/jointexamplev1` — small realm showing adoption / cross-realm read patterns
 - Lazy settle capped at 24 game hours; `IsUserCall` gates on shop/claim/freeze
 - Deployed (when live) on **Onyx** `onyx-1` under the owner namespace
 

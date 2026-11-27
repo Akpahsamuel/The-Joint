@@ -12,7 +12,7 @@ The Joint is a shared-economy game where every player runs one business in the s
 
 ## Why Gno
 
-- **On-chain truth.** Taverns, farms, market supply, seasons, shop sales, and the pot live in the town realm. Villagers are a GRC721 realm with traits and needs.
+- **On-chain truth.** Joints, farms, market supply, seasons, shop sales, and the pot live in the town realm. Villagers are a GRC721 realm with traits and needs.
 - **Lazy simulation.** There is no background loop. Any touch (settle, price change, brew, hire, …) catches up elapsed game hours with pure deterministic integer formulas, capped at 24 hours (`MaxCatchUpHours`).
 - **Shared math package.** `p/…/townmath` holds the formulas (demand, pool shares, harvest, season payouts). The same code path is what tests assert.
 - **GNOT shop and pot.** Neon sign (2 GNOT), floor upgrade (5 GNOT), and villager pack (3 GNOT) split into the live season pot and a treasury. Winners claim after freeze.

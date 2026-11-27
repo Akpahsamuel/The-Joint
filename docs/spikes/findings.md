@@ -63,7 +63,7 @@ Test addresses: `testutils.TestAddress("alice")` from `gno.land/p/nt/testutils/v
 
 ## Realm tests from a separate test package (Task 5)
 
-- Module path for realm tests is an r-path (`gno.land/r/joint/tests/town`, package `town_test`) because on chain a p package may not import an r package. Import the realm with an explicit alias (`town "gno.land/r/joint/town"`) so the tests still compile after `setns.sh` renames the package to `town<ver>`.
+- Module path for realm tests is an r-path (`gno.land/r/joint/tests/town`, package `town_test`) because on chain a p package may not import an r package. Import the realm with an explicit alias (`town "gno.land/r/joint/town"`) so the tests still compile after `setns.sh` renames the package to `joint<ver>`.
 - `testing.SetRealm(testing.NewUserRealm(addr))` works only when called in the test body itself. The override is tied to the calling frame; calling it from a helper made the admin check fail ("admin only"). Never wrap SetRealm in a helper.
 - A test package cannot build a realm struct literal (`&town.Tavern{...}`: "cannot allocate ... in realm"); compare fields one by one.
 - Package `init` runs with an empty caller in the test VM (`addr=""`). On chain it is the deployer.
