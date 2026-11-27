@@ -31,6 +31,19 @@ async function waitStatus(page, re, timeout = 120_000) {
   throw new Error(`timeout waiting for status ${re}; last="${await statusText(page)}"`);
 }
 
+/** Status flips to success before the panel repaints. Wait until actions are enabled again. */
+async function waitIdle(page, timeout = 60_000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    const pending = /Waiting for the chain/i.test(await statusText(page));
+    const btn = page.locator('button[data-action]').first();
+    const disabled = await btn.isDisabled().catch(() => true);
+    if (!pending && !disabled) return;
+    await page.waitForTimeout(200);
+  }
+  throw new Error('actions stayed disabled');
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('[pageerror]', String(e).slice(0, 240)));
@@ -77,6 +90,43 @@ try {
   await page.click('[data-action="settle"]');
   log('settle → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
 
+  await page.click('[data-tab="market"]');
+  await page.locator('input[name="buy-qty"]').waitFor({ timeout: 30_000 });
+  await page.fill('input[name="buy-qty"]', '1');
+  await page.click('[data-action="buy-good"][data-good="1"]');
+  log('buy-good → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+
+  await page.click('[data-tab="shop"]');
+  await page.click('[data-action="buy-item"][data-item="pack"]');
+  log('buy-pack → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  await page.locator('#minted-villager').waitFor({ timeout: 60_000 });
+  const minted = (await page.locator('#minted-villager').textContent()) ?? '';
+  const villagerId = /Minted villager\s+(\S+)/.exec(minted)?.[1];
+  log('minted villager: ' + minted.trim());
+  if (!villagerId || villagerId === 'yet.') throw new Error('pack did not show a villager id: ' + minted);
+
+  await page.click('[data-tab="crew"]');
+  await page.locator('input[name="villager-id"]').waitFor({ timeout: 30_000 });
+  await page.fill('input[name="villager-id"]', villagerId);
+  await page.click('[data-action="assign-villager"]');
+  log('assign → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  await waitIdle(page);
+
+  await page.locator('input[name="villager-id"]').waitFor({ state: 'visible', timeout: 30_000 });
+  await page.fill('input[name="villager-id"]', villagerId);
+  await page.click('[data-action="buy-round"]');
+  log('buy-round → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  await waitIdle(page);
+
+  await page.locator('input[name="villager-id"]').waitFor({ state: 'visible', timeout: 30_000 });
+  await page.fill('input[name="villager-id"]', villagerId);
+  await page.click('[data-action="day-off"]');
+  log('day-off → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+
+  await page.click('[data-tab="shop"]');
+  await page.click('[data-action="buy-item"][data-item="neon"]');
+  log('buy-neon → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('[data-action="create-pub"]').waitFor({ timeout: 60_000 });
   const afterReload = await page.locator('.handle').textContent();
@@ -99,6 +149,33 @@ try {
   await loginSubmit.click({ force: true, timeout: 30_000 });
   await page.locator('[data-action="create-pub"]').waitFor({ timeout: 60_000 });
   log('logged in again');
+
+  await page.click('[data-tab="settings"]');
+  await page.click('#btn-logout');
+  await page.locator('#btn-username').waitFor({ timeout: 30_000 });
+  const farmHandle = `${HANDLE}f`.slice(0, 24);
+  await page.click('#btn-username');
+  await page.fill('input[name="handle"]', farmHandle);
+  await page.fill('input[name="password"]', PASSWORD);
+  log('farm signup ' + farmHandle);
+  await page.click('button[type="submit"]');
+  await page.locator('[data-action="create-farm"]').waitFor({ timeout: 180_000 });
+  {
+    const start = Date.now();
+    let drip = '';
+    while (Date.now() - start < 60_000) {
+      drip = (await page.locator('#drip-status').textContent().catch(() => '')) ?? '';
+      if (/arrived|funded/i.test(drip)) break;
+      await page.waitForTimeout(500);
+    }
+    log('farm drip: ' + drip);
+    if (!/arrived|funded/i.test(drip)) throw new Error('farm drip did not arrive: ' + drip);
+  }
+  await page.click('[data-action="create-farm"]');
+  log('create-farm → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  await page.locator('[data-action="set-crop"][data-crop="1"]').waitFor({ timeout: 60_000 });
+  await page.click('[data-action="set-crop"][data-crop="1"]');
+  log('set-crop → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
 
   console.log('E2E_OK');
 } catch (err) {

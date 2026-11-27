@@ -24,7 +24,8 @@ What it does:
 2. Runs `scripts/setns.sh` + deploy scripts (`MODE=broadcast`) for townmath, villagers, town, SetTown
 3. Builds and starts the account server (Google off, SMTP off, PoW difficulty 8)
 4. Builds the web app with `VITE_USE_MOCK_ACCOUNT=0` and starts `vite preview`
-5. Playwright (system Chrome): signup → drip → create pub → set price → settle → reload → logout → login
+5. Playwright (system Chrome): signup → drip → create joint → hire, price, settle → BuyGood → BuyItem pack → AssignVillager, BuyRound, DayOff → BuyItem neon → reload → logout → login → a second farm account SetCrop
+6. Local drip is 10 GNOT so the shop prices (pack 3, neon 2) fit. Production copy still says the public starter drip is about 1 GNOT.
 
 Artifacts land under a temp scratch dir (printed at start). Logs redact `mnemonic=`.
 
@@ -32,4 +33,5 @@ Artifacts land under a temp scratch dir (printed at start). Logs redact `mnemoni
 
 - Real Google OAuth / SMTP
 - Onyx or any public RPC
-- Full market buy / shop GNOT purchases (drip is ~1 GNOT; shop is 2–5 GNOT)
+- ClaimPrize (needs a frozen season and a ranked winner; covered by the TxClient unit test)
+- SellGood, ListGoods, BuyListing, CancelListing, UnassignVillager (unit tests build those transactions; the browser run uses SetCrop on a farm account and BuyGood on a joint)
