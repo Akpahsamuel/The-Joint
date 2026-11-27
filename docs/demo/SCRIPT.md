@@ -45,9 +45,9 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 
 | | |
 | --- | --- |
-| **On screen** | Web app play view: Three.js stage (or 2D fallback), joint name, clock, gold. No slides. |
-| **Clicks** | Already logged in as demo Joint A (`@…`). Tab **My business**. |
-| **Narration** | “This is The Joint — a shared hangout on Gno.land testnet where every joint pulls customers from the same town.” |
+| **On screen** | Landing page: the slow fly-over of the 3D city (neighbourhoods, market square, traffic, joints with their owners' signs). No slides. |
+| **Clicks** | None for 5 seconds, then cut to the play view walking down a street toward Joint A. |
+| **Narration** | “This is The Joint: one shared town on Gno.land testnet. Every joint and farm you see with a sign is a real player's business on chain.” |
 | **Duration** | 10s |
 
 ### 0:10–0:25 — Idea + honesty
@@ -69,14 +69,15 @@ Narrate: “For this demo, game hours run every ten seconds — an admin setting
 | **Duration** | 20s |
 | **Note** | Prefer a fresh throwaway handle for the take. Disclose custody is intentional for the hackathon. |
 
-### 0:45–1:05 — Create a joint
+### 0:45–1:05 — Create a joint, walk the city
 
 | | |
 | --- | --- |
-| **On screen** | Play → **Open a joint** → status “Done on chain” → business panel with start gold 240.00. |
-| **Clicks** | `[data-action="create-pub"]` (Open a joint). |
-| **Narration** | “One business per address. Opening a joint writes the joint on-chain — start gold twenty-four thousand centigold.” |
+| **On screen** | Play → **Open a joint** → “Done on chain” → a new building with your name appears on a busy street and you stand at its door (yellow “You” marker). Walk a few steps with W A S D, open the map (M), click the market square to walk there. |
+| **Clicks** | Open a joint; keys W A S D; M; click on the map. |
+| **Narration** | “Opening a joint writes it on chain, and the city gives it a building with your sign. You walk the town; the map shows every neighbourhood, joint and farm.” |
 | **Duration** | 20s |
+| **Then** | Walk back to your door, press **E**: the inside of your joint opens with the live market prices on the chalkboard and your crew behind the counter. |
 
 ### 1:05–1:25 — World moving (clock, customers, event, market)
 
