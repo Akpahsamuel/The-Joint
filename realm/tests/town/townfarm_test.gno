@@ -261,7 +261,7 @@ func TestSellGoodValidation(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/dev/other"))
 	abortsContains(t, "user call", func() { town.SellGood(cross(cur), town.GoodGrain, 1) })
 	testing.SetRealm(testing.NewUserRealm(user("sell-val-nobody")))
-	abortsContains(t, "no tavern", func() { town.SellGood(cross(cur), town.GoodGrain, 1) })
+	abortsContains(t, "no joint", func() { town.SellGood(cross(cur), town.GoodGrain, 1) })
 	if !sameAll(fb, town.GetTavern(f.String())) || townFarmToday() != tf0 || marketSupplies() != s0 {
 		t.Fatalf("state changed after refused sales")
 	}

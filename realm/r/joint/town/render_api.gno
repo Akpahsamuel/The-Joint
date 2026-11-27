@@ -154,7 +154,7 @@ func apiTavern(addr string) string {
 	}
 	t := GetTavern(addr)
 	if t == nil {
-		return apiError("no tavern at this address")
+		return apiError("no joint at this address")
 	}
 	role := "joint"
 	if t.Role == RoleFarm {

@@ -209,8 +209,8 @@ func TestSettleAnyoneCanCall(cur realm, t *testing.T) {
 func TestSettleNoTavern(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(user("settle-nobody")))
 	count := town.TavernCount()
-	abortsContains(t, "no tavern", func() { town.Settle(cross(cur), user("settle-ghost").String()) })
-	abortsContains(t, "no tavern", func() { town.Settle(cross(cur), "") })
+	abortsContains(t, "no joint", func() { town.Settle(cross(cur), user("settle-ghost").String()) })
+	abortsContains(t, "no joint", func() { town.Settle(cross(cur), "") })
 	if town.TavernCount() != count || town.GetTavern(user("settle-ghost").String()) != nil {
 		t.Fatalf("state changed after no-tavern abort")
 	}

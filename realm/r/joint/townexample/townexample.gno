@@ -27,7 +27,7 @@ func Render(path string) string {
 	}
 	t := town.GetTavern(addr)
 	if t == nil {
-		s += "No tavern at this address.\n"
+		s += "No joint at this address.\n"
 		return s
 	}
 	if t.Role != town.RolePub {

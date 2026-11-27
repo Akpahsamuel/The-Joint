@@ -490,10 +490,10 @@ func TestActionsNoTavern(cur realm, t *testing.T) {
 	n := user("actions-nobody")
 	testing.SetRealm(testing.NewUserRealm(n))
 	count := town.TavernCount()
-	abortsContains(t, "no tavern", func() { town.SetPrice(cross(cur), 600) })
-	abortsContains(t, "no tavern", func() { town.Hire(cross(cur)) })
-	abortsContains(t, "no tavern", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
-	abortsContains(t, "no tavern", func() { town.Brew(cross(cur)) })
+	abortsContains(t, "no joint", func() { town.SetPrice(cross(cur), 600) })
+	abortsContains(t, "no joint", func() { town.Hire(cross(cur)) })
+	abortsContains(t, "no joint", func() { town.BuyGood(cross(cur), town.GoodGrain, 1) })
+	abortsContains(t, "no joint", func() { town.Brew(cross(cur)) })
 	if town.GetTavern(n.String()) != nil || town.TavernCount() != count {
 		t.Fatalf("state changed after no-tavern aborts")
 	}
@@ -507,8 +507,8 @@ func TestActionsOnlyOwnTavern(cur realm, t *testing.T) {
 	before := town.GetTavern(o.String())
 	m := user("own-mallory")
 	testing.SetRealm(testing.NewUserRealm(m))
-	abortsContains(t, "no tavern", func() { town.SetPrice(cross(cur), 1200) })
-	abortsContains(t, "no tavern", func() { town.Hire(cross(cur)) })
+	abortsContains(t, "no joint", func() { town.SetPrice(cross(cur), 1200) })
+	abortsContains(t, "no joint", func() { town.Hire(cross(cur)) })
 	if !sameTavern(before, town.GetTavern(o.String())) {
 		t.Fatalf("another address changed the tavern")
 	}

@@ -81,7 +81,7 @@ func TestCreateTavernTwice(cur realm, t *testing.T) {
 	before := town.GetTavern(bob.String())
 	count := town.TavernCount()
 
-	abortsContains(t, "already has a tavern", func() { town.CreateTavern(cross(cur), "Second Inn") })
+	abortsContains(t, "already has a joint", func() { town.CreateTavern(cross(cur), "Second Inn") })
 
 	after := town.GetTavern(bob.String())
 	if !sameTavern(before, after) || town.TavernCount() != count {

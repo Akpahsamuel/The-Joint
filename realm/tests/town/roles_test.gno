@@ -408,7 +408,7 @@ func TestSettleFarmHarvests(cur realm, t *testing.T) {
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 1)))
 	abortsContains(t, "no coins", func() { town.Settle(cross(cur), fa.String()) })
 	testing.SetOriginSend(chain.NewCoins())
-	abortsContains(t, "no tavern", func() { town.Settle(cross(cur), user("farm-settle-nobody").String()) })
+	abortsContains(t, "no joint", func() { town.Settle(cross(cur), user("farm-settle-nobody").String()) })
 	testing.SetRealm(testing.NewUserRealm(town.Admin()))
 	town.SetPaused(cross(cur), true)
 	testing.SetRealm(testing.NewUserRealm(keeper))

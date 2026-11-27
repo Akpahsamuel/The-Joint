@@ -405,7 +405,7 @@ func TestPruneGuards(cur realm, t *testing.T) {
 
 	abortsContains(t, "town: joints only", func() { town.Prune(cross(cur), f.String()) })
 	same("farm prune")
-	abortsContains(t, "no tavern", func() { town.Prune(cross(cur), user("pr-guard-nobody").String()) })
+	abortsContains(t, "no joint", func() { town.Prune(cross(cur), user("pr-guard-nobody").String()) })
 	same("unknown owner")
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 1)))
 	abortsContains(t, "no coins", func() { town.Prune(cross(cur), o.String()) })
