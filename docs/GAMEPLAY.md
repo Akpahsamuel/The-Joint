@@ -96,7 +96,7 @@ Default: **70%** of each payment to the live season pot (`PotBps = 7000`), rest 
 ## Time and catch-up
 
 - Settling applies at most **24** missed game hours.
-- Pubs idle **48** game hours can drop out of the town pool until you act again.
+- Joints idle **48** game hours can drop out of the town pool until you act again.
 
 ## Gas tip
 

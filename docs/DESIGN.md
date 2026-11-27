@@ -94,7 +94,7 @@ Default **`PotBps = 7000`**: 70% of each shop payment to the live pot, rest trea
 
 ### Villagers
 
-Separate realm: GRC721 mint via shop pack; needs/moods in `townmath` / villagers. Pubs assign up to **`MaxCrew = 3`**. Crew is read once per settle.
+Separate realm: GRC721 mint via shop pack; needs/moods in `townmath` / villagers. Joints assign up to **`MaxCrew = 3`**. Crew is read once per settle.
 
 ### Idle
 
