@@ -42,12 +42,27 @@ do_import() {
 	[ -s "$MNEMONIC_FILE" ] || { echo "$MNEMONIC_FILE is empty" >&2; exit 2; }
 	mkdir -p "$KEYHOME_DIR"; chmod 700 "$KEYHOME_DIR"
 	if [ -n "$(address)" ]; then echo "key '$KEYNAME_DEFAULT' already imported: $(address)"; return 0; fi
-	# gnokey reads the mnemonic first, then the passphrase twice, one line each on stdin. The mnemonic
-	# is re-emitted with exactly one newline: an extra blank line would be taken as an EMPTY passphrase
-	# and the key would be stored unencrypted.
-	{ printf '%s\n' "$(cat "$MNEMONIC_FILE")"; printf '%s\n%s\n' "$PW" "$PW"; } |
-		gnokey add -recover -insecure-password-stdin -home "$KEYHOME_DIR" "$KEYNAME_DEFAULT" >/dev/null 2>"$KEYHOME_DIR/.import.err" ||
-		{ echo "import failed (details hidden: $KEYHOME_DIR/.import.err has no secrets but may help)"; exit 1; }
+	if grep -qE '^[[:space:]]*(0x)?[0-9a-fA-F]{64}[[:space:]]*$' "$MNEMONIC_FILE"; then
+		# The file holds a raw 32-byte private key (64 hex characters), which gnokey cannot import directly.
+		# Encrypt it into a gnokey armor file with a small Go helper, import that, then delete the armor.
+		ARMOR="$KEYHOME_DIR/.key.armor"
+		( cd "$ROOT/server" && PATH="/opt/homebrew/bin:/usr/local/go/bin:$PATH" HEXKEY_PASSPHRASE="$PW" \
+			go run ./cmd/hexkeyarmor -in "$MNEMONIC_FILE" -out "$ARMOR" >/dev/null 2>"$KEYHOME_DIR/.import.err" ) ||
+			{ rm -f "$ARMOR"; echo "armor step failed (see $KEYHOME_DIR/.import.err; it holds no key material)"; exit 1; }
+		# decrypt passphrase, then the passphrase to encrypt the keybase entry twice
+		{ printf '%s\n%s\n%s\n' "$PW" "$PW" "$PW"; } |
+			gnokey import -armor-path "$ARMOR" -name "$KEYNAME_DEFAULT" -home "$KEYHOME_DIR" -insecure-password-stdin \
+				>/dev/null 2>>"$KEYHOME_DIR/.import.err" ||
+			{ rm -f "$ARMOR"; echo "import failed (see $KEYHOME_DIR/.import.err; it holds no key material)"; exit 1; }
+		rm -f "$ARMOR"
+	else
+		# gnokey reads the mnemonic first, then the passphrase twice, one line each on stdin. The mnemonic
+		# is re-emitted with exactly one newline: an extra blank line would be taken as an EMPTY passphrase
+		# and the key would be stored unencrypted.
+		{ printf '%s\n' "$(cat "$MNEMONIC_FILE")"; printf '%s\n%s\n' "$PW" "$PW"; } |
+			gnokey add -recover -insecure-password-stdin -home "$KEYHOME_DIR" "$KEYNAME_DEFAULT" >/dev/null 2>"$KEYHOME_DIR/.import.err" ||
+			{ echo "import failed (details hidden: $KEYHOME_DIR/.import.err has no secrets but may help)"; exit 1; }
+	fi
 	rm -f "$KEYHOME_DIR/.import.err"
 	echo "imported key '$KEYNAME_DEFAULT': $(address)"
 }
