@@ -1,4 +1,5 @@
 import type { GnoJSONRPCProvider } from '@gnolang/gno-js-client';
+import { listingsPath } from './limits';
 
 /** Typed shapes from docs/api/render-json.md (subset used by the UI). */
 export type TownJson = {
@@ -9,6 +10,7 @@ export type TownJson = {
   farms: number;
   event: { kind: number; name: string; boostBps: number; taxBps: number };
   market: { id: number; name: string; base: number; price: number; supply: number }[];
+  townFarm?: { day: number; sold: number; bought: number };
   season: SeasonJson;
   potUgnot: number;
   shop: { neon: number; floor: number; pack: number };
@@ -36,6 +38,13 @@ export type TavernJson = {
   seats: number;
   stock: number;
   inv: number[];
+  crop?: number;
+  plots?: number;
+  hasNeon?: boolean;
+  hasFloor?: boolean;
+  tfBought?: number;
+  tfSold?: number;
+  townFarmSellBps?: number;
   crew: string[];
   profitTodayCg: number;
   note?: string;
@@ -55,9 +64,19 @@ export type VillagerJson = {
   id: string;
   owner: string;
   jobName?: string;
+  mood?: number;
   moodName?: string;
+  loyalty?: number;
   needs?: { thirst: number; fun: number; energy: number };
   hour?: number;
+  error?: string;
+};
+
+export type VillagersPageJson = {
+  offset: number;
+  count: number;
+  total: number;
+  villagers: VillagerJson[];
   error?: string;
 };
 
@@ -102,7 +121,7 @@ export class TownReads {
   }
 
   listings(offset: number, count: number) {
-    return this.renderJson<ListingsJson>(`api/listings/${offset}/${count}`);
+    return this.renderJson<ListingsJson>(listingsPath(offset, count));
   }
 
   villager(id: string) {
@@ -110,7 +129,7 @@ export class TownReads {
   }
 
   villagers(offset: number, count: number) {
-    return this.renderJson(`api/villagers/${offset}/${count}`);
+    return this.renderJson<VillagersPageJson>(`api/villagers/${offset}/${count}`);
   }
 
   crew(address: string) {
