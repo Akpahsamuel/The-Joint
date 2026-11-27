@@ -1,6 +1,6 @@
 # The Joint
 
-A living tavern-tycoon on Gno.land testnet (Onyx, `onyx-1`): one shared town, pubs and farms, GRC721 villagers, and a season pot funded by GNOT shop sales.
+A living hangout-tycoon on Gno.land testnet (Onyx, `onyx-1`): one shared town, joints and farms, GRC721 villagers, and a season pot funded by GNOT shop sales.
 
 ![Landing — handle or Google login](docs/img/01-landing.png)
 
@@ -8,7 +8,7 @@ A living tavern-tycoon on Gno.land testnet (Onyx, `onyx-1`): one shared town, pu
 
 ## What is it
 
-The Joint is a shared-economy game where every player runs one business in the same town: a pub that sells drinks, or a farm that grows grain and hops. Customers come from one town-wide pool. Villagers are on-chain collectibles you can put on a pub crew. Shop sales in GNOT feed a season pot paid to the top pubs and farms. Gold is in-game only. Built by one person with AI coding agents for the Gnome Tavern hackathon.
+The Joint is a shared-economy game where every player runs one business in the same town: a joint that sells drinks, or a farm that grows grain and hops. Customers come from one town-wide pool. Villagers are on-chain collectibles you can put on a joint crew. Shop sales in GNOT feed a season pot paid to the top joints and farms. Gold is in-game only. Built by one person with AI coding agents for the Gnome Tavern hackathon.
 
 ## Why Gno
 
@@ -24,7 +24,7 @@ Package paths in this repo use the `joint` namespace for local work. On Onyx the
 ## Try it
 
 <!-- OWNER: fill after deploy -->
-- **Town on gnoweb:** `<!-- OWNER: fill after deploy — e.g. https://gnoweb…/r/<ns>/townv1 -->`
+- **Town on gnoweb:** `<!-- OWNER: fill after deploy — e.g. https://gnoweb…/r/<ns>/jointv1 -->`
 - **Villagers on gnoweb:** `<!-- OWNER: fill after deploy -->`
 - **Adoption example:** `<!-- OWNER: fill after deploy — townexample Render -->`
 - **Web app:** `<!-- OWNER: fill after deploy -->`
@@ -34,17 +34,17 @@ Until those are filled, run locally (commands below) or open the screenshots abo
 
 ## How the game works
 
-**Pubs and farms.** You open one business per address: a pub (sells ale) or a farm (grows grain or hops). Starting gold is 24 000 centigold (240.00 gold). Pubs start with stock, a drink price of 600 cg, reputation 360, and 5 seats. Farms start with 1 plot and 6 grain.
+**Pubs and farms.** You open one business per address: a joint (sells ale) or a farm (grows grain or hops). Starting gold is 24 000 centigold (240.00 gold). Joints start with stock, a drink price of 600 cg, reputation 360, and 5 seats. Farms start with 1 plot and 6 grain.
 
-**Shared customer pool.** Every active pub pulls from one town pool. Your share depends on weight (seats, reputation, price vs a fixed **reference price of 600 cg**, crew bonuses). Town-wide prices use a **weight-weighted** average so dust pubs cannot starve the pool by themselves. Demand also follows an hour-of-day curve.
+**Shared customer pool.** Every active joint pulls from one town pool. Your share depends on weight (seats, reputation, price vs a fixed **reference price of 600 cg**, crew bonuses). Town-wide prices use a **weight-weighted** average so dust joints cannot starve the pool by themselves. Demand also follows an hour-of-day curve.
 
 **Prices and brewing.** Drink price must stay between 200 and 1200 cg. Brew turns 12 grain + 3 hops into 12 ale (stock capped at 60). You can buy grain/hops from the Town Farm (capped) or from player listings (5% fee burned).
 
-**Town Farm.** The realm sells grain and hops to pubs at a premium that starts at 130% of market and ramps toward 200% as that pub buys more that day (120-unit ramp; half ramp on shortage days). Farms sell to it at 70% of market, within daily caps. Global buy-side cap for farms selling in: 600 units/day.
+**Town Farm.** The realm sells grain and hops to joints at a premium that starts at 130% of market and ramps toward 200% as that joint buys more that day (120-unit ramp; half ramp on shortage days). Farms sell to it at 70% of market, within daily caps. Global buy-side cap for farms selling in: 600 units/day.
 
-**Villagers and crews.** Shop packs mint GRC721 villagers. A pub can seat up to 3 crew members. Mood and traits affect settle. Crew actions are gold-only on the town side; NFT transfers stay with the player’s key.
+**Villagers and crews.** Shop packs mint GRC721 villagers. A joint can seat up to 3 crew members. Mood and traits affect settle. Crew actions are gold-only on the town side; NFT transfers stay with the player’s key.
 
-**Seasons and the pot.** Admin starts a season. Shop GNOT sales fund the live pot (default 70% of each sale to the pot). Anyone can freeze after the end time. Top 10 pubs and top 10 farms (farms scored by production, not gold) claim fixed payout ranks (30%, 20%, … down to 2% of their board’s pot share). Short boards leave unpaid rank shares in the realm (accepted v1 behaviour).
+**Seasons and the pot.** Admin starts a season. Shop GNOT sales fund the live pot (default 70% of each sale to the pot). Anyone can freeze after the end time. Top 10 joints and top 10 farms (farms scored by production, not gold) claim fixed payout ranks (30%, 20%, … down to 2% of their board’s pot share). Short boards leave unpaid rank shares in the realm (accepted v1 behaviour).
 
 **What is not promised.** Gold has no cash value and cannot be cashed out or transferred off the game books. Income is not promised. There are no referral rewards. This is a testnet hackathon game.
 
@@ -64,7 +64,7 @@ Browser (web/)  --login/drip-->  Account server (server/)
 | Piece | Role |
 | --- | --- |
 | `realm/p/joint/townmath` | Pure formulas: pool, demand, harvest, season payouts |
-| `realm/r/joint/town` | Taverns, market, Town Farm, listings, shop, seasons, Render |
+| `realm/r/joint/town` | Joints, market, Town Farm, listings, shop, seasons, Render |
 | `realm/r/joint/villagers` | GRC721 villagers + needs |
 | `realm/r/joint/townexample` | Small adoption / integration example realm |
 | `web/` | Vite + TypeScript + Three.js play UI; in-page signing |
@@ -73,7 +73,7 @@ Browser (web/)  --login/drip-->  Account server (server/)
 **Design decisions (short):**
 
 - **Lazy settlement.** No ticking loop. Settle (and other touches) apply up to 24 game hours with day-boundary event/tax splits.
-- **Fixed reference price + weight-weighted elasticity.** Pub weight uses `ReferencePriceCg = 600`, not the moving town average, so incremental totals stay coherent; pool elasticity uses a weight-weighted average price.
+- **Fixed reference price + weight-weighted elasticity.** Joint weight uses `ReferencePriceCg = 600`, not the moving town average, so incremental totals stay coherent; pool elasticity uses a weight-weighted average price.
 - **Conservation of gold.** Centigold is created only at business open (start gold) and destroyed on fees/hire/tax paths tracked by gold-flow counters; shop uses GNOT, not gold.
 - **Bounded loops.** Catch-up, leaderboards (`TopN = 10`), crew (`MaxCrew = 3`), farm plots (`MaxFarmPlots = 50`), Render pagination (1..50) are hard-capped.
 - **Direct-call-only for money.** Shop buy, freeze/claim, and other `IsUserCall()` gates refuse MsgRun / realm callers so a scripted intermediate cannot spend attached GNOT as the user.
@@ -134,7 +134,7 @@ cd web && VITE_USE_MOCK_ACCOUNT=1 npm run dev
 
 ```bash
 bash web/tests/e2e/run.sh
-# Verified 2026-11-26: prints E2E_OK (signup → drip → create pub → hire → set price → settle → reload → logout/login).
+# Verified 2026-11-26: prints E2E_OK (signup → drip → create joint → hire → set price → settle → reload → logout/login).
 # Headless Chrome may log WebGL context errors; the play UI falls back and the chain steps still pass.
 ```
 
@@ -168,7 +168,7 @@ Honest model for this hackathon build:
 ## Known limits
 
 - **Settle gas.** Full-crew settles need about **27M gas-wanted** (raised when the town package grew). UI / Adena must pass at least that.
-- **Dust pubs and sybil.** One business per address still allows many cheap pubs; dust can fill early leaderboards; multi-address players can bypass per-player Town Farm ramps (bounded by create cost + start gold).
+- **Dust joints and sybil.** One business per address still allows many cheap joints; dust can fill early leaderboards; multi-address players can bypass per-player Town Farm ramps (bounded by create cost + start gold).
 - **Town Farm ramp.** A single 100-unit order stays at the 130% floor; the ramp bites on units 101–120 or smaller stepped buys. Live ramp top is hard to hit in tests once start gold runs out.
 - **Unpaid payout ranks.** If a board has fewer than 10 winners, GNOT for empty ranks stays in the realm (accepted for v1; no silent sweep).
 - **Farm daily score cap** (`DailyFarmScoreCap = 200`) limits season score growth per game day.

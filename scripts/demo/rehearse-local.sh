@@ -279,10 +279,10 @@ echo "DEMO_FAILS=$DEMO_FAILS"
 
 echo ""
 echo "======== Render api/town (after demo) ========"
-gnokey query vm/qrender -home "$KB" -remote "$REMOTE" -data "gno.land/r/${NS}/townv1:api/town" || true
+gnokey query vm/qrender -home "$KB" -remote "$REMOTE" -data "gno.land/r/${NS}/jointv1:api/town" || true
 echo ""
 echo "======== Render api/top ========"
-gnokey query vm/qrender -home "$KB" -remote "$REMOTE" -data "gno.land/r/${NS}/townv1:api/top" || true
+gnokey query vm/qrender -home "$KB" -remote "$REMOTE" -data "gno.land/r/${NS}/jointv1:api/top" || true
 
 echo ""
 echo "=== DEMO REHEARSAL COMPLETE ==="

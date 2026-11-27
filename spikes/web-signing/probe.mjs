@@ -1,7 +1,7 @@
 // THROWAWAY: shape of results and errors (local chain)
 import { GnoWallet, GnoJSONRPCProvider } from '@gnolang/gno-js-client';
 import { readFileSync } from 'node:fs';
-const TOWN = `gno.land/r/${process.env.NS}/townv1`;
+const TOWN = `gno.land/r/${process.env.NS}/jointv1`;
 const key = Uint8Array.from(Buffer.from(readFileSync(process.env.KEYFILE, 'utf8').trim(), 'hex'));
 const provider = await GnoJSONRPCProvider.create('http://127.0.0.1:26657');
 const w = await GnoWallet.fromPrivateKey(key); w.connect(provider);

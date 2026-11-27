@@ -18,13 +18,14 @@ DEPLOY_TREE="${DEPLOY_TREE:-$ROOT/build/${NS}-${VER}-deploy}"
 
 TOWNMATH_PATH="gno.land/p/${NS}/townmath"
 VILLAGERS_PATH="gno.land/r/${NS}/villagers${VER}"
-TOWN_PATH="gno.land/r/${NS}/town${VER}"
-TOWNEXAMPLE_PATH="gno.land/r/${NS}/townexample${VER}"
+# Deployed names (setns.sh): joint<ver>, jointexample<ver> — not town<ver>.
+TOWN_PATH="gno.land/r/${NS}/joint${VER}"
+TOWNEXAMPLE_PATH="gno.land/r/${NS}/jointexample${VER}"
 
 TOWNMATH_DIR="$DEPLOY_TREE/p/joint/townmath"
-VILLAGERS_DIR="$DEPLOY_TREE/r/joint/villagers"
-TOWN_DIR="$DEPLOY_TREE/r/joint/town"
-TOWNEXAMPLE_DIR="$DEPLOY_TREE/r/joint/townexample"
+VILLAGERS_DIR="$DEPLOY_TREE/r/joint/villagers${VER}"
+TOWN_DIR="$DEPLOY_TREE/r/joint/joint${VER}"
+TOWNEXAMPLE_DIR="$DEPLOY_TREE/r/joint/jointexample${VER}"
 
 # Gas wanted (measured local + margin). Town needs >= 250M after JSON routes.
 GAS_TOWNMATH="${GAS_TOWNMATH:-60000000}"

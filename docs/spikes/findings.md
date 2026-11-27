@@ -447,8 +447,8 @@ Scripts and runbook only; **no Onyx signing**. Full sequence rehearsed on `gnode
 | --- | --- | --- | --- |
 | townmath | 36,444,422 | 49,890 B | 4.989 GNOT |
 | villagersv1 | 30,846,708 | 39,796 B | 3.980 GNOT |
-| townv1 | 163,982,539 | 218,453 B | 21.845 GNOT |
-| townexamplev1 | 12,902,258 | 3,239 B | 0.324 GNOT |
+| jointv1 | 163,982,539 | 218,453 B | 21.845 GNOT |
+| jointexamplev1 | 12,902,258 | 3,239 B | 0.324 GNOT |
 | SetTown | 3,900,668 | 87 B | — |
 
 Full deploy deposit ≈ **31.14 GNOT** (matches the ~31 GNOT budget). Town `-gas-wanted` 250M is fine (used ~164M). townexample 40M is fine (used ~12.9M).
@@ -474,7 +474,7 @@ Postcheck: `Admin()` of town and villagers = deployer; `GetTown()` = exact town 
 1. **`-simulate` is a `maketx` flag**, not a global `gnokey` flag. Put it after `maketx addpkg|call|run`.
 2. After a successful broadcast, a later **`-simulate only`** from the same account for another large addpkg often fails CheckTx with **`signature verification failed; verify correct account, sequence, and chain-id`**. The matching **`-simulate skip` broadcast still succeeded** on the same local chain. Not an Onyx measurement — on Onyx still wait + re-query sequence; if the exact error appears on Onyx, stop and report it.
 3. **`gnokey maketx run` must be given a `.gno` file**, not a directory: a dir hits `expected user package path for "MPUserProd" but got ""` in v1.8.0.
-4. **`scripts/setns.sh` must alias** rewritten realm imports (`town "gno.land/r/<ns>/townv1"`). A bare path import resolves to package name `townv1`, so `town.GoodAle` fails typecheck (`undefined: town`). Fixed in setns; without the alias townexample cannot deploy.
+4. **`scripts/setns.sh` must alias** rewritten realm imports (`town "gno.land/r/<ns>/jointv1"`). A bare path import resolves to package name `jointv1`, so `town.GoodAle` fails typecheck (`undefined: town`). Fixed in setns; without the alias townexample cannot deploy.
 5. Single-key full deploy **worked** in this rehearsal when broadcasts used `-simulate skip` and short waits; the older “one key per package” workaround remains valid if a second large addpkg broadcast itself fails with the signature error.
 
 ### Not run

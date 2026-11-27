@@ -4,7 +4,7 @@ Read-only JSON for the web app via `Render("api/...")`. No state writes.
 Settled-at fields on a business are whatever the last Settle left; the client may call `Settle` to refresh.
 
 Call with `gnokey query vm/qrender -data "<pkg>:<path>"` or `GnoJSONRPCProvider.getRenderOutput(pkg, path)`.
-Package path is the deployed town realm (e.g. `gno.land/r/<ns>/townv1`).
+Package path is the deployed town realm (e.g. `gno.land/r/<ns>/jointv1`).
 
 ## Conventions
 

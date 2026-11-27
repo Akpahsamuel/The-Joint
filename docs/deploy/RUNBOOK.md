@@ -14,7 +14,7 @@ You sign every transaction. Agents prepare scripts and rehearse locally; they ne
 | RPC | `https://rpc.onyx.testnets.gno.land:443` |
 | Owner address (public) | `g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3` |
 | Namespace `NS` | same as owner address (lowercase) |
-| Version suffix | `v1` → paths end in `townmath`, `villagersv1`, `townv1`, `townexamplev1` |
+| Version suffix | `v1` → paths end in `townmath`, `villagersv1`, `jointv1`, `jointexamplev1` |
 | Wallet balance | about **300 GNOT**; a full deploy locks about **31+ GNOT** |
 | Gas price | 1 ugnot per 1000 gas |
 | Storage deposit | 100 ugnot per byte |
@@ -26,8 +26,8 @@ You sign every transaction. Agents prepare scripts and rehearse locally; they ne
 ```
 gno.land/p/<NS>/townmath
 gno.land/r/<NS>/villagersv1
-gno.land/r/<NS>/townv1
-gno.land/r/<NS>/townexamplev1
+gno.land/r/<NS>/jointv1
+gno.land/r/<NS>/jointexamplev1
 ```
 
 With your address as NS:
@@ -35,8 +35,8 @@ With your address as NS:
 ```
 gno.land/p/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/townmath
 gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/villagersv1
-gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/townv1
-gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/townexamplev1
+gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/jointv1
+gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/jointexamplev1
 ```
 
 ## Build the deploy tree
@@ -158,7 +158,7 @@ On a local gnodev, a second large `addpkg` from the **same** account failed Chec
 ### Postcheck must show
 
 - `town.Admin()` and `villagers.Admin()` = your address  
-- `villagers.GetTown()` = exact `gno.land/r/<NS>/townv1` (must start with `gno.land/r/`)  
+- `villagers.GetTown()` = exact `gno.land/r/<NS>/jointv1` (must start with `gno.land/r/`)  
 - `Render("")` returns markdown; `Render("api/town")` returns JSON  
 - Params / prices readable via qeval
 
@@ -223,7 +223,7 @@ Set these to the **exact** deployed paths (example with your NS and v1):
 
 ```bash
 # Web / client
-VITE_TOWN_PATH=gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/townv1
+VITE_TOWN_PATH=gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/jointv1
 VITE_VILLAGERS_PATH=gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/villagersv1
 VITE_TOWNMATH_PATH=gno.land/p/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/townmath
 VITE_CHAIN_ID=onyx-1
@@ -243,8 +243,8 @@ JSON reads use gnoweb-style Render routes; see `docs/api/render-json.md` (`api/t
 | --- | --- |
 | townmath | ~5.0 |
 | villagersv1 | ~4.0 |
-| townv1 | ~21.9 |
-| townexamplev1 | ~0.32 (local measure) |
+| jointv1 | ~21.9 |
+| jointexamplev1 | ~0.32 (local measure) |
 | **full deploy** | **~31.1** |
 
 Gameplay txs after that cost little gas in GNOT; storage for new pubs/villagers is paid by the signer of those txs (smoke key / players).

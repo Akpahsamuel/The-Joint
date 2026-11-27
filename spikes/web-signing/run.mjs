@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const RPC = process.env.RPC ?? 'http://127.0.0.1:26657';
 const NS = process.env.NS;
-const TOWN = `gno.land/r/${NS}/townv1`;
+const TOWN = `gno.land/r/${NS}/jointv1`;
 const keyHex = readFileSync(process.env.KEYFILE, 'utf8').trim();
 const key = Uint8Array.from(Buffer.from(keyHex, 'hex'));
 const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);

@@ -126,7 +126,7 @@ pipe "$ROOT/scripts/deploy/03-deploy-town.sh"
 export KEYNAME=deploy-vil
 pipe "$ROOT/scripts/deploy/05-set-town.sh"
 
-TOWN_PKG="gno.land/r/${NS}/townv1"
+TOWN_PKG="gno.land/r/${NS}/jointv1"
 echo "TOWN_PKG=$TOWN_PKG"
 
 echo "--- build accountserver ---"
