@@ -5,9 +5,9 @@ Target stills **1920×1080** PNG (or 1280×800 for docs). Keep files small. Stor
 | # | Filename | What | When | Size | Who captures |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `docs/img/01-landing.png` | Landing: brand + honesty + CTAs | Local or live | 1280×800+ | **Done (local mock)** |
-| 2 | `docs/img/02-signup.png` | Username signup form | Local or live | 1280×800+ | **Done (local mock)** |
 | 3 | `docs/img/03-play.png` | Play loop after signup | Local (chain offline OK) | 1280×800+ | **Done (local mock)** |
-| 4 | `docs/img/04-watch.png` | Spectator / read-only | Local | 1280×800+ | **Done (local mock)** |
+| 4 | `docs/img/04-map.png` | Town map (M) | Local | 1280×720 | **Done (local chain)** |
+| 4b | `docs/img/05-inside.png` | Inside your joint | Local | 1280×720 | **Done (local chain)** |
 | 5 | `docs/img/architecture.svg` | Architecture diagram | — | vector | **Done** |
 | 6 | `docs/img/05-live-pub.png` | Live Onyx joint with gold, clock, stage | After deploy + demo-data | 1920×1080 | **OWNER — live** |
 | 7 | `docs/img/06-market-event.png` | Market prices + today’s event | After settle on sped-up clock | 1920×1080 | **OWNER — live** |

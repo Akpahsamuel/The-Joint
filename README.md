@@ -2,13 +2,17 @@
 
 A living hangout-tycoon on Gno.land testnet (Onyx, `onyx-1`): one shared town, joints and farms, GRC721 villagers, and a season pot funded by GNOT shop sales.
 
-![Landing — handle or Google login](docs/img/01-landing.png)
+![Landing: a fly-over of the live 3D city, with sign-in on the right](docs/img/01-landing.png)
 
-![Play loop after signup (local mock account)](docs/img/03-play.png)
+![Playing: walk the city, your joint has your name on the sign, the counter panel runs it](docs/img/03-play.png)
+
+![Town map: neighbourhoods, joints, farms and the market square](docs/img/04-map.png)
+
+![Inside your joint: live market prices on the chalkboard, crew behind the counter](docs/img/05-inside.png)
 
 ## What is it
 
-The Joint is a shared-economy game where every player runs one business in the same town: a joint that sells drinks, or a farm that grows grain and hops. Customers come from one town-wide pool. Villagers are on-chain collectibles you can put on a joint crew. Shop sales in GNOT feed a season pot paid to the top joints and farms. Gold is in-game only. Built by one person with AI coding agents for the Gnome Tavern hackathon.
+The Joint is a shared-economy game where every player runs one business in the same town: a joint that sells drinks, or a farm that grows grain and hops. Customers come from one town-wide pool. Villagers are on-chain collectibles you can put on a joint crew. Shop sales in GNOT feed a season pot paid to the top joints and farms. Gold is in-game only. You play it by walking a 3D city: neighbourhoods, roads, a market square, homes, hotels, shops and traffic, where every real joint and farm on the chain is a building with its owner's sign. Walk up to a door and press E to go in. Built by one person with AI coding agents for the Gnome Tavern hackathon.
 
 ## Why Gno
 
@@ -67,7 +71,7 @@ Browser (web/)  --login/drip-->  Account server (server/)
 | `realm/r/joint/town` | Joints, market, Town Farm, listings, shop, seasons, Render |
 | `realm/r/joint/villagers` | GRC721 villagers + needs |
 | `realm/r/joint/townexample` | Small adoption / integration example realm |
-| `web/` | Vite + TypeScript + Three.js play UI; in-page signing |
+| `web/` | Vite + TypeScript + Three.js: the walkable city, the joint interior, the counter panel; in-page signing |
 | `server/` | Account + drip: email/password or Google, encrypted key custody |
 
 **Design decisions (short):**
@@ -135,7 +139,7 @@ cd web && VITE_USE_MOCK_ACCOUNT=1 npm run dev
 ```bash
 bash web/tests/e2e/run.sh
 # Verified 2026-11-26: prints E2E_OK (signup → drip → create joint → hire → set price → settle → reload → logout/login).
-# Headless Chrome may log WebGL context errors; the play UI falls back and the chain steps still pass.
+# Headless Chrome may log WebGL context errors; the chain steps still pass. For screenshots, launch Chrome with --use-angle=swiftshader.
 ```
 
 Uses throwaway keys only; never talks to Onyx.
