@@ -45,7 +45,7 @@ Assume ~3 calendar days. Adjust if you finish early. Agents do **not** sign Onyx
 | --- | --- | --- |
 | Morning | Pre-recording checklist (`docs/demo/SCRIPT.md`) | 30m |
 | Morning | Record 2–3 min take (2 takes max); upload video | 2–3h |
-| Mid | Publish **public** repo; confirm `AGENTS.md` / `docs/superpowers/` **not** public | 30m |
+| Mid | Publish **public** repo; confirm no private planning files are tracked (`git ls-files`) | 30m |
 | Mid | Fill README Try-it links + `docs/demo/SUBMISSION.md` links | 30m |
 | Afternoon | Paste submission form; attach video; short + long description | 45m |
 | Afternoon | **Submit** on DoraHacks | 15m |

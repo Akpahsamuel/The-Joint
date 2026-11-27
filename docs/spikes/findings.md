@@ -6,7 +6,7 @@ Written by the controller from the Task 0 implementer's report. Re-run any comma
 
 ## Test conventions
 
-**Toolchain setup (not in AGENTS.md).** The release binaries have a CI path baked in as GNOROOT, so `gno test` fails with `could not import testing (unknown import path "testing")` and `gno doc` finds nothing. Fix:
+**Toolchain setup.** The release binaries have a CI path baked in as GNOROOT, so `gno test` fails with `could not import testing (unknown import path "testing")` and `gno doc` finds nothing. Fix:
 ```
 git clone --depth 1 --branch v1.8.0 https://github.com/gnolang/gno.git ~/.gno/src/gno
 export PATH="$HOME/.gno/bin:$PATH" GNOROOT="$HOME/.gno/src/gno"
@@ -434,7 +434,6 @@ Measured 2026-11-26 after adding `render_api.gno` (read-only; no settle/crew/sho
 - Town deploy used 163,906,300 gas / 218,453 bytes. Still under 200M used (was 144.7M / 205,386 B after Task 19). Full deploy deposit ≈ 30.8 GNOT. Keep town `-gas-wanted` at least **200M**.
 - Full-crew 24 h Settle used 25,765,250 gas (was 25.08M after Task 18 ScoreGen fix). Still under the **27M** gameplay guard by about 1.23M. Largest gameplay tx unchanged in kind.
 - `gnokey query vm/qrender` returned valid JSON for `api/town`, `api/tavern/<addr>`, `api/villager/1`, `api/villagers/0/10`, `api/crew/<addr>`, `api/listings/0/10`, `api/top`, `api/topfarms`, `api/season`, and `{"error":"..."}` for unknown paths. (A first season helper briefly emitted double braces; fixed before commit; covered by `TestAPIListingsTopSeason`.)
-- Raw log: `.superpowers/sdd/2026-11-23-tavern-town-realms/json-api-gas.txt` (local only).
 
 **Controller note:** town deploy gas rose ~19M and storage ~13 KB from the JSON helpers. Still under 200M used. Settle rose ~0.68M vs 25.08M baseline; still under 27M. No settle logic was changed — the bump is packaging/code-size overhead on the same call path.
 
