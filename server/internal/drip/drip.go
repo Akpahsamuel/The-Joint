@@ -4,12 +4,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/gnolang/gno/gno.land/pkg/gnoclient"
 	"github.com/gnolang/gno/gno.land/pkg/gnoland/ugnot"
 	rpcclient "github.com/gnolang/gno/tm2/pkg/bft/rpc/client"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
+	"github.com/gnolang/gno/tm2/pkg/crypto/keys"
+	"github.com/gnolang/gno/tm2/pkg/crypto/secp256k1"
 	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
 	"github.com/gnolang/gno/tm2/pkg/std"
 )
@@ -21,26 +24,50 @@ var (
 
 // Funder sends starter GNOT and reads balances. Never log the mnemonic.
 type Funder struct {
-	client *gnoclient.Client
-	chainID string
-	floorUgnot int64
+	client      *gnoclient.Client
+	chainID     string
+	floorUgnot  int64
 	amountUgnot int64
-	from crypto.Address
+	from        crypto.Address
 }
 
 type Options struct {
-	RPCURL         string
-	ChainID        string
-	Mnemonic       string
-	FloorUgnot     int64
-	AmountUgnot    int64
+	RPCURL      string
+	ChainID     string
+	Mnemonic    string
+	FloorUgnot  int64
+	AmountUgnot int64
+}
+
+// hexKeyRE matches a raw 32-byte private key written as 64 hex characters (optional 0x prefix).
+var hexKeyRE = regexp.MustCompile(`^(0x)?[0-9a-fA-F]{64}$`)
+
+// funderSigner accepts either a BIP39 mnemonic or a raw 32-byte hex private key (testnet convenience).
+// The secret is never logged or returned in an error.
+func funderSigner(secret, chainID string) (gnoclient.Signer, error) {
+	secret = strings.TrimSpace(secret)
+	if !hexKeyRE.MatchString(secret) {
+		return gnoclient.SignerFromBip39(secret, chainID, "", 0, 0)
+	}
+	raw, err := hex.DecodeString(strings.TrimPrefix(secret, "0x"))
+	if err != nil || len(raw) != 32 {
+		return nil, errors.New("invalid hex private key")
+	}
+	var pk secp256k1.PrivKeySecp256k1
+	copy(pk[:], raw)
+	const name, pass = "funder", "funder-in-memory"
+	kb := keys.NewInMemory()
+	if err := kb.ImportPrivKey(name, pk, pass); err != nil {
+		return nil, errors.New("cannot load hex private key")
+	}
+	return gnoclient.SignerFromKeybase{Keybase: kb, Account: name, Password: pass, ChainID: chainID}, nil
 }
 
 func NewFunder(opt Options) (*Funder, error) {
 	if strings.TrimSpace(opt.Mnemonic) == "" {
 		return nil, errors.New("missing funder mnemonic")
 	}
-	signer, err := gnoclient.SignerFromBip39(opt.Mnemonic, opt.ChainID, "", 0, 0)
+	signer, err := funderSigner(opt.Mnemonic, opt.ChainID)
 	if err != nil {
 		return nil, fmt.Errorf("funder signer: %w", err)
 	}
@@ -53,11 +80,11 @@ func NewFunder(opt Options) (*Funder, error) {
 		return nil, err
 	}
 	return &Funder{
-		client: &gnoclient.Client{Signer: signer, RPCClient: rpc},
-		chainID: opt.ChainID,
-		floorUgnot: opt.FloorUgnot,
+		client:      &gnoclient.Client{Signer: signer, RPCClient: rpc},
+		chainID:     opt.ChainID,
+		floorUgnot:  opt.FloorUgnot,
 		amountUgnot: opt.AmountUgnot,
-		from: info.GetAddress(),
+		from:        info.GetAddress(),
 	}, nil
 }
 
