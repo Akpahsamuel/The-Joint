@@ -5,7 +5,39 @@ import path from 'node:path';
 const RPC = process.env.VITE_RPC_URL ?? 'https://rpc.onyx.testnets.gno.land:443';
 const ACCOUNT = process.env.VITE_ACCOUNT_URL ?? 'http://127.0.0.1:8080';
 
-export default defineConfig({
+// One Content-Security-Policy, built from the configured endpoints, used both as the dev-server header and
+// as the <meta> tag in index.html (%JOINT_CSP%). frame-ancestors only works as a real HTTP header, so the
+// meta copy leaves it out; set it on the static host.
+const LOCAL_DEV = 'http://127.0.0.1:26657 http://127.0.0.1:26881 http://127.0.0.1:18080 http://localhost:18080';
+function csp(includeLocal: boolean, header: boolean): string {
+  const connect = ["'self'", RPC, ACCOUNT, 'https://accounts.google.com', includeLocal ? LOCAL_DEV : '']
+    .filter(Boolean)
+    .join(' ');
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    `connect-src ${connect}`,
+    "worker-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    header ? "frame-ancestors 'none'" : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+export default defineConfig(({ command }) => ({
+  plugins: [
+    {
+      name: 'joint-csp',
+      transformIndexHtml(html: string) {
+        return html.replace('%JOINT_CSP%', csp(command === 'serve', false));
+      },
+    },
+  ],
   resolve: {
     alias: { '@': path.resolve(__dirname, 'src') },
   },
@@ -17,24 +49,11 @@ export default defineConfig({
     sourcemap: true,
   },
   server: {
-    headers: {
-      'Content-Security-Policy': [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self'",
-        "img-src 'self' data:",
-        "font-src 'self'",
-        `connect-src 'self' ${RPC} ${ACCOUNT} https://accounts.google.com http://127.0.0.1:26657 http://127.0.0.1:26881 http://127.0.0.1:18080`,
-        "worker-src 'self'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-      ].join('; '),
-    },
+    headers: { 'Content-Security-Policy': csp(true, true) },
   },
   test: {
     environment: 'jsdom',
     include: ['tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],
   },
-});
+}));
