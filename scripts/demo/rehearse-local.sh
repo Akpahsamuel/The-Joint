@@ -8,14 +8,14 @@ export PATH="${HOME}/.gno/bin:${PATH:-}"
 export GNOROOT="${GNOROOT:-${HOME}/.gno/src/gno}"
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-SCRATCH="${TMPDIR:-/tmp}/tavern-demo-rehearsal"
+SCRATCH="${SCRATCH:-${TMPDIR:-/tmp}/tavern-demo-rehearsal}"
 KB="${SCRATCH}/kb"
 WS="${SCRATCH}/ws"
 LOG="${SCRATCH}/demo-rehearsal.log"
 GNODEV_LOG="${SCRATCH}/gnodev.log"
 RESULTS_FILE="${SCRATCH}/demo-results.tsv"
 PASS="demo-rehearsal-throwaway-only"
-RPC="127.0.0.1:26781"
+RPC="${RPC:-127.0.0.1:26781}"
 CHAINID=dev
 
 mkdir -p "$SCRATCH"
@@ -78,12 +78,18 @@ stop_gnodev() {
 }
 
 cleanup() {
-	stop_gnodev
+	if [ "${KEEP_RUNNING:-0}" != "1" ]; then
+		stop_gnodev
+	fi
 	if [ -f "$GNODEV_LOG" ]; then
 		sed -i.bak 's/mnemonic="[^"]*"/mnemonic="[redacted]"/g' "$GNODEV_LOG" 2>/dev/null || true
 		rm -f "${GNODEV_LOG}.bak"
 	fi
-	echo "--- cleanup: gnodev stopped ---"
+	if [ "${KEEP_RUNNING:-0}" = "1" ]; then
+		echo "--- cleanup: gnodev left running (KEEP_RUNNING=1) ---"
+	else
+		echo "--- cleanup: gnodev stopped ---"
+	fi
 }
 trap cleanup EXIT
 
@@ -101,6 +107,7 @@ start_gnodev() {
 		-no-watch \
 		-chain-id "$CHAINID" \
 		-node-rpc-listener "$RPC" \
+		-add-account "${FUNDER_ADDR:-$ADDR_ADMIN}=10000000000ugnot" \
 		-add-account "${ADDR_ADMIN}=10000000000000ugnot" \
 		-add-account "${ADDR_PUBA}=5000000000ugnot" \
 		-add-account "${ADDR_PUBB}=5000000000ugnot" \
@@ -289,3 +296,14 @@ echo "=== DEMO REHEARSAL COMPLETE ==="
 echo "log=$LOG"
 echo "results=$RESULTS_FILE"
 echo "Disclosure: demo-pub-a/b and demo-farm-c/d are throwaway demo accounts."
+
+if [ "${KEEP_RUNNING:-0}" = "1" ]; then
+	# Used by scripts/dev-local.sh: leave the seeded local chain running and describe it.
+	{
+		echo "RPC=$RPC"
+		echo "CHAINID=$CHAINID"
+		echo "NS=$NS"
+		echo "TOWN_PKG=gno.land/r/${NS}/jointv1"
+		echo "GNODEV_PID=$GNPID"
+	} >"$SCRATCH/dev.env"
+fi
