@@ -152,6 +152,7 @@ export function renderPlay(
         const list = await reads.businesses(40);
         const own = snapshot.tavern && !snapshot.tavern.error ? snapshot.tavern : null;
         if (own && !list.some((b) => b.owner === own.owner)) list.unshift(own);
+        snapshot.names = Object.fromEntries(list.map((b) => [b.owner, b.name]));
         city?.setBusinesses(list.map((b) => ({ owner: b.owner, name: b.name, role: b.role })));
       } catch {
         /* the city keeps its last known businesses */

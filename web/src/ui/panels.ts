@@ -17,6 +17,8 @@ export type PanelSnapshot = {
   villagers?: (VillagerJson | null)[];
   owned?: VillagersPageJson | null;
   minted?: VillagerJson | null;
+  /** Business names by owner address, for the leaderboards. */
+  names?: Record<string, string>;
   offline?: boolean;
   busy?: boolean;
 };
@@ -64,6 +66,11 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
           <button type="button" class="ghost" data-action="set-crop" data-crop="0" ${dis(snapshot)}>${escapeHtml(copy.setCropGrain)}</button>
           <button type="button" class="ghost" data-action="set-crop" data-crop="1" ${dis(snapshot)}>${escapeHtml(copy.setCropHops)}</button>
         </div>
+        <p class="group-title">Harvest</p>
+        <div class="row">
+          <button type="button" data-action="settle" ${dis(snapshot)}>${escapeHtml(copy.harvestNow)}</button>
+        </div>
+        <p class="hint">${escapeHtml(copy.harvestHint)}</p>
         <p class="group-title">Sell to the Town Farm (70% of market)</p>
         <div class="row">
           ${field('sell-qty', copy.qty, '1', snapshot)}
@@ -205,9 +212,7 @@ export function seasonPanel(address: string, snapshot: PanelSnapshot, offline: s
   return `
     <h2 class="panel-title">${escapeHtml(copy.season)}</h2>
     ${offline}
-    ${seasonSummary(snapshot)}
-    ${boardTable('Top joints', snapshot.top, address)}
-    ${boardTable('Top farms', snapshot.topFarms, address)}
+    ${leaderboardsHtml(snapshot, address)}
     ${claim}`;
 }
 
@@ -244,12 +249,24 @@ function seasonSummary(snapshot: PanelSnapshot): string {
     </dl><p class="hint">${escapeHtml(state)}</p></div>`;
 }
 
-function boardTable(title: string, board: PanelSnapshot['top'], address: string): string {
+function boardTable(title: string, board: PanelSnapshot['top'], address: string, names: Record<string, string> = {}, empty: string = copy.boardEmpty): string {
+  const label = (owner: string) => {
+    const name = names[owner];
+    if (owner === address) return name ? `You (${name})` : 'You';
+    return name ?? short(owner);
+  };
   const rows = (board?.entries ?? [])
     .slice(0, 10)
-    .map((e) => `<tr class="${e.owner === address ? 'me' : ''}"><td>${e.rank}</td><td>${escapeHtml(e.owner === address ? 'You' : short(e.owner))}</td><td>${e.score}</td></tr>`)
+    .map((e) => `<tr class="${e.owner === address ? 'me' : ''}"><td>${e.rank}</td><td title="${escapeHtml(e.owner)}">${escapeHtml(label(e.owner))}</td><td>${e.score}</td></tr>`)
     .join('');
   return `<h3 class="group-title">${escapeHtml(title)}</h3>
-    <table class="chalk"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Score</th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="3">Nobody on the board yet.</td></tr>'}</tbody></table>`;
+    <table class="chalk board"><thead><tr><th scope="col">Rank</th><th scope="col">Business</th><th scope="col">Score</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="3">${escapeHtml(empty)}</td></tr>`}</tbody></table>`;
+}
+
+/** Season pot and both leaderboards, for players and for visitors (address '' when not signed in). */
+export function leaderboardsHtml(snapshot: PanelSnapshot, address: string): string {
+  return `${seasonSummary(snapshot)}
+    ${boardTable('Top joints', snapshot.top, address, snapshot.names)}
+    ${boardTable('Top farms', snapshot.topFarms, address, snapshot.names, copy.boardEmptyFarms)}`;
 }

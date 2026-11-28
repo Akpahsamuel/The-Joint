@@ -393,3 +393,15 @@ input {
   line-height: 1.5;
   text-align: center;
 }
+
+/* Leaderboards: business names read left to right. */
+.chalk.board td:nth-child(2), .chalk.board thead th:nth-child(2) { text-align: left; }
+
+/* The season, shown to visitors walking the town. */
+.visitor-season {
+  margin: 0.75rem 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.visitor-season .chalk th, .visitor-season .chalk td { padding: 0.25rem 0.6rem; }
+.visitor-season .group-title { margin: 0.6rem 0 0.3rem; }

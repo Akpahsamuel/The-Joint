@@ -34,6 +34,10 @@ export function mountShell(root: HTMLElement): void {
         <section class="door"><div class="board">
           <h1 class="brand">${escapeHtml(copy.brand)}</h1>
           <p class="lede">You are walking the town as a visitor. Walk with W A S D or a click. Nothing is signed in this view.</p>
+          <section class="visitor-season" aria-live="polite">
+            <h2 class="panel-title">${escapeHtml(copy.seasonVisitor)}</h2>
+            <div id="visitor-boards"><p class="hint">${escapeHtml(copy.loading)}</p></div>
+          </section>
           <p class="honesty">${escapeHtml(copy.honesty)}</p>
           <div class="row stack"><button type="button" id="btn-back">${escapeHtml(copy.back)}</button></div>
         </div></section>
@@ -51,11 +55,20 @@ export function mountShell(root: HTMLElement): void {
         const { createProvider } = await import('../chain/provider');
         const { config } = await import('../config');
         const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
-        st.setTown(await reads.town());
+        const town = await reads.town();
+        st.setTown(town);
         const list = await reads.businesses(40);
         st.setBusinesses(list.map((b) => ({ owner: b.owner, name: b.name, role: b.role })));
+        const [season, top, topFarms] = await Promise.all([reads.season(), reads.top(), reads.topFarms()]);
+        const boards = root.querySelector('#visitor-boards');
+        if (boards) {
+          const { leaderboardsHtml } = await import('./panels');
+          boards.innerHTML = leaderboardsHtml({ town, season, top, topFarms, names: Object.fromEntries(list.map((b) => [b.owner, b.name])) }, '');
+        }
       } catch {
         /* unlit street when the town cannot be read */
+        const boards = root.querySelector('#visitor-boards');
+        if (boards) boards.innerHTML = `<p class="hint">${escapeHtml(copy.offlineChain)}</p>`;
       }
     });
     root.querySelector('#btn-back')!.addEventListener('click', () => {

@@ -51,10 +51,16 @@ export const copy = {
   hire: 'Hire staff',
   brew: 'Brew',
   settleNow: 'Settle now',
+  harvestNow: 'Harvest now',
+  harvestHint:
+    'Harvest collects what your fields grew since the last harvest and counts it on the farm board. Fields hold one game day of growth, so harvest at least once a game day.',
+  boardEmptyFarms: 'No farm has harvested this season yet.',
+  boardEmpty: 'Nobody on the board yet.',
+  seasonVisitor: 'This season',
   dripFunded: 'Starter drip arrived.',
   dripPending: 'Waiting for starter drip…',
   shopFundingNote:
-    'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3). The starter drip is about 1 GNOT and covers a joint deposit and gas, not shop buys. Send testnet GNOT to your address below. Gold cannot be bought or cashed out. Income is not promised.',
+    'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3). The starter drip covers opening a business and gas; any left over can pay for a shop item. For more, send testnet GNOT to your address below. Gold cannot be bought or cashed out. Income is not promised.',
   needGnot:
     'You need more testnet GNOT at this address. Gold cannot be bought or cashed out.',
   buyGrain: 'Buy grain',
