@@ -12,9 +12,9 @@ SCRATCH="${TMPDIR:-/tmp}/tavern-web-e2e-$$"
 KB="$SCRATCH/kb"
 WS="$SCRATCH/ws"
 PASS="e2e-throwaway-only"
-RPC="127.0.0.1:26881"
-ACCT_PORT=18080
-APP_PORT=4173
+RPC="${E2E_RPC:-127.0.0.1:26881}"
+ACCT_PORT="${E2E_ACCT_PORT:-18080}"
+APP_PORT="${E2E_APP_PORT:-4173}"
 CHAINID=dev
 HANDLE="e2e_$(date +%s | tail -c 6)"
 PASSWORD="password1234"
@@ -176,7 +176,7 @@ VITE_VILLAGERS_PKG="gno.land/r/${NS}/villagersv1" \
 	npm run build
 
 echo "--- vite preview ---"
-npx vite preview --host 127.0.0.1 --port "$APP_PORT" --strictPort >"$SCRATCH/preview.log" 2>&1 &
+VITE_RPC_URL="http://${RPC}" VITE_ACCOUNT_URL="http://127.0.0.1:${ACCT_PORT}" npx vite preview --host 127.0.0.1 --port "$APP_PORT" --strictPort >"$SCRATCH/preview.log" 2>&1 &
 PREVIEW_PID=$!
 for i in $(seq 1 40); do
 	if curl -sf "http://127.0.0.1:${APP_PORT}/" >/dev/null; then

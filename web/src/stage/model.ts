@@ -1,4 +1,5 @@
 import type { CrewJson, TavernJson, TownJson, VillagerJson } from '../chain/reads';
+import { shownPotUgnot } from '../chain/pot';
 
 export type StageData = {
   town: TownJson | null;
@@ -75,7 +76,7 @@ export function sceneModel(d: StageData): SceneModel {
   }
   const dormant = isJoint && !!tav!.dormant;
   if (dormant) customers = 0;
-  const potUgnot = town?.season?.potUgnot ?? town?.potUgnot ?? 0;
+  const potUgnot = shownPotUgnot(town?.potUgnot, town?.season);
   const potGnot = potUgnot / 1_000_000;
   const potFill = potUgnot <= 0 ? 0 : Math.min(1, Math.log10(1 + potGnot) / 3);
   const eventName = town?.event && town.event.kind !== 0 ? town.event.name : null;

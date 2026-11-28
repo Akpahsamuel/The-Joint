@@ -166,6 +166,7 @@ export function renderPlay(
 
   const clockLine = (): string => {
     const t = snapshot.town;
+    if (t === undefined && !snapshot.offline) return 'Reading the town…';
     if (!t || t.error) return 'Town offline';
     const hh = String(((t.hour % 24) + 24) % 24).padStart(2, '0');
     return `Day ${t.day + 1}, ${hh}:00`;

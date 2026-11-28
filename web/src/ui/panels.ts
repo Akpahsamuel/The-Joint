@@ -2,6 +2,7 @@ import { copy } from '../copy/strings';
 import { escapeHtml } from './dom';
 import type { CrewJson, ListingsJson, SeasonJson, TavernJson, TopJson, TownJson, VillagerJson, VillagersPageJson } from '../chain/reads';
 import { prizeUgnot, shopPriceUgnot, type ShopItem } from '../chain/limits';
+import { shownPotUgnot } from '../chain/pot';
 
 export type PanelSnapshot = {
   drip?: { funded: boolean; balanceUgnot: number };
@@ -33,7 +34,11 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
   const has = !!t && !t.error;
   const role = has ? t!.role : '';
   const isFarm = role === 'farm';
-  const ledger = has
+  /** Nothing read yet (first paint, or just after login): do not claim the spot is empty. */
+  const loading = t === undefined && !snapshot.offline;
+  const ledger = loading
+    ? `<div class="empty-lot"><p class="empty-title">Reading your business from the chain…</p></div>`
+    : has
     ? `<div class="ledger">
         <p class="ledger-name">${escapeHtml(t!.name)}<span>${isFarm ? 'farm' : 'joint'}${t!.dormant ? ', closed for now' : ''}</span></p>
         <dl>
@@ -41,7 +46,8 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
           <div><dt>Made today</dt><dd>${(t!.profitTodayCg / 100).toFixed(2)}</dd></div>
           ${isFarm
             ? `<div><dt>Growing</dt><dd>${t!.crop === 1 ? 'hops' : 'grain'}</dd></div>
-               <div><dt>In store</dt><dd>${t!.stock}</dd></div>`
+               <div><dt>Grain in store</dt><dd>${t!.inv?.[1] ?? 0}</dd></div>
+               <div><dt>Hops in store</dt><dd>${t!.inv?.[2] ?? 0}</dd></div>`
             : `<div><dt>Drink price</dt><dd>${(t!.priceCg / 100).toFixed(2)}</dd></div>
                <div><dt>Ale in the cellar</dt><dd>${t!.stock}</dd></div>
                <div><dt>Seats</dt><dd>${t!.seats}</dd></div>`}
@@ -66,7 +72,7 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
         </div>
       </div>`
     : '';
-  const open = !has
+  const open = !has && !loading
     ? `<div class="row big">
         <button type="button" data-action="create-pub" ${dis(snapshot)}>${escapeHtml(copy.createPub)}</button>
         <button type="button" class="ghost" data-action="create-farm" ${dis(snapshot)}>${escapeHtml(copy.createFarm)}</button>
@@ -234,7 +240,7 @@ function seasonSummary(snapshot: PanelSnapshot): string {
   const state = se.frozen || se.state === 'frozen' ? 'Final scores are in.' : se.state === 'active' ? 'Season running.' : 'No season running.';
   return `<div class="ledger"><dl>
       <div><dt>Season</dt><dd>${se.number}</dd></div>
-      <div><dt>Pot (GNOT)</dt><dd>${(se.potUgnot / 1_000_000).toFixed(2)}</dd></div>
+      <div><dt>Pot (GNOT)</dt><dd>${(shownPotUgnot(snapshot.town?.error ? undefined : snapshot.town?.potUgnot, se) / 1_000_000).toFixed(2)}</dd></div>
     </dl><p class="hint">${escapeHtml(state)}</p></div>`;
 }
 

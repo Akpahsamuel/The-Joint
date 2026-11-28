@@ -67,11 +67,8 @@ describe('sceneModel maps real reads to the street', () => {
 
   it('fills the tip jar from the season pot and leaves it empty at zero', () => {
     expect(sceneModel({ town: town(), crew: null, villagers: [] }).potFill).toBe(0);
-    const full = sceneModel({
-      town: town({ season: { number: 1, state: 'active', endsAt: 0, potUgnot: 50_000_000, pubPotUgnot: 0, farmPotUgnot: 0, frozen: false, pubPotBps: 6000 } }),
-      crew: null,
-      villagers: [],
-    });
+    // While a season runs the live pot is town.potUgnot; season.potUgnot stays 0 until freeze.
+    const full = sceneModel({ town: town({ potUgnot: 50_000_000 }), crew: null, villagers: [] });
     expect(full.potFill).toBeGreaterThan(0.4);
     expect(full.potFill).toBeLessThanOrEqual(1);
   });
