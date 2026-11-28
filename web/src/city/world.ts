@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { blocked, cityPlan, nearestDoor, type BusinessRef, type CityPlan, type Plot } from './layout';
 import type { TownJson } from '../chain/reads';
 import { isNight, isDusk } from '../stage/model';
+import { Figure, PLAYER_LOOK, lookFor } from './figure';
+import { BOX, STOP, WALK, TownSim, axisOf, gridOf, lightGroup, lightState, signalized, type Axis, type Light } from './traffic';
 
 /**
  * The city in 3D: roads, neighbourhoods, the market square, real joints and farms from the chain,
@@ -31,8 +33,6 @@ const COL = {
 const WALLS = [0xe6dcc6, 0xd7b98e, 0xc98a5b, 0x9fb8a3, 0xe8c36b, 0xb8a9d9, 0xd9a3a3];
 const ROOFS = [0x9a3b2f, 0x6e7780, 0x8a5a2b, 0x4f6d7a, 0xa8642f];
 const CARS = [COL.red, COL.blue, 0xffb000, 0xf4f0e6, 0x2e8b57, 0x222831, 0x8a5cf6];
-const SKIN = [0x5b3a29, 0x7a4b31, 0x9a6440, 0x3f2a1f, 0x6d4430];
-const CLOTH = [COL.blue, COL.red, COL.green, 0xffb000, 0xf4f0e6, 0x8a5cf6, 0x1f9d8a];
 const DISPLAY = '"Alfa Slab One", Georgia, serif';
 const BODY = '"Atkinson Hyperlegible Next", system-ui, sans-serif';
 
@@ -99,7 +99,33 @@ function windowTexture(lit: boolean): THREE.CanvasTexture {
   return t;
 }
 
-type Mover = { obj: THREE.Object3D; path: { x: number; z: number }[]; t: number; speed: number; len: number };
+const DX = [1, 0, -1, 0];
+const DZ = [0, 1, 0, -1];
+const LIGHT_COLORS: Record<Light, [number, number]> = {
+  red: [0xff3b30, 0x3a1210],
+  amber: [0xffb000, 0x3a2a08],
+  green: [0x34d399, 0x0f2a1e],
+};
+const LIGHT_ORDER: Light[] = ['red', 'amber', 'green'];
+
+/** Build one InstancedMesh from a list of transforms. */
+function instanced(geo: THREE.BufferGeometry, m: THREE.Material, items: { x: number; y: number; z: number; sx: number; sy: number; sz: number; ry?: number }[]): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(geo, m, Math.max(1, items.length));
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const mtx = new THREE.Matrix4();
+  items.forEach((it, i) => {
+    e.set(0, it.ry ?? 0, 0);
+    q.setFromEuler(e);
+    mtx.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.sx, it.sy, it.sz));
+    mesh.setMatrixAt(i, mtx);
+  });
+  mesh.count = items.length;
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
+}
+
+type CarView = { obj: THREE.Group; brake: THREE.Mesh };
 
 export class CityStage {
   private renderer: THREE.WebGLRenderer | null = null;
@@ -113,8 +139,20 @@ export class CityStage {
   private windowMats: THREE.MeshStandardMaterial[] = [];
   private winLit = windowTexture(true);
   private winDark = windowTexture(false);
-  private movers: Mover[] = [];
-  private walkers: Mover[] = [];
+  private sim: TownSim | null = null;
+  private carViews: CarView[] = [];
+  private pedViews: Figure[] = [];
+  private extras: { fig: Figure; mode: 'idle' | 'chat' | 'serve' }[] = [];
+  /** Lens materials by signal group, axis and colour, switched each frame. */
+  private lensMats = new Map<string, THREE.MeshBasicMaterial>();
+  private brakeOn = new THREE.MeshBasicMaterial({ color: 0xff2a1f });
+  private brakeOff = new THREE.MeshBasicMaterial({ color: 0x5a1410 });
+  private playerFig: Figure | null = null;
+  private pin: THREE.Sprite | null = null;
+  /** Buildings currently made see-through because they hide the player, with their real material. */
+  private ghosted = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private ghostMats = new Map<THREE.Material, THREE.Material>();
+  private moving = false;
   private player: THREE.Group | null = null;
   private ring: THREE.Mesh | null = null;
   private pos = new THREE.Vector3();
@@ -123,7 +161,7 @@ export class CityStage {
   private near: Plot | null = null;
   private plan: CityPlan;
   private town: TownJson | null = null;
-  private zoom = 1.15;
+  private zoom = 0.8;
   private raf = 0;
   private disposed = false;
   private clock = new THREE.Clock();
@@ -136,6 +174,7 @@ export class CityStage {
 
   constructor(private readonly host: HTMLElement, private readonly opts: CityOptions) {
     this.plan = cityPlan([], opts.me);
+    if (!opts.walk) this.zoom = 1.15;
     try {
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     } catch {
@@ -190,8 +229,7 @@ export class CityStage {
     this.signs.clear();
     this.lampHeads = [];
     this.windowMats = [];
-    this.movers = [];
-    this.walkers = [];
+    this.ghosted.clear();
     this.build();
     if (!hadMine && this.opts.walk && this.plan.plots.find((p) => p.owner === this.opts.me)) {
       this.pos.set(this.plan.spawn.x, 0, this.plan.spawn.z);
@@ -227,6 +265,9 @@ export class CityStage {
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.02;
     w.add(this.ground);
+    const grid = gridOf(P);
+    const nearJunction = (v: number) => grid.lines.some((l) => Math.abs(v - l) < STOP + 0.6);
+    const marks: Parameters<typeof instanced>[2] = [];
     for (const r of P.roads) {
       const horiz = r.z1 === r.z2;
       const len = horiz ? r.x2 - r.x1 : r.z2 - r.z1;
@@ -235,9 +276,14 @@ export class CityStage {
       w.add(box(horiz ? len : r.w + 2.4, 0.06, horiz ? r.w + 2.4 : len, mat(COL.pavement), cx, 0.01, cz));
       w.add(box(horiz ? len : r.w, 0.08, horiz ? r.w : len, mat(COL.road), cx, 0.03, cz));
       for (let s = -len / 2 + 2; s < len / 2; s += 5) {
-        w.add(box(horiz ? 2.2 : 0.18, 0.02, horiz ? 0.18 : 2.2, mat(COL.mark), horiz ? cx + s : cx, 0.08, horiz ? cz : cz + s));
+        const x = horiz ? cx + s : cx;
+        const z = horiz ? cz : cz + s;
+        if (nearJunction(horiz ? x : z)) continue;
+        marks.push({ x, y: 0.08, z, sx: horiz ? 2.2 : 0.18, sy: 0.02, sz: horiz ? 0.18 : 2.2 });
       }
     }
+    w.add(instanced(geoBox, mat(COL.mark), marks));
+    this.buildCrossings(grid);
     // Street lamps at crossings.
     for (const a of P.roads.filter((r) => r.z1 === r.z2)) {
       for (const b of P.roads.filter((r) => r.x1 === r.x2)) {
@@ -253,6 +299,77 @@ export class CityStage {
     this.buildTraffic();
     this.paintSigns();
     this.paintMarketBoard();
+  }
+
+  /** Zebra crossings on every junction arm, stop lines and signal heads on the four-way junctions. */
+  private buildCrossings(grid: ReturnType<typeof gridOf>): void {
+    const w = this.world;
+    const zebra: Parameters<typeof instanced>[2] = [];
+    const stops: Parameters<typeof instanced>[2] = [];
+    const poles: Parameters<typeof instanced>[2] = [];
+    const heads: Parameters<typeof instanced>[2] = [];
+    const lenses = new Map<string, Parameters<typeof instanced>[2]>();
+    for (let i = 0; i < grid.n; i++) {
+      for (let j = 0; j < grid.n; j++) {
+        const bx = grid.lines[i]!;
+        const bz = grid.lines[j]!;
+        for (let d = 0; d < 4; d++) {
+          const ni = i + DX[d]!;
+          const nj = j + DZ[d]!;
+          if (ni < 0 || nj < 0 || ni >= grid.n || nj >= grid.n) continue;
+          // Stripes run along the traffic, laid across the road at WALK from the junction centre.
+          for (let k = -3; k <= 3; k++) {
+            const lat = k * 0.95;
+            zebra.push({ x: bx + DX[d]! * WALK + DZ[d]! * lat, y: 0.085, z: bz + DZ[d]! * WALK + DX[d]! * lat, sx: DX[d] ? 1.5 : 0.5, sy: 0.02, sz: DX[d] ? 0.5 : 1.5 });
+          }
+        }
+        if (!signalized(grid, i, j)) continue;
+        const group = lightGroup(i, j);
+        for (let d = 0; d < 4; d++) {
+          // Approach: cars travelling in direction d arrive from the opposite side.
+          const rx = -DZ[d]!;
+          const rz = DX[d]!;
+          const sx = bx - DX[d]! * STOP;
+          const sz = bz - DZ[d]! * STOP;
+          stops.push({ x: sx + rx * (BOX / 2), y: 0.085, z: sz + rz * (BOX / 2), sx: DX[d] ? 0.35 : BOX - 0.2, sy: 0.02, sz: DX[d] ? BOX - 0.2 : 0.35 });
+          const px = bx - DX[d]! * (STOP + 0.5) + rx * (BOX + 0.9);
+          const pz = bz - DZ[d]! * (STOP + 0.5) + rz * (BOX + 0.9);
+          const ry = Math.atan2(-DX[d]!, -DZ[d]!);
+          poles.push({ x: px, y: 1.6, z: pz, sx: 0.14, sy: 3.2, sz: 0.14 });
+          heads.push({ x: px, y: 3.3, z: pz, sx: 0.42, sy: 1.15, sz: 0.34, ry });
+          LIGHT_ORDER.forEach((col, k) => {
+            const key = `${group}-${axisOf(d)}-${col}`;
+            const list = lenses.get(key) ?? [];
+            list.push({ x: px - DX[d]! * 0.18, y: 3.68 - k * 0.37, z: pz - DZ[d]! * 0.18, sx: 0.26, sy: 0.26, sz: 0.26, ry });
+            lenses.set(key, list);
+          });
+        }
+      }
+    }
+    w.add(instanced(geoBox, mat(0xeeeeee), zebra));
+    w.add(instanced(geoBox, mat(0xeeeeee), stops));
+    w.add(instanced(geoBox, mat(0x2b2f33), poles));
+    w.add(instanced(geoBox, mat(0x1b1f24), heads));
+    const lensGeo = new THREE.SphereGeometry(0.5, 10, 8);
+    this.lensMats.clear();
+    for (const [key, list] of lenses) {
+      const m = new THREE.MeshBasicMaterial({ color: 0x222222 });
+      this.lensMats.set(key, m);
+      w.add(instanced(lensGeo, m, list));
+    }
+  }
+
+  /** Switch the signal lenses for the current time. */
+  private updateSignals(t: number): void {
+    for (const group of [0, 1]) {
+      for (const axis of ['ew', 'ns'] as Axis[]) {
+        const st = lightState(t, group, axis);
+        for (const col of LIGHT_ORDER) {
+          const m = this.lensMats.get(`${group}-${axis}-${col}`);
+          if (m) m.color.setHex(LIGHT_COLORS[col][st === col ? 0 : 1]);
+        }
+      }
+    }
   }
 
   private buildPlot(p: Plot): void {
@@ -291,7 +408,12 @@ export class CityStage {
       }
       case 'park': {
         w.add(box(p.w, 0.08, p.d, mat(0x4f7a3a), p.x, 0.04, p.z));
-        for (let i = 0; i < 6; i++) this.addTree(p.x + (r(i) - 0.5) * (p.w - 2), p.z + (r(i + 10) - 0.5) * (p.d - 2), r(i + 20));
+        // Trees around the edge; the middle is kept clear for the benches and a path.
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + r(i);
+          this.addTree(p.x + Math.cos(a) * 3.8, p.z + Math.sin(a) * 3.8, r(i + 20));
+        }
+        w.add(box(1.2, 0.04, p.d / 2, mat(0xb9a27c), p.x, 0.09, p.z + front * (p.d / 4)));
         break;
       }
       case 'lot': {
@@ -433,48 +555,56 @@ export class CityStage {
   // ---------------------------------------------------------------- traffic and people
   private buildTraffic(): void {
     const P = this.plan;
-    const half = P.size / 2;
-    const pitch = P.block + P.road;
-    const loops: { x: number; z: number }[][] = [];
-    // Rectangular circuits around groups of blocks.
-    for (let i = 0; i < 6; i++) {
-      const a = 1 + (i % 3);
-      const b = 1 + ((i * 2) % 5);
-      const x1 = -half + P.road / 2 + (a - 1) * pitch;
-      const x2 = -half + P.road / 2 + Math.min(P.blocks, a + 2) * pitch;
-      const z1 = -half + P.road / 2 + (b - 1) * pitch;
-      const z2 = -half + P.road / 2 + Math.min(P.blocks, b + 2) * pitch;
-      const lane = i % 2 ? 1.6 : -1.6;
-      loops.push([
-        { x: x1 + lane, z: z1 + lane },
-        { x: x2 - lane, z: z1 + lane },
-        { x: x2 - lane, z: z2 - lane },
-        { x: x1 + lane, z: z2 - lane },
-      ]);
-    }
-    loops.forEach((path, i) => {
-      for (let k = 0; k < 2; k++) {
-        const car = this.makeCar(CARS[(i * 2 + k) % CARS.length]!);
-        this.world.add(car);
-        this.movers.push({ obj: car, path, t: k * 0.5 + i * 0.13, speed: 7 + (i % 3) * 2, len: perimeter(path) });
-      }
+    const prevT = this.sim?.t ?? 0;
+    const prevHour = this.sim?.hour ?? 21;
+    this.sim = new TownSim(P, { cars: 20, peds: 60 });
+    this.sim.t = prevT;
+    this.sim.hour = prevHour;
+    this.carViews = this.sim.cars.map((_c, i) => {
+      const view = this.makeCar(CARS[(i * 3 + 1) % CARS.length]!);
+      this.world.add(view.obj);
+      return view;
     });
-    // People on the pavements around a few blocks.
-    for (let i = 0; i < 18; i++) {
-      const bx = i % P.blocks;
-      const bz = Math.floor((i * 3) / 2) % P.blocks;
-      const x1 = -half + P.road + bx * pitch - 1.4;
-      const z1 = -half + P.road + bz * pitch - 1.4;
-      const x2 = x1 + P.block + 2.8;
-      const z2 = z1 + P.block + 2.8;
-      const path = i % 2 ? [{ x: x1, z: z1 }, { x: x2, z: z1 }, { x: x2, z: z2 }, { x: x1, z: z2 }] : [{ x: x1, z: z2 }, { x: x2, z: z2 }, { x: x2, z: z1 }, { x: x1, z: z1 }];
-      const person = this.makePerson(i);
-      this.world.add(person);
-      this.walkers.push({ obj: person, path, t: (i * 0.37) % 1, speed: 1.3 + (i % 4) * 0.2, len: perimeter(path) });
+    this.pedViews = this.sim.peds.map((p) => {
+      const fig = new Figure(lookFor(p.id + 1), { seed: p.id });
+      this.world.add(fig.root);
+      return fig;
+    });
+    // Park benches where people sit.
+    for (const b of this.sim.benches) {
+      const g = new THREE.Group();
+      g.add(box(1.7, 0.1, 0.55, mat(0x8a5a2b), 0, 0.5, 0));
+      g.add(box(1.7, 0.5, 0.08, mat(0x8a5a2b), 0, 0.8, -0.27));
+      for (const x of [-0.7, 0.7]) g.add(box(0.1, 0.5, 0.45, mat(0x2b2f33), x, 0.25, 0));
+      g.position.set(b.x, 0, b.z);
+      g.rotation.y = Math.atan2(b.face.x, b.face.z);
+      this.world.add(g);
+    }
+    // Market life: stall keepers behind their stalls and neighbours chatting by the price board.
+    this.extras = [];
+    const market = P.plots.find((p) => p.kind === 'market');
+    if (market) {
+      let seed = 900;
+      for (let i = 0; i < 4; i++) {
+        for (let j = 0; j < 3; j++) {
+          if ((i + j) % 2) continue;
+          const fig = new Figure(lookFor(seed++), { seed });
+          fig.root.position.set(market.x - 6 + i * 4, 0, market.z - 5 + j * 5 - 1.1);
+          this.world.add(fig.root);
+          this.extras.push({ fig, mode: 'serve' });
+        }
+      }
+      for (const [dx, dz, face] of [[1.2, 7.6, -1], [2.4, 7.6, 1], [-1.5, 3, -1], [-0.3, 3, 1]] as const) {
+        const fig = new Figure(lookFor(seed++), { seed });
+        fig.root.position.set(market.x + dx, 0, market.z + dz);
+        fig.root.rotation.y = face * (Math.PI / 2);
+        this.world.add(fig.root);
+        this.extras.push({ fig, mode: 'chat' });
+      }
     }
   }
 
-  private makeCar(color: number): THREE.Group {
+  private makeCar(color: number): CarView {
     const g = new THREE.Group();
     g.add(box(3.6, 0.8, 1.7, mat(color), 0, 0.7, 0));
     g.add(box(2, 0.7, 1.5, mat(0x1b2733), -0.2, 1.4, 0));
@@ -487,25 +617,17 @@ export class CityStage {
     const lights = box(0.1, 0.25, 1.3, mat(0x333333, 0xfff2c0, 0), 1.82, 0.8, 0);
     this.lampHeads.push(lights);
     g.add(lights);
-    return g;
-  }
-
-  private makePerson(seed: number, scale = 1): THREE.Group {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3 * scale, 0.8 * scale, 3, 8), mat(CLOTH[seed % CLOTH.length]!));
-    body.position.y = 1.15 * scale;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26 * scale, 10, 8), mat(SKIN[seed % SKIN.length]!));
-    head.position.y = 1.95 * scale;
-    const legs = box(0.45 * scale, 0.7 * scale, 0.26 * scale, mat(0x2b2f33), 0, 0.35 * scale, 0);
-    g.add(body, head, legs);
-    return g;
+    const brake = new THREE.Mesh(geoBox, this.brakeOff);
+    brake.scale.set(0.08, 0.22, 1.3);
+    brake.position.set(-1.82, 0.8, 0);
+    g.add(brake);
+    return { obj: g, brake };
   }
 
   private makePlayer(): void {
-    const g = this.makePerson(3, 1.15);
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.25, 12), mat(COL.lamp, COL.lamp, 0.4));
-    hat.position.y = 2.45;
-    g.add(hat);
+    const fig = new Figure(PLAYER_LOOK, { outline: true, seed: 3 });
+    this.playerFig = fig;
+    const g = fig.root;
     // "You" marker that stays visible even behind buildings.
     const cv = document.createElement('canvas');
     cv.width = 128;
@@ -531,6 +653,8 @@ export class CityStage {
     pin.scale.set(1.8, 1.8, 1);
     pin.position.y = 4;
     pin.renderOrder = 10;
+    pin.userData.pin = true;
+    this.pin = pin;
     g.add(pin);
     this.player = g;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 32), new THREE.MeshBasicMaterial({ color: COL.lamp, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
@@ -564,7 +688,7 @@ export class CityStage {
     this.on(this.host, 'wheel', (e) => {
       const we = e as WheelEvent;
       we.preventDefault();
-      this.zoom = Math.min(2.2, Math.max(0.55, this.zoom * (we.deltaY > 0 ? 1.1 : 0.9)));
+      this.zoom = Math.min(2.2, Math.max(0.35, this.zoom * (we.deltaY > 0 ? 1.1 : 0.9)));
     });
     this.on(this.host, 'pointerdown', (e) => {
       if (!this.opts.walk || !this.renderer) return;
@@ -599,6 +723,70 @@ export class CityStage {
     this.windowMats.forEach((m) => (m.emissiveIntensity = night ? 1.1 : dusk ? 0.4 : 0));
   }
 
+  /** Make any building between the camera and the player see-through, and restore the rest. */
+  private updateOcclusion(): void {
+    const head = new THREE.Vector3(this.pos.x, 1.2, this.pos.z);
+    const from = this.camera.position;
+    const dir = head.clone().sub(from);
+    const dist = dir.length();
+    this.raycaster.set(from, dir.normalize());
+    this.raycaster.far = dist - 0.5;
+    const hits = new Set<THREE.Mesh>();
+    for (const h of this.raycaster.intersectObjects(this.world.children, false)) {
+      const m = h.object as THREE.Mesh;
+      if (!(m as THREE.Mesh).isMesh || m === this.ground || (m as unknown as THREE.InstancedMesh).isInstancedMesh) continue;
+      hits.add(m);
+    }
+    this.raycaster.far = Infinity;
+    for (const [m, orig] of this.ghosted) {
+      if (!hits.has(m)) {
+        m.material = orig;
+        this.ghosted.delete(m);
+      }
+    }
+    for (const m of hits) {
+      if (this.ghosted.has(m)) continue;
+      const orig = m.material as THREE.Material;
+      let ghost = this.ghostMats.get(orig);
+      if (!ghost) {
+        ghost = orig.clone();
+        ghost.transparent = true;
+        ghost.opacity = 0.22;
+        ghost.depthWrite = false;
+        this.ghostMats.set(orig, ghost);
+      }
+      this.ghosted.set(m, orig);
+      m.material = ghost;
+    }
+  }
+
+  /** Move the cars and people, then copy their state to the 3D objects. */
+  private stepStreet(dt: number, t: number): void {
+    const sim = this.sim;
+    if (!sim) return;
+    if (this.town) sim.hour = ((this.town.hour % 24) + 24) % 24;
+    sim.step(dt, this.opts.walk && this.player ? { x: this.pos.x, z: this.pos.z } : null);
+    this.updateSignals(sim.t);
+    sim.cars.forEach((c, i) => {
+      const v = this.carViews[i];
+      if (!v) return;
+      v.obj.position.set(c.x, 0, c.z);
+      v.obj.rotation.y = Math.atan2(c.hx, c.hz) - Math.PI / 2;
+      v.brake.material = c.braking ? this.brakeOn : this.brakeOff;
+    });
+    sim.peds.forEach((p, i) => {
+      const fig = this.pedViews[i];
+      if (!fig) return;
+      fig.root.visible = p.visible;
+      if (!p.visible) return;
+      fig.root.position.set(p.x, 0, p.z);
+      fig.root.rotation.y = Math.atan2(p.hx, p.hz);
+      if (p.mode === 'sit') fig.root.position.y = 0.55 - fig.seatHeight();
+      fig.animate(t, p.mode === 'walk' ? 'walk' : p.mode === 'sit' ? 'sit' : p.mode === 'browse' ? 'browse' : 'idle', p.speed / 1.4);
+    });
+    for (const e of this.extras) e.fig.animate(t, e.mode);
+  }
+
   // ---------------------------------------------------------------- loop
   private loop = (): void => {
     if (this.disposed || !this.renderer) return;
@@ -606,11 +794,7 @@ export class CityStage {
     const dt = Math.min(0.05, this.clock.getDelta());
     const t = this.clock.elapsedTime;
     const motion = this.reduced ? 0 : 1;
-    for (const m of this.movers) advance(m, dt * motion, true);
-    for (const m of this.walkers) {
-      advance(m, dt * motion, false);
-      m.obj.position.y = Math.abs(Math.sin(t * 7 + m.t * 40)) * 0.08 * motion;
-    }
+    this.stepStreet(dt * motion, t * motion);
 
     if (this.opts.walk && this.player) {
       const speed = 9;
@@ -635,9 +819,16 @@ export class CityStage {
         if (!blocked(this.plan, nx, this.pos.z)) this.pos.x = nx;
         if (!blocked(this.plan, this.pos.x, nz)) this.pos.z = nz;
         this.player.rotation.y = Math.atan2(dir.x, dir.z);
-        this.player.position.y = Math.abs(Math.sin(t * 10)) * 0.12 * motion;
+        this.moving = true;
       } else {
-        this.player.position.y = 0;
+        this.moving = false;
+      }
+      this.playerFig?.animate(t * motion, this.moving ? 'walk' : 'idle', 1.7);
+      if (this.pin) {
+        // Keep the "You" pin a steady size on screen as the camera zooms.
+        const k = Math.min(1.6, Math.max(0.45, this.zoom * 1.3));
+        this.pin.scale.set(1.8 * k, 1.8 * k, 1);
+        this.pin.position.y = 2.3 + 1.4 * k;
       }
       this.player.position.x = this.pos.x;
       this.player.position.z = this.pos.z;
@@ -652,6 +843,7 @@ export class CityStage {
       const want = new THREE.Vector3(this.pos.x + 9 * z, 34 * z, this.pos.z + 24 * z);
       this.camera.position.lerp(want, 1 - Math.pow(0.001, dt));
       this.camera.lookAt(this.pos.x, 1.5, this.pos.z);
+      this.updateOcclusion();
     } else {
       // Landing fly-over: a slow circle around the market square.
       const a = t * 0.05 * (motion || 0.0001) + 0.6;
@@ -671,34 +863,5 @@ export class CityStage {
     this.signs.children.forEach((c) => ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).map?.dispose());
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.host) this.host.removeChild(this.renderer.domElement);
-  }
-}
-
-function perimeter(path: { x: number; z: number }[]): number {
-  let L = 0;
-  for (let i = 0; i < path.length; i++) {
-    const a = path[i]!;
-    const b = path[(i + 1) % path.length]!;
-    L += Math.hypot(b.x - a.x, b.z - a.z);
-  }
-  return L;
-}
-
-function advance(m: Mover, dt: number, car: boolean): void {
-  m.t = (m.t + (dt * m.speed) / m.len) % 1;
-  let d = m.t * m.len;
-  for (let i = 0; i < m.path.length; i++) {
-    const a = m.path[i]!;
-    const b = m.path[(i + 1) % m.path.length]!;
-    const seg = Math.hypot(b.x - a.x, b.z - a.z);
-    if (d <= seg) {
-      const k = d / seg;
-      m.obj.position.x = a.x + (b.x - a.x) * k;
-      m.obj.position.z = a.z + (b.z - a.z) * k;
-      const ang = Math.atan2(b.x - a.x, b.z - a.z);
-      m.obj.rotation.y = car ? ang - Math.PI / 2 : ang;
-      return;
-    }
-    d -= seg;
   }
 }

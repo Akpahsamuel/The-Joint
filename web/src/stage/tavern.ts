@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sceneModel, type SceneModel, type StageData } from './model';
+import { Figure, lookFor, type Mode } from '../city/figure';
 
 export type { StageData } from './model';
 
@@ -19,8 +20,6 @@ const C = {
   blue: 0x3a86ff,
 };
 
-const SKIN = [0x5b3a29, 0x7a4b31, 0x9a6440, 0x3f2a1f, 0x6d4430];
-const CLOTH = [C.blue, C.red, C.green, 0xffb000, 0xf4f0e6, 0x8a5cf6, 0x1f9d8a];
 
 type Mat = THREE.MeshStandardMaterial;
 const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): Mat =>
@@ -81,9 +80,9 @@ export class TavernStage {
   private bulbs: THREE.Mesh[] = [];
   private glows: THREE.Sprite[] = [];
   private smoke: THREE.Sprite[] = [];
-  private bobbers: { obj: THREE.Object3D; base: number; phase: number; pop?: number }[] = [];
+  private bobbers: { fig: Figure; mode: Mode; scale: number; pop?: number }[] = [];
   private walkers = new THREE.Group();
-  private walkerData: { obj: THREE.Object3D; speed: number; z: number; offset: number }[] = [];
+  private walkerData: { fig: Figure; speed: number; z: number; offset: number }[] = [];
   private introAt = -1;
   private prevCustomers = -1;
   private windows: THREE.Mesh[] = [];
@@ -443,40 +442,30 @@ export class TavernStage {
     this.walkers.clear();
     this.walkerData = [];
     for (let i = 0; i < n; i++) {
-      const g = new THREE.Group();
-      const cloth = CLOTH[(i * 3 + 1) % CLOTH.length]!;
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 3, 8), mat(cloth));
-      body.position.y = 0.85;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(SKIN[(i + 2) % SKIN.length]!));
-      head.position.y = 1.45;
-      const legs = box(0.3, 0.5, 0.18, mat(0x2b2f33), 0, 0.3, 0);
-      g.add(body, head, legs);
+      const fig = new Figure(lookFor(300 + i), { scale: 0.86, outline: true, seed: i });
       const dir = i % 2 === 0 ? 1 : -1;
       const z = dir > 0 ? 3.1 : 3.6;
-      g.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      this.walkers.add(g);
-      this.walkerData.push({ obj: g, speed: dir * (0.8 + (i % 3) * 0.25), z, offset: i * 7.3 });
+      fig.root.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.walkers.add(fig.root);
+      this.walkerData.push({ fig, speed: dir * (0.8 + (i % 3) * 0.25), z, offset: i * 7.3 });
     }
   }
 
   private addPerson(x: number, y: number, z: number, seed: number, seated: boolean, pop = false): void {
-    const g = new THREE.Group();
-    const cloth = CLOTH[seed % CLOTH.length]!;
-    const skin = SKIN[seed % SKIN.length]!;
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, seated ? 0.35 : 0.6, 3, 8), mat(cloth));
-    body.position.y = seated ? 0.45 : 0.75;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), mat(skin));
-    head.position.y = seated ? 0.95 : 1.42;
-    g.add(body, head);
-    if (!seated) {
-      const legs = box(0.32, 0.5, 0.2, mat(0x2b2f33), 0, 0.25, 0);
-      g.add(legs);
+    const fig = new Figure(lookFor(seed + (seated ? 40 : 80)), { scale: 0.86, outline: true, seed });
+    const g = fig.root;
+    if (seated) {
+      // Sit on the chair (seat top at y), turned toward the table and a little toward the street.
+      const side = seed % 2 === 0 ? -1 : 1;
+      g.position.set(x, y - 0.02 - fig.seatHeight(), z);
+      g.rotation.y = side > 0 ? -Math.PI / 2 + 0.45 : Math.PI / 2 - 0.45;
+    } else {
+      g.position.set(x, y, z);
     }
-    g.position.set(x, y, z);
-    g.rotation.y = seated ? (seed % 2 ? -0.6 : 0.6) : 0;
     this.dynamic.add(g);
+    const scale = g.scale.x;
     if (pop && !this.reduced) g.scale.setScalar(0.01);
-    this.bobbers.push({ obj: g, base: y, phase: seed * 0.9, pop: pop && !this.reduced ? this.clock.getElapsedTime() : undefined });
+    this.bobbers.push({ fig, mode: seated ? 'sit' : 'serve', scale, pop: pop && !this.reduced ? this.clock.getElapsedTime() : undefined });
   }
 
   private loop = (): void => {
@@ -486,14 +475,15 @@ export class TavernStage {
     this.walkerData.forEach((w, i) => {
       const span = 30;
       const x = ((((this.reduced ? 0 : t) * w.speed + w.offset) % span) + span) % span - span / 2;
-      w.obj.position.set(x, Math.abs(Math.sin(t * 6 + i)) * (this.reduced ? 0 : 0.05), w.z);
+      w.fig.root.position.set(x, 0, w.z);
+      w.fig.animate(this.reduced ? 0 : t + i, 'walk', Math.abs(w.speed) / 1.1);
     });
     if (!this.reduced) {
       this.bobbers.forEach((b) => {
-        b.obj.position.y = b.base + Math.sin(t * 1.6 + b.phase) * 0.025;
+        b.fig.animate(t, b.mode);
         if (b.pop !== undefined) {
           const k = Math.min(1, (t - b.pop) / 0.6);
-          b.obj.scale.setScalar(Math.max(0.01, 1 - Math.pow(1 - k, 3)));
+          b.fig.root.scale.setScalar(b.scale * Math.max(0.01, 1 - Math.pow(1 - k, 3)));
           if (k >= 1) b.pop = undefined;
         }
       });
@@ -524,9 +514,10 @@ export class TavernStage {
     if (!this.renderer) return;
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      mesh.geometry?.dispose?.();
+      // Figure geometry and materials are shared with the city; leave them alone.
+      if (!mesh.geometry?.userData?.shared) mesh.geometry?.dispose?.();
       const ms = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      (Array.isArray(ms) ? ms : ms ? [ms] : []).forEach((mm) => {
+      (Array.isArray(ms) ? ms : ms ? [ms] : []).filter((mm) => !mm.userData?.shared).forEach((mm) => {
         (mm as Mat).map?.dispose();
         mm.dispose();
       });

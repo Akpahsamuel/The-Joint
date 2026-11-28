@@ -103,7 +103,7 @@ export function cityPlan(businesses: BusinessRef[] = [], me?: string): CityPlan 
       const acc = districtsSeen.get(district) ?? { x: 0, z: 0, n: 0 };
       districtsSeen.set(district, { x: acc.x + cx, z: acc.z + cz, n: acc.n + 1 });
       if (dk === 'centre') {
-        plots.push({ id: id++, kind: 'market', district, x: cx, z: cz, w: BLOCK, d: BLOCK, h: 0, door: { x: cx, z: cz + BLOCK / 2 + 1 }, seed: id });
+        plots.push({ id: id++, kind: 'market', district, x: cx, z: cz, w: BLOCK, d: BLOCK, h: 0, door: { x: cx, z: cz + BLOCK / 2 - 0.5 }, seed: id });
         continue;
       }
       // 2 x 2 plots per block, each faces the nearest road (front = +z or -z edge).
@@ -113,7 +113,8 @@ export function cityPlan(businesses: BusinessRef[] = [], me?: string): CityPlan 
           const x = cx + (qx === 0 ? -1 : 1) * (BLOCK / 4);
           const z = cz + (qz === 0 ? -1 : 1) * (BLOCK / 4);
           const frontSign = qz === 0 ? -1 : 1;
-          const door = { x, z: z + frontSign * (w / 2 + 1.6) };
+          // On the pavement in front of the plot, where townspeople stop too (not out in the traffic lane).
+          const door = { x, z: z + frontSign * (w / 2) };
           const roll = r();
           let kind: PlotKind;
           let h = 0;
@@ -157,7 +158,7 @@ export function cityPlan(businesses: BusinessRef[] = [], me?: string): CityPlan 
   }));
   const market = plots.find((p) => p.kind === 'market')!;
   const mine = plots.find((p) => p.owner && p.owner === me);
-  const spawn = mine ? { ...mine.door } : { x: market.door.x, z: market.door.z + 3 };
+  const spawn = mine ? { ...mine.door } : { x: market.door.x, z: market.door.z };
   return { size, blocks: BLOCKS, block: BLOCK, road: ROAD, roads, plots, districts, spawn };
 }
 
