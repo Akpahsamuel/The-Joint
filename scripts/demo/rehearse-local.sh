@@ -105,6 +105,7 @@ start_gnodev() {
 		-root "$GNOROOT" \
 		-no-web \
 		-no-watch \
+		-empty-blocks \
 		-chain-id "$CHAINID" \
 		-node-rpc-listener "$RPC" \
 		-add-account "${FUNDER_ADDR:-$ADDR_ADMIN}=10000000000ugnot" \

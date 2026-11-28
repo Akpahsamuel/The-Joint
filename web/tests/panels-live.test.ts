@@ -31,9 +31,16 @@ describe('panels on the live chain', () => {
 
   it('a farm can harvest (settle) from its panel, and is told why', () => {
     const html = businessPanel('g1farm', { tavern: farm, town }, '', '');
-    expect(html).toContain('data-action="settle"');
+    expect(html.match(/data-action="settle"/g)).toHaveLength(1);
     expect(html).toContain('Harvest now');
     expect(html).toMatch(/farm board/);
+  });
+
+  it('a joint keeps its one Settle now button', () => {
+    const pub: TavernJson = { ...farm, role: 'pub', name: 'lagoon_bar', inv: [0, 0, 0, 0] };
+    const html = businessPanel('g1farm', { tavern: pub, town }, '', '');
+    expect(html.match(/data-action="settle"/g)).toHaveLength(1);
+    expect(html).not.toContain('Harvest now');
   });
 
   it('boards show business names, mark you, and explain an empty farm board', () => {

@@ -109,10 +109,10 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
     ${open}
     ${run}
     ${farm}
-    <div class="row">
+    ${isFarm ? '' : `<div class="row">
       <button type="button" class="ghost" data-action="settle" ${dis(snapshot)}>${escapeHtml(copy.settleNow)}</button>
       <span class="hint">${escapeHtml(copy.settleHint)}</span>
-    </div>
+    </div>`}
     <p class="fine" id="drip-status">${escapeHtml(dripLine)}</p>
     <p class="fine mono">${escapeHtml(address)}</p>`;
 }

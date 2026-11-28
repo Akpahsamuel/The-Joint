@@ -9,6 +9,22 @@ import { chromium } from 'playwright-core';
 const APP = process.env.APP_URL || 'http://127.0.0.1:4173';
 const HANDLE = process.env.HANDLE || 'e2e_player';
 const PASSWORD = process.env.PASSWORD || 'password1234';
+const RPC_URL = process.env.RPC_URL || '';
+const TOWN_PKG = process.env.TOWN_PKG || '';
+
+/** Read a realm render path straight from the node (for diagnostics in the log). */
+async function chainRender(path) {
+  if (!RPC_URL || !TOWN_PKG) return '(no RPC_URL/TOWN_PKG)';
+  try {
+    const data = '0x' + Buffer.from(`${TOWN_PKG}:${path}`).toString('hex');
+    const res = await fetch(`${RPC_URL}/abci_query?path=%22vm/qrender%22&data=${data}`);
+    const j = await res.json();
+    const b64 = j?.result?.response?.ResponseBase?.Data;
+    return b64 ? Buffer.from(b64, 'base64').toString('utf8').slice(0, 600) : JSON.stringify(j).slice(0, 300);
+  } catch (e) {
+    return 'read failed: ' + String(e).slice(0, 120);
+  }
+}
 const CHROME =
   process.env.CHROME_PATH ||
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -176,6 +192,34 @@ try {
   await page.locator('[data-action="set-crop"][data-crop="1"]').waitFor({ timeout: 60_000 });
   await page.click('[data-action="set-crop"][data-crop="1"]');
   log('set-crop → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+
+  // A farm scores only when it harvests (settles). Let at least one game hour
+  // (60 s locally) grow, press Harvest now, then find the farm on the board.
+  await waitIdle(page);
+  const farmAddr = ((await page.locator('p.fine.mono').first().textContent()) ?? '').trim();
+  log('farm before growing: ' + (await chainRender(`api/tavern/${farmAddr}`)));
+  log('letting the crop grow for two game hours');
+  await page.waitForTimeout(130_000);
+  await page.click('[data-tab="business"]');
+  await page.locator('[data-action="settle"]').waitFor({ timeout: 30_000 });
+  await page.click('[data-action="settle"]');
+  log('harvest → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  await waitIdle(page);
+  log('farm after harvest: ' + (await chainRender(`api/tavern/${farmAddr}`)));
+  log('chain farm board: ' + (await chainRender('api/topfarms')));
+  {
+    const start = Date.now();
+    let farms = '';
+    while (Date.now() - start < 60_000) {
+      await page.click('[data-tab="season"]');
+      await page.waitForTimeout(3000);
+      const tables = page.locator('table.chalk.board');
+      farms = ((await tables.count()) > 1 ? await tables.nth(1).innerText() : '') ?? '';
+      if (/You \(/.test(farms)) break;
+    }
+    log('farm board: ' + farms.replace(/\s+/g, ' ').trim());
+    if (!/You \(/.test(farms)) throw new Error('farm did not reach the farm board after Harvest now');
+  }
 
   console.log('E2E_OK');
 } catch (err) {

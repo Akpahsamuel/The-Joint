@@ -76,6 +76,7 @@ gnodev local \
 	-root "$GNOROOT" \
 	-no-web \
 	-no-watch \
+	-empty-blocks \
 	-chain-id "$CHAINID" \
 	-node-rpc-listener "$RPC" \
 	-add-account "${ADDR_TM}=10000000000000ugnot" \
@@ -192,6 +193,8 @@ done
 
 echo "--- playwright drive ---"
 APP_URL="http://127.0.0.1:${APP_PORT}" \
+RPC_URL="http://${RPC}" \
+TOWN_PKG="$TOWN_PKG" \
 HANDLE="$HANDLE" \
 PASSWORD="$PASSWORD" \
 	node "$WEB/tests/e2e/drive.mjs"
