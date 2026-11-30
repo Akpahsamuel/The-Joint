@@ -1,9 +1,11 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vitest/config';
+import { loadEnv } from 'vite';
 import path from 'node:path';
 
-const RPC = process.env.VITE_RPC_URL ?? 'https://rpc.onyx.testnets.gno.land:443';
-const ACCOUNT = process.env.VITE_ACCOUNT_URL ?? 'http://127.0.0.1:8080';
+// Endpoints come from the shell or from .env files (loadEnv), the same sources the app code sees.
+let RPC = process.env.VITE_RPC_URL ?? 'https://rpc.onyx.testnets.gno.land:443';
+let ACCOUNT = process.env.VITE_ACCOUNT_URL ?? 'http://127.0.0.1:8080';
 
 // One Content-Security-Policy, built from the configured endpoints, used both as the dev-server header and
 // as the <meta> tag in index.html (%JOINT_CSP%). frame-ancestors only works as a real HTTP header, so the
@@ -29,7 +31,11 @@ function csp(includeLocal: boolean, header: boolean): string {
     .join('; ');
 }
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => {
+  const fileEnv = loadEnv(mode, __dirname, 'VITE_');
+  RPC = process.env.VITE_RPC_URL ?? fileEnv.VITE_RPC_URL ?? RPC;
+  ACCOUNT = process.env.VITE_ACCOUNT_URL ?? fileEnv.VITE_ACCOUNT_URL ?? ACCOUNT;
+  return {
   plugins: [
     {
       name: 'joint-csp',
@@ -56,4 +62,5 @@ export default defineConfig(({ command }) => ({
     include: ['tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],
   },
-}));
+};
+});

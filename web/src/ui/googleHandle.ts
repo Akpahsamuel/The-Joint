@@ -11,7 +11,9 @@ export function renderGoogleHandle(
   onDone: () => void,
 ): void {
   root.innerHTML = `
-    <main class="shell narrow">
+    <main class="room landing">
+      <div class="scene" aria-hidden="true"></div>
+      <section class="door"><div class="board">
       <h1 class="brand">${escapeHtml(copy.brand)}</h1>
       <h2>${escapeHtml(copy.chooseHandle)}</h2>
       <p class="honesty">${escapeHtml(copy.honesty)}</p>
@@ -23,6 +25,7 @@ export function renderGoogleHandle(
         <button type="submit">${escapeHtml(copy.continue)}</button>
       </form>
       <p class="status" id="status" aria-live="polite"></p>
+</div></section>
     </main>`;
 
   const handleInput = root.querySelector('input[name="handle"]') as HTMLInputElement;

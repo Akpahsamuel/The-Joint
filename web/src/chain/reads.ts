@@ -40,6 +40,9 @@ export type TavernJson = {
   inv: number[];
   crop?: number;
   plots?: number;
+  storageCap?: number;
+  /** Game hour of the last harvest or settle; growth since then is capped at 24 hours. */
+  lastHour?: number;
   hasNeon?: boolean;
   dormant?: boolean;
   hasBarmaid?: boolean;

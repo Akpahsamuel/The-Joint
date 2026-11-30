@@ -51,7 +51,7 @@ async function waitStatus(page, re, timeout = 120_000) {
 async function waitIdle(page, timeout = 60_000) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
-    const pending = /Waiting for the chain/i.test(await statusText(page));
+    const pending = /Working on it/i.test(await statusText(page));
     const btn = page.locator('button[data-action]').first();
     const disabled = await btn.isDisabled().catch(() => true);
     if (!pending && !disabled) return;
@@ -95,26 +95,26 @@ try {
   }
 
   await page.click('[data-action="create-pub"]');
-  log('create-pub → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i)));
+  log('create-pub → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i)));
 
   await page.click('[data-action="hire"]');
-  log('hire → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i)));
+  log('hire → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i)));
 
   await page.click('[data-action="set-price"]');
-  log('set-price → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i)));
+  log('set-price → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i)));
 
   await page.click('[data-action="settle"]');
-  log('settle → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('settle → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
 
   await page.click('[data-tab="market"]');
   await page.locator('input[name="buy-qty"]').waitFor({ timeout: 30_000 });
   await page.fill('input[name="buy-qty"]', '1');
   await page.click('[data-action="buy-good"][data-good="1"]');
-  log('buy-good → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('buy-good → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
 
   await page.click('[data-tab="shop"]');
   await page.click('[data-action="buy-item"][data-item="pack"]');
-  log('buy-pack → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('buy-pack → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
   await page.locator('#minted-villager').waitFor({ timeout: 60_000 });
   const minted = (await page.locator('#minted-villager').textContent()) ?? '';
   const villagerId = /Minted villager\s+(\S+)/.exec(minted)?.[1];
@@ -125,23 +125,23 @@ try {
   await page.locator('input[name="villager-id"]').waitFor({ timeout: 30_000 });
   await page.fill('input[name="villager-id"]', villagerId);
   await page.click('[data-action="assign-villager"]');
-  log('assign → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('assign → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
   await waitIdle(page);
 
   await page.locator('input[name="villager-id"]').waitFor({ state: 'visible', timeout: 30_000 });
   await page.fill('input[name="villager-id"]', villagerId);
   await page.click('[data-action="buy-round"]');
-  log('buy-round → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('buy-round → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
   await waitIdle(page);
 
   await page.locator('input[name="villager-id"]').waitFor({ state: 'visible', timeout: 30_000 });
   await page.fill('input[name="villager-id"]', villagerId);
   await page.click('[data-action="day-off"]');
-  log('day-off → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('day-off → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
 
   await page.click('[data-tab="shop"]');
   await page.click('[data-action="buy-item"][data-item="neon"]');
-  log('buy-neon → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('buy-neon → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('[data-tab="business"]').waitFor({ timeout: 60_000 });
@@ -188,10 +188,10 @@ try {
     if (!/arrived|funded/i.test(drip)) throw new Error('farm drip did not arrive: ' + drip);
   }
   await page.click('[data-action="create-farm"]');
-  log('create-farm → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('create-farm → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
   await page.locator('[data-action="set-crop"][data-crop="1"]').waitFor({ timeout: 60_000 });
   await page.click('[data-action="set-crop"][data-crop="1"]');
-  log('set-crop → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('set-crop → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
 
   // A farm scores only when it harvests (settles). Let at least one game hour
   // (60 s locally) grow, press Harvest now, then find the farm on the board.
@@ -203,7 +203,7 @@ try {
   await page.click('[data-tab="business"]');
   await page.locator('[data-action="settle"]').waitFor({ timeout: 30_000 });
   await page.click('[data-action="settle"]');
-  log('harvest → ' + (await waitStatus(page, /Done on chain|town:|That action|Confirmed/i, 180_000)));
+  log('harvest → ' + (await waitStatus(page, /Done\.|town:|That action|Confirmed/i, 180_000)));
   await waitIdle(page);
   log('farm after harvest: ' + (await chainRender(`api/tavern/${farmAddr}`)));
   log('chain farm board: ' + (await chainRender('api/topfarms')));

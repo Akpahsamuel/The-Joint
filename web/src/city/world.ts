@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { blocked, cityPlan, nearestDoor, type BusinessRef, type CityPlan, type Plot } from './layout';
+import { blocked, cityPlan, farmBarn, farmFences, farmSilo, hotelName, houseTree, marketStalls, nearestDoor, parkTrees, shopName, type BusinessRef, type CityPlan, type Plot } from './layout';
 import type { TownJson } from '../chain/reads';
 import { isNight, isDusk } from '../stage/model';
 import { Figure, PLAYER_LOOK, lookFor } from './figure';
-import { BOX, STOP, WALK, TownSim, axisOf, gridOf, lightGroup, lightState, signalized, type Axis, type Light } from './traffic';
+import { BOX, CAR_LEN, CAR_WIDTH, STOP, WALK, TownSim, axisOf, gridOf, lightGroup, lightState, signalized, type Axis, type Light } from './traffic';
 
 /**
  * The city in 3D: roads, neighbourhoods, the market square, real joints and farms from the chain,
@@ -158,6 +158,11 @@ export class CityStage {
   private pos = new THREE.Vector3();
   private target: THREE.Vector3 | null = null;
   private keys = new Set<string>();
+  private inputOn = true;
+  private yaw = 0;
+  private yawTarget = 0;
+  private turning = 0;
+  private pitch = 1;
   private near: Plot | null = null;
   private plan: CityPlan;
   private town: TownJson | null = null;
@@ -381,21 +386,77 @@ export class CityStage {
     const bw = p.w - 2;
     switch (p.kind) {
       case 'house': {
-        w.add(box(bw * 0.7, p.h, bw * 0.6, mat(wall), p.x, p.h / 2, p.z));
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(bw * 0.55, 2.2, 4), mat(roof));
-        cone.rotation.y = Math.PI / 4;
-        cone.position.set(p.x, p.h + 1.1, p.z);
-        w.add(cone);
-        w.add(box(1.1, 2, 0.1, mat(0x4a3424), p.x, 1, p.z + front * bw * 0.3));
-        this.addWindows(p.x, p.h, p.z + front * (bw * 0.3 + 0.05), bw * 0.6, front);
-        this.addTree(p.x - bw * 0.4, p.z + front * bw * 0.35, r(1));
+        // Five different designs, picked from the plot's seed, each with its own colours, door and garden.
+        const v = p.seed % 5;
+        const doorColor = [0x4a3424, 0x2e5d8a, 0x8a2f2f, 0x2f6b3a, 0xe8c36b][(p.seed >> 3) % 5]!;
+        const trim = [0xf4f0e6, 0x2b3138, 0xd8c9a6][(p.seed >> 5) % 3]!;
+        let bodyW = bw * 0.7;
+        let bodyD = bw * 0.6;
+        let top = p.h;
+        if (v === 0) {
+          // Cottage with a hipped roof.
+          w.add(box(bodyW, p.h, bodyD, mat(wall), p.x, p.h / 2, p.z));
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(bw * 0.55, 2.2, 4), mat(roof));
+          cone.rotation.y = Math.PI / 4;
+          cone.position.set(p.x, p.h + 1.1, p.z);
+          w.add(cone);
+        } else if (v === 1) {
+          // Gable house: the pointed end faces the street.
+          bodyW = bw * 0.62;
+          w.add(box(bodyW, p.h, bodyD, mat(wall), p.x, p.h / 2, p.z));
+          this.gableRoof(p.x, p.h, p.z, bodyW + 0.5, bodyD + 0.6, 1.9, roof);
+          w.add(box(bodyW + 0.5, 0.12, 0.12, mat(trim), p.x, p.h + 0.02, p.z + front * (bodyD / 2 + 0.3)));
+        } else if (v === 2) {
+          // Two storeys with a flat roof, a balcony and a low wall.
+          top = p.h + 2.4;
+          bodyD = bw * 0.55;
+          w.add(box(bodyW, top, bodyD, mat(wall), p.x, top / 2, p.z));
+          w.add(box(bodyW + 0.4, 0.3, bodyD + 0.4, mat(roof), p.x, top + 0.15, p.z));
+          w.add(box(bodyW + 0.4, 0.5, 0.15, mat(trim), p.x, top + 0.5, p.z + front * (bodyD / 2 + 0.2)));
+          w.add(box(bodyW * 0.8, 0.12, 1.1, mat(trim), p.x, p.h + 0.9, p.z + front * (bodyD / 2 + 0.55)));
+          w.add(box(bodyW * 0.8, 0.5, 0.08, mat(0x2b3138), p.x, p.h + 1.2, p.z + front * (bodyD / 2 + 1.05)));
+        } else if (v === 3) {
+          // L-shape: the main house and a lower wing, each with its own roof.
+          w.add(box(bodyW, p.h, bodyD, mat(wall), p.x, p.h / 2, p.z));
+          this.gableRoof(p.x, p.h, p.z, bodyW + 0.4, bodyD + 0.4, 1.6, roof);
+          const wx = p.x + bodyW / 2 + 0.8;
+          w.add(box(1.6, p.h - 1, bodyD * 0.9, mat(wall), wx, (p.h - 1) / 2, p.z - front * 0.5));
+          this.gableRoof(wx, p.h - 1, p.z - front * 0.5, 2.0, bodyD * 0.9 + 0.4, 1.2, roof);
+        } else {
+          // Long bungalow with a porch on posts and a chimney.
+          bodyW = bw * 0.8;
+          bodyD = bw * 0.5;
+          const bh = Math.max(2.8, p.h - 0.7);
+          w.add(box(bodyW, bh, bodyD, mat(wall), p.x, bh / 2, p.z));
+          this.gableRoof(p.x, bh, p.z, bodyW + 0.6, bodyD + 0.8, 1.3, roof, true);
+          const pz = p.z + front * (bodyD / 2 + 0.9);
+          w.add(box(3.0, 0.12, 1.8, mat(trim), p.x, 2.55, pz));
+          for (const ox of [-1.4, 1.4]) w.add(box(0.14, 2.5, 0.14, mat(trim), p.x + ox, 1.25, pz + front * 0.7));
+          top = bh;
+        }
+        if (p.seed % 2 === 0) w.add(box(0.7, 2.2, 0.7, mat(0x8a5a4a), p.x - bodyW * 0.32, top + 1.4, p.z - front * 0.5)); // chimney
+        const dz = p.z + front * (bodyD / 2 + 0.03);
+        w.add(box(1.1, 2, 0.1, mat(p.home ? 0x2e8b57 : doorColor), p.x, 1, dz));
+        w.add(box(1.5, 0.12, 0.14, mat(trim), p.x, 2.12, dz));
+        this.addWindows(p.x, top, dz + front * 0.02, bodyW * 0.95, front);
+        // A little front garden: a mailbox and, on some plots, a low hedge or fence.
+        w.add(box(0.12, 0.8, 0.12, mat(0x5a3d26), p.x - 1.6, 0.4, p.z + front * (bw * 0.5 - 0.2)));
+        w.add(box(0.4, 0.28, 0.3, mat([COL.red, COL.blue, COL.green][p.seed % 3]!), p.x - 1.6, 0.9, p.z + front * (bw * 0.5 - 0.2)));
+        if (p.seed % 3 === 0) w.add(box(bodyW + 1.2, 0.5, 0.35, mat(0x3f7d2f), p.x, 0.25, p.z + front * (bw * 0.5 - 0.5)));
+        const ht = houseTree(p);
+        this.addTree(ht.x, ht.z, ht.k);
+        if (p.home) {
+          // Yours: a porch light and a sign.
+          w.add(box(0.3, 0.3, 0.3, mat(0xffd27a, 0xffb000, 1.4), p.x + 0.9, 2.5, dz + front * 0.2));
+          this.addSign('Your home', p.x, top + 0.2, p.z + front * (bodyD / 2 + 1.0), front, 3.6, '#2E8B57', '#F4F0E6');
+        }
         break;
       }
       case 'hotel': {
         w.add(box(bw, p.h, bw * 0.8, mat(wall), p.x, p.h / 2, p.z));
         this.addWindows(p.x, p.h, p.z + front * (bw * 0.4 + 0.05), bw * 0.9, front, true);
         w.add(box(bw + 0.4, 0.3, bw * 0.8 + 0.4, mat(roof), p.x, p.h + 0.15, p.z));
-        this.addSign(`Hotel ${['Kora', 'Lagoon', 'Palm', 'Sunset', 'Eko', 'Harmattan'][p.seed % 6]}`, p.x, p.h - 0.8, p.z + front * (bw * 0.4 + 0.3), front, bw * 0.8, '#14212E', '#FFB000');
+        this.addSign(hotelName(p.seed), p.x, p.h - 0.8, p.z + front * (bw * 0.4 + 0.3), front, bw * 0.8, '#14212E', '#FFB000');
         break;
       }
       case 'shop': {
@@ -403,16 +464,13 @@ export class CityStage {
         const awn = box(bw, 0.15, 1.6, mat([COL.red, COL.blue, COL.green, 0xffb000][p.seed % 4]!), p.x, 2.6, p.z + front * (bw * 0.35 + 0.8));
         awn.rotation.x = front * 0.25;
         w.add(awn);
-        this.addSign(['Mama Put', 'Phone & Credit', 'Barber', 'Provisions', 'Tailor', 'Pharmacy', 'Bukka'][p.seed % 7]!, p.x, p.h - 0.55, p.z + front * (bw * 0.35 + 0.08), front, bw * 0.8, '#F4F0E6', '#14212E');
+        this.addSign(shopName(p.seed), p.x, p.h - 0.55, p.z + front * (bw * 0.35 + 0.08), front, bw * 0.8, '#F4F0E6', '#14212E');
         break;
       }
       case 'park': {
         w.add(box(p.w, 0.08, p.d, mat(0x4f7a3a), p.x, 0.04, p.z));
         // Trees around the edge; the middle is kept clear for the benches and a path.
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2 + r(i);
-          this.addTree(p.x + Math.cos(a) * 3.8, p.z + Math.sin(a) * 3.8, r(i + 20));
-        }
+        for (const t of parkTrees(p)) this.addTree(t.x, t.z, t.k);
         w.add(box(1.2, 0.04, p.d / 2, mat(0xb9a27c), p.x, 0.09, p.z + front * (p.d / 4)));
         break;
       }
@@ -422,11 +480,79 @@ export class CityStage {
         break;
       }
       case 'farm': {
-        const crop = p.owner ? (r(3) > 0.5 ? 0xc9a43a : 0x6a9a3a) : 0x7f8a45;
-        w.add(box(p.w, 0.1, p.d, mat(0x5a4632), p.x, 0.05, p.z));
-        for (let i = 0; i < 7; i++) w.add(box(p.w - 1.5, 0.35, 0.6, mat(crop), p.x, 0.25, p.z - p.d / 2 + 1.2 + i * ((p.d - 2.4) / 6)));
-        w.add(box(3, 2.6, 2.4, mat(0x9a3b2f), p.x + p.w / 2 - 2.2, 1.3, p.z + front * (p.d / 2 - 1.8)));
-        if (p.name) this.addSign(`${p.name} farm`, p.x, 3.2, p.z + front * (p.d / 2 - 0.4), front, 6, '#2E8B57', '#F4F0E6');
+        const owned = !!p.owner;
+        const gold = owned ? r(3) > 0.5 : false;
+        const cropColor = gold ? 0xd9b84a : owned ? 0x4f9a3a : 0x8a9a55;
+        const plantH = owned ? 0.75 : 0.35;
+        // Grass all over, a tilled field at the back, a dirt path from the door.
+        w.add(box(p.w, 0.06, p.d, mat(0x5f8a3c), p.x, 0.03, p.z));
+        w.add(box(p.w - 1.6, 0.1, 5.0, mat(0x4a3424), p.x, 0.07, p.z - front * 2.4));
+        w.add(box(1.2, 0.08, p.d / 2 + 0.4, mat(0xb9a27c), p.x, 0.07, p.z + front * (p.d / 4 - 0.4)));
+        // Crop rows: a ridge of soil with a plant every 0.55 along it.
+        const ridges: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+        const plants: { x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number }[] = [];
+        for (let i = 0; i < 5; i++) {
+          const rz = p.z - front * (4.4 - i * 1.0);
+          ridges.push({ x: p.x, y: 0.2, z: rz, sx: p.w - 2.2, sy: 0.2, sz: 0.5 });
+          for (let n = 0; n < 14; n++) {
+            const px = p.x - (p.w - 3) / 2 + n * ((p.w - 3) / 13);
+            const k = r(n + i * 14 + 5);
+            plants.push({ x: px, y: 0.3 + (plantH * (0.7 + k * 0.5)) / 2, z: rz, sx: gold ? 0.18 : 0.3, sy: plantH * (0.7 + k * 0.5), sz: gold ? 0.18 : 0.3, ry: k * 3 });
+          }
+        }
+        w.add(instanced(geoBox, mat(0x3a2818), ridges));
+        w.add(instanced(geoBox, mat(cropColor), plants));
+        if (gold) {
+          // Grain heads on top of the stalks.
+          w.add(instanced(geoBox, mat(0xf0d36a), plants.map((q) => ({ ...q, y: q.y + q.sy / 2 + 0.05, sy: 0.18, sx: 0.26, sz: 0.26 }))));
+        }
+        // Barn with a pitched roof and a white door, and a grain silo.
+        const barn = farmBarn(p);
+        w.add(box(3, 2.4, 2.4, mat(0x9a3b2f), barn.x, 1.2, barn.z));
+        const sh = new THREE.Shape();
+        sh.moveTo(-1.75, 0);
+        sh.lineTo(1.75, 0);
+        sh.lineTo(0, 1.5);
+        sh.closePath();
+        const roofGeo = new THREE.ExtrudeGeometry(sh, { depth: 2.7, bevelEnabled: false });
+        roofGeo.translate(0, 0, -1.35);
+        const roofMesh = new THREE.Mesh(roofGeo, mat(0x5a3d26));
+        roofMesh.position.set(barn.x, 2.4, barn.z);
+        w.add(roofMesh);
+        w.add(box(1.0, 1.6, 0.1, mat(0xf4f0e6), barn.x, 0.8, barn.z + front * 1.22));
+        w.add(box(1.1, 0.12, 0.12, mat(0x9a3b2f), barn.x, 0.8, barn.z + front * 1.27));
+        const silo = farmSilo(p);
+        w.add(new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.8, 14), mat(0xcfd4d8)).translateX(silo.x).translateY(1.9).translateZ(silo.z));
+        w.add(new THREE.Mesh(new THREE.SphereGeometry(0.92, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x8a949c)).translateX(silo.x).translateY(3.8).translateZ(silo.z));
+        // Hay bales, a scarecrow and a fence round the back and sides.
+        for (let i = 0; i < 2; i++) {
+          const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.9, 12), mat(0xd8b45a));
+          bale.rotation.z = Math.PI / 2;
+          bale.position.set(p.x - 1.6 - i * 1.0, 0.45, p.z + front * 3.7);
+          w.add(bale);
+        }
+        w.add(box(0.1, 1.5, 0.1, mat(0x5a3d26), p.x + 1.8, 0.8, p.z - front * 1.4));
+        w.add(box(1.0, 0.1, 0.1, mat(0x5a3d26), p.x + 1.8, 1.25, p.z - front * 1.4));
+        w.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), mat(0xe8c98a)).translateX(p.x + 1.8).translateY(1.7).translateZ(p.z - front * 1.4));
+        w.add(box(0.5, 0.1, 0.5, mat(0x6b4426), p.x + 1.8, 1.92, p.z - front * 1.4));
+        const posts: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+        const rails: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+        for (const f of farmFences(p)) {
+          rails.push({ x: f.x, y: 0.7, z: f.z, sx: f.hx * 2, sy: 0.1, sz: f.hz * 2 });
+          const alongX = f.hx > f.hz;
+          const n = Math.round((alongX ? f.hx : f.hz) * 2 / 1.4);
+          for (let k = 0; k <= n; k++) {
+            const t = -1 + (2 * k) / n;
+            posts.push({ x: alongX ? f.x + t * f.hx : f.x, y: 0.5, z: alongX ? f.z : f.z + t * f.hz, sx: 0.16, sy: 1.0, sz: 0.16 });
+          }
+        }
+        w.add(instanced(geoBox, mat(0x8a5a33), posts));
+        w.add(instanced(geoBox, mat(0xb98b52), rails));
+        if (p.name) {
+          this.addSign(`${p.name} farm`, p.x, 3.2, p.z + front * (p.d / 2 - 0.4), front, 6, '#2E8B57', '#F4F0E6');
+          w.add(box(0.15, 3.2, 0.15, mat(0x5a3d26), p.x - 3.0, 1.6, p.z + front * (p.d / 2 - 0.5)));
+          w.add(box(0.15, 3.2, 0.15, mat(0x5a3d26), p.x + 3.0, 1.6, p.z + front * (p.d / 2 - 0.5)));
+        }
         break;
       }
       case 'joint': {
@@ -459,17 +585,15 @@ export class CityStage {
       case 'market': {
         w.add(box(p.w, 0.1, p.d, mat(0x8a7d68), p.x, 0.05, p.z));
         const tarp = [COL.red, COL.blue, 0xffb000, COL.green];
-        for (let i = 0; i < 4; i++) {
-          for (let j = 0; j < 3; j++) {
-            const sx = p.x - 6 + i * 4;
-            const sz = p.z - 5 + j * 5;
-            w.add(box(2.6, 1, 1.4, mat(0x6b3f24), sx, 0.5, sz));
-            const t = box(3.2, 0.12, 2.2, mat(tarp[(i + j) % 4]!), sx, 2.4, sz);
-            t.rotation.z = 0.12;
-            w.add(t);
-            for (const ox of [-1.4, 1.4]) w.add(box(0.1, 2.4, 0.1, mat(0x444444), sx + ox, 1.2, sz));
-          }
-        }
+        marketStalls(p).forEach(({ x: sx, z: sz }, n) => {
+          const i = Math.floor(n / 3);
+          const j = n % 3;
+          w.add(box(2.6, 1, 1.4, mat(0x6b3f24), sx, 0.5, sz));
+          const t = box(3.2, 0.12, 2.2, mat(tarp[(i + j) % 4]!), sx, 2.4, sz);
+          t.rotation.z = 0.12;
+          w.add(t);
+          for (const ox of [-1.4, 1.4]) w.add(box(0.1, 2.4, 0.1, mat(0x444444), sx + ox, 1.2, sz));
+        });
         // Town Farm depot and the price board.
         w.add(box(6, 4, 4, mat(0x9fb8a3), p.x + 7, 2, p.z + 7));
         this.addSign('Town Farm', p.x + 7, 4.6, p.z + 9.1, 1, 5.6, '#2E8B57', '#F4F0E6');
@@ -492,6 +616,20 @@ export class CityStage {
     plane.position.set(x, tall ? h / 2 + 0.4 : h * 0.62, z + front * 0.02);
     if (front < 0) plane.rotation.y = Math.PI;
     this.world.add(plane);
+  }
+
+  /** A pitched roof whose ridge runs front to back, sitting on a wall top at height y. */
+  private gableRoof(x: number, y: number, z: number, width: number, depth: number, rise: number, color: number, _long = false): void {
+    const sh = new THREE.Shape();
+    sh.moveTo(-width / 2, 0);
+    sh.lineTo(width / 2, 0);
+    sh.lineTo(0, rise);
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false });
+    g.translate(0, 0, -depth / 2);
+    const m = new THREE.Mesh(g, mat(color));
+    m.position.set(x, y, z);
+    this.world.add(m);
   }
 
   private addTree(x: number, z: number, k: number): void {
@@ -675,7 +813,7 @@ export class CityStage {
     };
     this.on(window, 'keydown', (e) => {
       const k = (e as KeyboardEvent).key.toLowerCase();
-      if (typing()) return;
+      if (typing() || !this.inputOn) return;
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         this.keys.add(k);
         this.target = null;
@@ -690,16 +828,85 @@ export class CityStage {
       we.preventDefault();
       this.zoom = Math.min(2.2, Math.max(0.35, this.zoom * (we.deltaY > 0 ? 1.1 : 0.9)));
     });
+    // Drag to look round: sideways spins the whole town, up and down tilts it. A short click still walks.
+    let down: { x: number; y: number; id: number } | null = null;
+    let dragged = false;
     this.on(this.host, 'pointerdown', (e) => {
-      if (!this.opts.walk || !this.renderer) return;
+      if (!this.renderer || !this.inputOn) return;
       const pe = e as PointerEvent;
+      down = { x: pe.clientX, y: pe.clientY, id: pe.pointerId };
+      dragged = pe.button !== 0; // right and middle buttons only ever look round
+      this.host.focus();
+      try {
+        this.host.setPointerCapture(pe.pointerId);
+      } catch {
+        /* not every environment supports capture */
+      }
+    });
+    this.on(this.host, 'pointermove', (e) => {
+      const pe = e as PointerEvent;
+      if (!down || pe.pointerId !== down.id) return;
+      const dx = pe.clientX - down.x;
+      const dy = pe.clientY - down.y;
+      if (!dragged && Math.hypot(dx, dy) < 6) return;
+      dragged = true;
+      this.yawTarget -= dx * 0.008;
+      this.pitch = Math.min(1.7, Math.max(0.4, this.pitch + dy * 0.004));
+      down.x = pe.clientX;
+      down.y = pe.clientY;
+    });
+    const release = (e: Event) => {
+      const pe = e as PointerEvent;
+      if (!down || pe.pointerId !== down.id) return;
+      const wasClick = !dragged && pe.type === 'pointerup';
+      down = null;
+      if (!wasClick || !this.opts.walk || !this.renderer) return;
       const rect = this.renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(((pe.clientX - rect.left) / rect.width) * 2 - 1, -((pe.clientY - rect.top) / rect.height) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.camera);
       const hit = this.raycaster.intersectObject(this.ground)[0];
       if (hit) this.target = new THREE.Vector3(hit.point.x, 0, hit.point.z);
-      this.host.focus();
-    });
+    };
+    this.on(this.host, 'pointerup', release);
+    this.on(this.host, 'pointercancel', release);
+    this.on(this.host, 'contextmenu', (e) => e.preventDefault());
+  }
+
+  /** Put the player at the door of their own business. False when they do not have one on the map. */
+  goToMine(): boolean {
+    const mine = this.plan.plots.find((p) => p.owner && p.owner === this.opts.me);
+    if (!mine || !this.opts.walk) return false;
+    this.pos.set(mine.door.x, 0, mine.door.z);
+    this.target = null;
+    return true;
+  }
+
+  /** Keep turning the view while a key or button is held: -1 left, 1 right, 0 stop. A full circle takes about three seconds. */
+  setTurning(dir: -1 | 0 | 1): void {
+    this.turning = dir;
+  }
+
+  /** Turn the camera a quarter-eighth of a circle (45 degrees) so you can see round buildings. */
+  rotate(dir: -1 | 1): void {
+    this.yawTarget += (dir * Math.PI) / 4;
+  }
+
+  /** Put the player at the door of their own home. False when the town has no home plot for them. */
+  goToHome(): boolean {
+    const home = this.plan.plots.find((p) => p.home);
+    if (!home || !this.opts.walk) return false;
+    this.pos.set(home.door.x, 0, home.door.z);
+    this.target = null;
+    return true;
+  }
+
+  /** Turn walking and the E key off while the player is inside a building, so only one character moves. */
+  setInputEnabled(on: boolean): void {
+    this.inputOn = on;
+    if (!on) {
+      this.keys.clear();
+      this.target = null;
+    }
   }
 
   enterNearest(): void {
@@ -760,6 +967,26 @@ export class CityStage {
     }
   }
 
+  /**
+   * True when stepping to (x, z) would put the player into a car. A car that has already driven onto the
+   * player never traps them: only a move from clear ground into a car is refused.
+   */
+  private hitsCar(x: number, z: number): boolean {
+    const cars = this.sim?.cars;
+    if (!cars) return false;
+    const inside = (c: { x: number; z: number; hx: number; hz: number }, px: number, pz: number): boolean => {
+      const dx = px - c.x;
+      const dz = pz - c.z;
+      const along = dx * c.hx + dz * c.hz;
+      const side = -dx * c.hz + dz * c.hx;
+      return Math.abs(along) < CAR_LEN / 2 + 0.35 && Math.abs(side) < CAR_WIDTH / 2 + 0.35;
+    };
+    for (const c of cars) {
+      if (inside(c, x, z) && !inside(c, this.pos.x, this.pos.z)) return true;
+    }
+    return false;
+  }
+
   /** Move the cars and people, then copy their state to the 3D objects. */
   private stepStreet(dt: number, t: number): void {
     const sim = this.sim;
@@ -804,6 +1031,12 @@ export class CityStage {
       if (k.has('s') || k.has('arrowdown')) dir.z += 1;
       if (k.has('a') || k.has('arrowleft')) dir.x -= 1;
       if (k.has('d') || k.has('arrowright')) dir.x += 1;
+      if (dir.lengthSq() > 0) {
+        // Keys are relative to the screen, so they follow the camera as it turns.
+        const c = Math.cos(this.yaw);
+        const sn = Math.sin(this.yaw);
+        dir.set(dir.x * c + dir.z * sn, 0, -dir.x * sn + dir.z * c);
+      }
       if (dir.lengthSq() === 0 && this.target) {
         dir.set(this.target.x - this.pos.x, 0, this.target.z - this.pos.z);
         if (dir.length() < 0.4) {
@@ -816,14 +1049,16 @@ export class CityStage {
         const half = this.plan.size / 2 + 20;
         const nx = Math.max(-half, Math.min(half, this.pos.x + dir.x));
         const nz = Math.max(-half, Math.min(half, this.pos.z + dir.z));
-        if (!blocked(this.plan, nx, this.pos.z)) this.pos.x = nx;
-        if (!blocked(this.plan, this.pos.x, nz)) this.pos.z = nz;
+        if (!blocked(this.plan, nx, this.pos.z) && !this.hitsCar(nx, this.pos.z)) this.pos.x = nx;
+        if (!blocked(this.plan, this.pos.x, nz) && !this.hitsCar(this.pos.x, nz)) this.pos.z = nz;
         this.player.rotation.y = Math.atan2(dir.x, dir.z);
         this.moving = true;
       } else {
         this.moving = false;
       }
-      this.playerFig?.animate(t * motion, this.moving ? 'walk' : 'idle', 1.7);
+      // Standing still: fidget, and give a friendly wave for 2 seconds in every 10.
+      const waving = !this.moving && !this.reduced && t % 10 > 8;
+      this.playerFig?.animate(t * motion, this.moving ? 'walk' : waving ? 'wave' : 'idle', 1.7);
       if (this.pin) {
         // Keep the "You" pin a steady size on screen as the camera zooms.
         const k = Math.min(1.6, Math.max(0.45, this.zoom * 1.3));
@@ -840,7 +1075,11 @@ export class CityStage {
         this.opts.onNear?.(near);
       }
       const z = this.zoom;
-      const want = new THREE.Vector3(this.pos.x + 9 * z, 34 * z, this.pos.z + 24 * z);
+      this.yawTarget += this.turning * 2.2 * dt;
+      this.yaw += (this.yawTarget - this.yaw) * Math.min(1, dt * 9);
+      const oc = Math.cos(this.yaw);
+      const os = Math.sin(this.yaw);
+      const want = new THREE.Vector3(this.pos.x + (9 * oc + 24 * os) * z, 34 * z * this.pitch, this.pos.z + (-9 * os + 24 * oc) * z);
       this.camera.position.lerp(want, 1 - Math.pow(0.001, dt));
       this.camera.lookAt(this.pos.x, 1.5, this.pos.z);
       this.updateOcclusion();

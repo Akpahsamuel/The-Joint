@@ -14,7 +14,7 @@ describe('panels on the live chain', () => {
 
   it('does not say the spot is empty before the business is read', () => {
     const html = businessPanel('g1me', {}, '', '');
-    expect(html).toContain('Reading your business');
+    expect(html).toContain('Loading your business');
     expect(html).not.toContain('spot on the street is empty');
   });
 

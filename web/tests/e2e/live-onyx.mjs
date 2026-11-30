@@ -2,6 +2,7 @@
 /**
  * Drive the live Onyx web app. Does not start servers.
  * Env: APP_URL (required), HANDLE, FARM_HANDLE, PASSWORD, EMAIL, SHOT_DIR, CHROME_PATH
+ * LIVE_RESUME=1 logs in as those handles and walks the city. It does not sign up or buy.
  * Handles and the password are never hard-coded. Screenshots go to SHOT_DIR.
  * Avoids page.evaluate (the app CSP blocks unsafe-eval).
  */
@@ -12,17 +13,16 @@ import path from 'node:path';
 const APP = process.env.APP_URL;
 const HANDLE = process.env.HANDLE;
 const FARM = process.env.FARM_HANDLE;
-const PASSWORD =
-  process.env.PASSWORD ||
-  Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2, 8);
+const RESUME = process.env.LIVE_RESUME === '1';
+const PASSWORD = process.env.PASSWORD || (RESUME ? '' : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2, 8));
 const EMAIL = process.env.EMAIL || '';
 const SHOT = process.env.SHOT_DIR || path.join(process.cwd(), 'live-shots');
 const CHROME =
   process.env.CHROME_PATH ||
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-if (!APP || !HANDLE || !FARM) {
-  console.error('Need APP_URL, HANDLE, FARM_HANDLE');
+if (!APP || !HANDLE || !FARM || (RESUME && !PASSWORD)) {
+  console.error(RESUME ? 'Need APP_URL, HANDLE, FARM_HANDLE, PASSWORD' : 'Need APP_URL, HANDLE, FARM_HANDLE');
   process.exit(2);
 }
 fs.mkdirSync(SHOT, { recursive: true });
@@ -77,6 +77,145 @@ function noteGas(label, raw) {
   log(`gas ${label} used=${gas || '?'} height=${height || '?'}`);
 }
 
+async function loginAs(page, handle) {
+  await page.click('#btn-login');
+  await page.locator('input[name="id"]').waitFor({ state: 'visible', timeout: 30_000 });
+  await page.fill('input[name="id"]', handle);
+  await page.fill('input[name="password"]', PASSWORD);
+  const loginSubmit = page.getByRole('button', { name: 'Log in' });
+  await loginSubmit.waitFor({ state: 'visible', timeout: 30_000 });
+  await page.waitForTimeout(300);
+  await loginSubmit.click({ force: true, timeout: 30_000 });
+  await page.locator('[data-tab="business"]').waitFor({ timeout: 90_000 });
+  log('logged in as ' + handle);
+}
+
+async function panelText(page) {
+  return ((await page.locator('#panel').innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').slice(0, 500);
+}
+
+async function doorText(page) {
+  return ((await page.locator('#door-text').textContent().catch(() => '')) ?? '').trim();
+}
+
+/** Click a ground point on the open town map. Canvas is 900px; the city is 210 units. */
+async function clickMap(page, x, z) {
+  const canvas = 900;
+  const scale = canvas / 220;
+  const px = canvas / 2 + x * scale;
+  const py = canvas / 2 + z * scale;
+  const box = await page.locator('#bigmap-canvas').boundingBox();
+  if (!box) throw new Error('map canvas has no box');
+  await page.locator('#bigmap-canvas').click({
+    position: { x: (px / canvas) * box.width, y: (py / canvas) * box.height },
+  });
+}
+
+async function resume(page) {
+  await page.route('**/signup', (route) => route.abort());
+  await page.route('**/signup/**', (route) => route.abort());
+  await page.goto(APP, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await loginAs(page, HANDLE);
+  await page.locator('#stage canvas').waitFor({ timeout: 45_000 });
+  await page.locator('#stage').click();
+  await page.keyboard.down('s');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('s');
+  await page.keyboard.down('w');
+  await page.waitForTimeout(450);
+  await page.keyboard.up('w');
+  const startDoor = Date.now();
+  let door = '';
+  while (Date.now() - startDoor < 20_000) {
+    door = await doorText(page);
+    if (/lagoon_bar/i.test(door)) break;
+    await page.waitForTimeout(300);
+  }
+  log('own door: ' + door);
+  await shot(page, 'h-joint-street.png');
+  await page.keyboard.press('KeyE');
+  await page.locator('#inside').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.waitForTimeout(1200);
+  log('interior open');
+  await shot(page, 'h-interior.png');
+  await page.click('#btn-leave');
+  await page.locator('#inside').waitFor({ state: 'hidden', timeout: 10_000 });
+
+  await page.click('#btn-map');
+  await page.locator('#bigmap-canvas').waitFor({ timeout: 15_000 });
+  await page.waitForTimeout(600);
+  await shot(page, 'h-map.png');
+  await page.click('#btn-map-close');
+  // Straight to the farm door cuts through houses. These points stay on open ground.
+  const farmWay = [[-23, -17], [-10, 5], [-10, 29], [-10, 30], [-10, 31], [-10, 32], [-10, 33], [-10, 34], [-10, 35], [-10, 36], [-10, 37], [-10, 38], [-10, 39], [-9, 39], [-8, 39], [-7, 39], [-6, 39], [-6, 45]];
+  let from = { x: -23.5, z: -16.9 };
+  for (const [x, z] of farmWay) {
+    await page.click('#btn-map');
+    await page.locator('#bigmap').waitFor({ state: 'visible', timeout: 10_000 });
+    await clickMap(page, x, z);
+    const dist = Math.hypot(x - from.x, z - from.z);
+    await page.waitForTimeout(Math.round((dist / 8) * 1000) + 1800);
+    from = { x, z };
+  }
+  const walkStart = Date.now();
+  let farmDoor = '';
+  while (Date.now() - walkStart < 15_000) {
+    farmDoor = await doorText(page);
+    if (/kola_hill_farm/i.test(farmDoor)) break;
+    await page.waitForTimeout(400);
+  }
+  log('farm door after walk: ' + farmDoor);
+  await shot(page, 'h-farm-door.png');
+  if (!/kola_hill_farm/i.test(farmDoor)) throw new Error('did not reach the farm door: ' + farmDoor);
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(2500);
+  const visit = await panelText(page);
+  log('visit card: ' + visit);
+  await shot(page, 'h-visit.png');
+
+  await page.click('[data-tab="season"]');
+  await page.waitForTimeout(2000);
+  log('season boards: ' + (await panelText(page)));
+  await shot(page, 'h-season.png');
+
+  await page.click('[data-tab="settings"]');
+  await page.click('#btn-logout');
+  await page.locator('#btn-login').waitFor({ timeout: 30_000 });
+  log('logged out');
+  await loginAs(page, HANDLE);
+  await page.click('[data-tab="business"]');
+  await page.waitForTimeout(1500);
+  log('after re-login: ' + (await panelText(page)));
+  await shot(page, 'i-relogin.png');
+
+  await page.click('[data-tab="settings"]');
+  await page.click('#btn-logout');
+  await page.locator('#btn-login').waitFor({ timeout: 30_000 });
+  await loginAs(page, FARM);
+  await page.locator('#stage canvas').waitFor({ timeout: 45_000 });
+  await page.waitForTimeout(1500);
+  log('farm player door: ' + (await doorText(page)));
+  log('farm panel: ' + (await panelText(page)));
+  await shot(page, 'h-farm-player.png');
+  await page.click('[data-tab="settings"]');
+  await page.click('#btn-logout');
+  await page.locator('#btn-spectator').waitFor({ timeout: 30_000 });
+  await page.click('#btn-spectator');
+  await page.locator('#stage canvas').waitFor({ timeout: 45_000 });
+  await page.waitForTimeout(2000);
+  await page.locator('#stage').click();
+  await page.keyboard.down('w');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('w');
+  await page.keyboard.down('a');
+  await page.waitForTimeout(800);
+  await page.keyboard.up('a');
+  log('spectator walking');
+  await shot(page, 'j-spectator.png');
+  const spec = ((await page.locator('body').innerText()) ?? '').replace(/\s+/g, ' ').slice(0, 400);
+  log('spectator text: ' + spec);
+}
+
 const browser = await chromium.launch({
   executablePath: CHROME,
   headless: true,
@@ -124,6 +263,10 @@ async function dripArrived(page) {
 }
 
 try {
+  if (RESUME) {
+    await resume(page);
+    console.log('LIVE_OK');
+  } else {
   await page.goto(APP, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.locator('#stage canvas').waitFor({ timeout: 45_000 });
   await page.waitForTimeout(2500);
@@ -274,6 +417,7 @@ try {
   fs.writeFileSync(path.join(SHOT, 'gas.json'), JSON.stringify({ addr1, addr2, gasLog }, null, 2));
   log('GAS_JSON ' + path.join(SHOT, 'gas.json'));
   console.log('LIVE_OK');
+  }
 } catch (err) {
   console.error('LIVE_FAIL', String(err).slice(0, 800));
   await shot(page, 'fail.png').catch(() => {});

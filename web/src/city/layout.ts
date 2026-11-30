@@ -23,6 +23,8 @@ export type Plot = {
   /** Point on the pavement in front of the door, where the player stands to go in. */
   door: { x: number; z: number };
   seed: number;
+  /** The house that is the player's own home (scenery with a bed; not chain data). */
+  home?: boolean;
 };
 
 export type Road = { x1: number; z1: number; x2: number; z2: number; w: number };
@@ -157,16 +159,102 @@ export function cityPlan(businesses: BusinessRef[] = [], me?: string): CityPlan 
     kind: DISTRICT_KIND[name]!,
   }));
   const market = plots.find((p) => p.kind === 'market')!;
+  // Every player gets a home: a house in the quiet residential quarters, chosen from their address so it never moves.
+  if (me) {
+    const homes = plots.filter((p) => p.kind === 'house' && !p.owner && DISTRICT_KIND[p.district] === 'homes');
+    if (homes.length) {
+      let h = 2166136261;
+      for (let i = 0; i < me.length; i++) h = Math.imul(h ^ me.charCodeAt(i), 16777619) >>> 0;
+      const home = homes[h % homes.length]!;
+      home.home = true;
+      home.name = 'Your home';
+    }
+  }
   const mine = plots.find((p) => p.owner && p.owner === me);
   const spawn = mine ? { ...mine.door } : { x: market.door.x, z: market.door.z };
   return { size, blocks: BLOCKS, block: BLOCK, road: ROAD, roads, plots, districts, spawn };
 }
 
-/** True when (x, z) is inside a building footprint (flat plots such as farms, parks and the market are walkable). */
+/** Deterministic 0..1 value per plot and index. The 3D city and the collision code both use it, so trees line up. */
+export function plotRand(p: Plot, n: number): number {
+  return ((p.seed * 9301 + n * 49297) % 233280) / 233280;
+}
+const frontOf = (p: Plot): number => (p.door.z > p.z ? 1 : -1);
+
+/** Market stalls: 4 x 3 counters on the square. */
+export function marketStalls(p: Plot): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) out.push({ x: p.x - 6 + i * 4, z: p.z - 5 + j * 5 });
+  return out;
+}
+/** Trees around the edge of a park. */
+export function parkTrees(p: Plot): { x: number; z: number; k: number }[] {
+  return Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2 + plotRand(p, i);
+    return { x: p.x + Math.cos(a) * 3.8, z: p.z + Math.sin(a) * 3.8, k: plotRand(p, i + 20) };
+  });
+}
+/** The red barn on a farm. */
+export function farmBarn(p: Plot): { x: number; z: number } {
+  return { x: p.x + p.w / 2 - 2.2, z: p.z + frontOf(p) * (p.d / 2 - 1.8) };
+}
+/** The grain silo beside the barn. */
+export function farmSilo(p: Plot): { x: number; z: number } {
+  return { x: p.x - p.w / 2 + 2.0, z: p.z + frontOf(p) * (p.d / 2 - 2.4) };
+}
+/** Fence runs around the back and sides of a farm; the front stays open to the street. */
+export function farmFences(p: Plot): { x: number; z: number; hx: number; hz: number }[] {
+  const f = frontOf(p);
+  return [
+    { x: p.x, z: p.z - f * (p.d / 2), hx: p.w / 2, hz: 0.12 },
+    { x: p.x - p.w / 2, z: p.z - f * (p.d / 4), hx: 0.12, hz: p.d / 4 },
+    { x: p.x + p.w / 2, z: p.z - f * (p.d / 4), hx: 0.12, hz: p.d / 4 },
+  ];
+}
+/** The shade tree beside a house. */
+export function houseTree(p: Plot): { x: number; z: number; k: number } {
+  const bw = p.w - 2;
+  return { x: p.x - bw * 0.4, z: p.z + frontOf(p) * bw * 0.35, k: plotRand(p, 1) };
+}
+
+type Solid = { x: number; z: number; hx: number; hz: number; plot: Plot };
+const solidCache = new WeakMap<CityPlan, Solid[]>();
+/** Things you cannot walk through although they are not whole buildings: stalls, depot, barns and trees. */
+function solidsOf(plan: CityPlan): Solid[] {
+  let list = solidCache.get(plan);
+  if (list) return list;
+  list = [];
+  const add = (plot: Plot, x: number, z: number, hx: number, hz: number) => list!.push({ x, z, hx, hz, plot });
+  for (const p of plan.plots) {
+    if (p.kind === 'market') {
+      for (const st of marketStalls(p)) add(p, st.x, st.z, 1.4, 0.8);
+      add(p, p.x + 7, p.z + 7, 3, 2); // Town Farm depot
+      add(p, p.x - 6, p.z + 9.6, 2.5, 0.3); // price board
+    } else if (p.kind === 'farm') {
+      const b = farmBarn(p);
+      add(p, b.x, b.z, 1.5, 1.2);
+      const si = farmSilo(p);
+      add(p, si.x, si.z, 1.0, 1.0);
+      for (const f of farmFences(p)) add(p, f.x, f.z, f.hx, f.hz);
+    } else if (p.kind === 'park') {
+      for (const t of parkTrees(p)) add(p, t.x, t.z, 0.35, 0.35);
+    } else if (p.kind === 'house') {
+      const t = houseTree(p);
+      add(p, t.x, t.z, 0.35, 0.35);
+    }
+  }
+  solidCache.set(plan, list);
+  return list;
+}
+
+/** True when (x, z) is inside a building, market stall, barn or tree (flat ground such as fields and plazas is walkable). */
 export function blocked(plan: CityPlan, x: number, z: number, pad = 0.4): Plot | null {
   for (const p of plan.plots) {
     if (p.h <= 0) continue;
     if (Math.abs(x - p.x) < p.w / 2 - 1 + pad && Math.abs(z - p.z) < p.d / 2 - 1 + pad) return p;
+  }
+  for (const s of solidsOf(plan)) {
+    if (Math.abs(x - s.x) < s.hx + pad && Math.abs(z - s.z) < s.hz + pad) return s.plot;
   }
   return null;
 }
@@ -185,3 +273,9 @@ export function nearestDoor(plan: CityPlan, x: number, z: number, reach = 3.2): 
   }
   return best;
 }
+
+/** Names painted on scenery shop and hotel signs; the interiors reuse them so inside matches outside. */
+export const SHOP_NAMES = ['Mama Put', 'Phone & Credit', 'Barber', 'Provisions', 'Tailor', 'Pharmacy', 'Bukka'];
+export const HOTEL_NAMES = ['Kora', 'Lagoon', 'Palm', 'Sunset', 'Eko', 'Harmattan'];
+export const shopName = (seed: number): string => SHOP_NAMES[seed % SHOP_NAMES.length]!;
+export const hotelName = (seed: number): string => `Hotel ${HOTEL_NAMES[seed % HOTEL_NAMES.length]!}`;

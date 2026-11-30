@@ -105,3 +105,57 @@ export function sceneModel(d: StageData): SceneModel {
     noData: !town,
   };
 }
+
+const GRAIN_PER_PLOT_HOUR = 3;
+const HOPS_PER_PLOT_HOUR = 2;
+const FARM_MAX_HOURS = 24;
+
+export type FarmGrowth = {
+  crop: 'grain' | 'hops';
+  plots: number;
+  /** Game hours the fields have grown since the last harvest (0..24). */
+  hours: number;
+  /** 0..1: how grown the crop is (24 hours is fully grown). */
+  pct: number;
+  /** About how much a harvest would collect right now (before the yield bonus, limited by room in the store). */
+  ready: number;
+  storeFull: boolean;
+  /** Real minutes until the fields are fully grown (0 when they are). */
+  minutesToFull: number;
+};
+
+/** What the fields look like right now, from the farm record and the town clock. Same formula as the realm's harvest. */
+export function farmGrowth(t: TavernJson | null | undefined, town: TownJson | null | undefined): FarmGrowth | null {
+  if (!t || t.error || t.role !== 'farm') return null;
+  const plots = Math.max(1, Math.min(50, t.plots ?? 1));
+  const crop = t.crop === 1 ? 'hops' : 'grain';
+  const hours = town && typeof t.lastHour === 'number' ? Math.max(0, Math.min(FARM_MAX_HOURS, town.hour - t.lastHour)) : 0;
+  const rate = crop === 'hops' ? HOPS_PER_PLOT_HOUR : GRAIN_PER_PLOT_HOUR;
+  const cap = t.storageCap ?? 120;
+  const have = t.inv?.[crop === 'hops' ? 2 : 1] ?? 0;
+  const room = Math.max(0, cap - have);
+  const gross = plots * rate * hours;
+  const secPerHour = town?.secondsPerGameHour ?? 60;
+  return {
+    crop,
+    plots,
+    hours,
+    pct: hours / FARM_MAX_HOURS,
+    ready: Math.min(gross, room),
+    storeFull: room === 0,
+    minutesToFull: Math.ceil(((FARM_MAX_HOURS - hours) * secPerHour) / 60),
+  };
+}
+
+/** What the Town Farm stand sells in one press: the crop being grown first, else the other, at most one batch (100). */
+export function sellPick(t: TavernJson | null | undefined): { good: 1 | 2; qty: number; name: 'grain' | 'hops' } | null {
+  if (!t || t.error || t.role !== 'farm') return null;
+  const grain = t.inv?.[1] ?? 0;
+  const hops = t.inv?.[2] ?? 0;
+  const order: ('grain' | 'hops')[] = t.crop === 1 ? ['hops', 'grain'] : ['grain', 'hops'];
+  for (const name of order) {
+    const have = name === 'hops' ? hops : grain;
+    if (have > 0) return { good: name === 'hops' ? 2 : 1, qty: Math.min(have, 100), name };
+  }
+  return null;
+}

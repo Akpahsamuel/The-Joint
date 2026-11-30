@@ -1,5 +1,6 @@
 import { copy } from '../copy/strings';
 import { escapeHtml } from './dom';
+import { farmGrowth } from '../stage/model';
 import type { CrewJson, ListingsJson, SeasonJson, TavernJson, TopJson, TownJson, VillagerJson, VillagersPageJson } from '../chain/reads';
 import { prizeUgnot, shopPriceUgnot, type ShopItem } from '../chain/limits';
 import { shownPotUgnot } from '../chain/pot';
@@ -31,7 +32,7 @@ function field(name: string, label: string, value: string, snapshot: PanelSnapsh
   return `<label>${escapeHtml(label)}<input name="${name}" value="${escapeHtml(value)}" inputmode="numeric" autocomplete="off" ${dis(snapshot)} /></label>`;
 }
 
-export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine: string, offline: string): string {
+export function businessPanel(_address: string, snapshot: PanelSnapshot, dripLine: string, offline: string): string {
   const t = snapshot.tavern;
   const has = !!t && !t.error;
   const role = has ? t!.role : '';
@@ -39,7 +40,7 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
   /** Nothing read yet (first paint, or just after login): do not claim the spot is empty. */
   const loading = t === undefined && !snapshot.offline;
   const ledger = loading
-    ? `<div class="empty-lot"><p class="empty-title">Reading your business from the chain…</p></div>`
+    ? `<div class="empty-lot"><p class="empty-title">Loading your business…</p></div>`
     : has
     ? `<div class="ledger">
         <p class="ledger-name">${escapeHtml(t!.name)}<span>${isFarm ? 'farm' : 'joint'}${t!.dormant ? ', closed for now' : ''}</span></p>
@@ -59,8 +60,28 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
         <p class="empty-title">Your spot on the street is empty.</p>
         <p class="hint">${escapeHtml(t?.error && !/no business|not found/i.test(t.error) ? t.error : 'Open a joint to sell drinks, or start a farm to grow grain and hops for the joints.')}</p>
       </div>`;
+  const grow = isFarm ? farmGrowth(t, snapshot.town) : null;
+  const growth = grow
+    ? `<div class="growth" aria-label="Crop growth">
+        <p class="group-title">Your ${grow.crop} field</p>
+        <progress max="100" value="${Math.round(grow.pct * 100)}"></progress>
+        <p>${Math.round(grow.pct * 100)}% grown. ${
+          grow.storeFull
+            ? 'Your store is full, so sell some to the Town Farm before you harvest.'
+            : grow.ready > 0
+              ? `A harvest right now would collect about <strong>${grow.ready}</strong> ${grow.crop}.`
+              : 'You just harvested, so a new crop is sprouting.'
+        }${grow.pct < 1 && !grow.storeFull ? ` Fully grown in about ${grow.minutesToFull} min.` : ''}</p>
+        <ol class="steps">
+          <li><strong>Choose</strong> grain or hops below.</li>
+          <li><strong>Wait.</strong> The field grows by itself while you play, up to one game day.</li>
+          <li><strong>Harvest now</strong> to move the crop into your store.</li>
+          <li><strong>Sell</strong> to the Town Farm, or list it for joints in Market.</li>
+        </ol>
+      </div>`
+    : '';
   const farm = isFarm
-    ? `<div class="group">
+    ? `${growth}<div class="group">
         <p class="group-title">Crop</p>
         <div class="row">
           <button type="button" class="ghost" data-action="set-crop" data-crop="0" ${dis(snapshot)}>${escapeHtml(copy.setCropGrain)}</button>
@@ -84,7 +105,9 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
         <button type="button" data-action="create-pub" ${dis(snapshot)}>${escapeHtml(copy.createPub)}</button>
         <button type="button" class="ghost" data-action="create-farm" ${dis(snapshot)}>${escapeHtml(copy.createFarm)}</button>
       </div>`
-    : `<div class="row hidden-actions">
+    : has
+      ? ''
+      : `<div class="row hidden-actions">
         <button type="button" data-action="create-pub" ${dis(snapshot)}>${escapeHtml(copy.createPub)}</button>
         <button type="button" data-action="create-farm" ${dis(snapshot)}>${escapeHtml(copy.createFarm)}</button>
       </div>`;
@@ -97,7 +120,9 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
           <button type="button" class="ghost" data-action="hire" ${dis(snapshot)}>${escapeHtml(copy.hire)}</button>
         </div>
       </div>`
-    : `<div class="row hidden-actions">
+    : isFarm
+      ? ''
+      : `<div class="row hidden-actions">
         <button type="button" data-action="set-price" ${dis(snapshot)}>${escapeHtml(copy.setPrice)}</button>
         <button type="button" data-action="hire" ${dis(snapshot)}>${escapeHtml(copy.hire)}</button>
         <button type="button" data-action="brew" ${dis(snapshot)}>${escapeHtml(copy.brew)}</button>
@@ -113,8 +138,8 @@ export function businessPanel(address: string, snapshot: PanelSnapshot, dripLine
       <button type="button" class="ghost" data-action="settle" ${dis(snapshot)}>${escapeHtml(copy.settleNow)}</button>
       <span class="hint">${escapeHtml(copy.settleHint)}</span>
     </div>`}
-    <p class="fine" id="drip-status">${escapeHtml(dripLine)}</p>
-    <p class="fine mono">${escapeHtml(address)}</p>`;
+    ${has ? `<p class="next-step"><strong>Next:</strong> ${escapeHtml(nextStep(t!))}</p><button type="button" class="ghost" data-action="go-mine">${escapeHtml(copy.goMine)}</button>` : loading ? '' : `<p class="next-step"><strong>New here?</strong> Pick a joint (sell drinks) or a farm (grow grain and hops), then open <em>How to play</em>.</p>`}
+    <p class="fine" id="drip-status">${escapeHtml(dripLine)}</p>`;
 }
 
 export function marketPanel(snapshot: PanelSnapshot, offline: string): string {
@@ -141,12 +166,12 @@ export function marketPanel(snapshot: PanelSnapshot, offline: string): string {
       <thead><tr><th scope="col">Good</th><th scope="col">Price (gold)</th><th scope="col">In town</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="3">Prices not loaded yet.</td></tr>'}</tbody>
     </table>
-    <p class="hint">Town Farm buys and sales are grain and hops, 1 to 100 units.</p>
+    ${snapshot.tavern?.role === 'farm' ? '' : `<p class="hint">Town Farm buys and sales are grain and hops, 1 to 100 units.</p>
     <div class="row">
       ${field('buy-qty', copy.qty, '1', snapshot)}
       <button type="button" data-action="buy-good" data-good="1" ${dis(snapshot)}>${escapeHtml(copy.buyGrain)}</button>
       <button type="button" data-action="buy-good" data-good="2" ${dis(snapshot)}>${escapeHtml(copy.buyHops)}</button>
-    </div>
+    </div>`}
     <h3 class="group-title">From other players</h3>
     <p class="hint" id="listings-page">Showing ${off}–${off + (snapshot.listings?.listings.length ?? 0)} of ${total}</p>
     <ul class="list">${listHtml || '<li>Nobody is selling right now.</li>'}</ul>
@@ -216,7 +241,53 @@ export function seasonPanel(address: string, snapshot: PanelSnapshot, offline: s
     ${claim}`;
 }
 
-export function shopPanel(address: string, snapshot: PanelSnapshot): string {
+const gnot = (ugnot: number | bigint): string => `${(Number(ugnot) / 1_000_000).toFixed(2)} GNOT`;
+
+/** One plain sentence about what to do next, from the player's own business record. */
+export function nextStep(t: NonNullable<PanelSnapshot['tavern']>): string {
+  if (t.role === 'farm') {
+    const grain = t.inv?.[1] ?? 0;
+    const hops = t.inv?.[2] ?? 0;
+    if (t.dormant) return 'Your farm has been idle. Press Harvest now to bring it back.';
+    if (grain + hops === 0) return 'Press Harvest now to collect what your fields grew.';
+    return 'Sell spare grain or hops to the Town Farm, or list them for other players in Market. Harvest at least once a game day.';
+  }
+  if (t.dormant) return 'Your joint has been idle. Press Settle now to open the doors again.';
+  if (t.stock <= 0) return 'You are out of ale. Buy grain and hops in Market, then press Brew.';
+  return 'Press Settle now to collect sales. Keep ale in the cellar, and try a different drink price.';
+}
+
+/** The "How to play" tab: short, role-aware steps for a joint or a farm. */
+export function guidePanel(role: string): string {
+  const farm = `<div class="group"><p class="group-title">Running a farm</p><ol class="steps">
+      <li><strong>Pick a crop</strong> in My business: grow grain or grow hops.</li>
+      <li><strong>Harvest</strong> with Harvest now. Fields hold one game day of growth, so harvest at least once a day.</li>
+      <li><strong>Sell</strong> spare crops to the Town Farm (70% of the market price), or list them for other players in Market.</li>
+      <li>Farms are ranked on how much they <em>produce</em>, not on gold, so regular harvests win the season board.</li>
+    </ol></div>`;
+  const joint = `<div class="group"><p class="group-title">Running a joint</p><ol class="steps">
+      <li><strong>Stock up.</strong> Brewing turns 12 grain and 3 hops into 12 ale. Buy them in Market (the Town Farm sells too, at a higher price).</li>
+      <li><strong>Brew</strong> in My business, then <strong>set a drink price</strong>. A low price pulls in more customers; a high price earns more per drink.</li>
+      <li><strong>Settle now</strong> to catch up on sales since you last looked. The town works out up to 24 game hours at a time.</li>
+      <li><strong>Hire staff</strong> once, and add up to 3 villagers to your crew in Crew. Happy crews serve better.</li>
+      <li>Leave a joint idle for 2 game days and it drops out of the town until you act again.</li>
+    </ol></div>`;
+  const first = role === 'farm' ? farm : role ? joint : joint + farm;
+  return `<h2 class="panel-title">${escapeHtml(copy.guide)}</h2>
+    <p>Everyone runs <strong>one</strong> business in the same town: a <strong>joint</strong> that sells drinks, or a <strong>farm</strong> that grows what joints need. Customers come from one shared pool, so the best-run places earn the most.</p>
+    <div class="group"><p class="group-title">Getting around</p><ol class="steps">
+      <li>Walk with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, the arrow keys, or by clicking the ground.</li>
+      <li>Press <kbd>E</kbd> at a door to go in. Press <kbd>Esc</kbd> to come back out.</li>
+      <li>Press <kbd>H</kbd> any time to jump to <strong>your own</strong> business. Your door has a gold sign and the map marks you.</li>
+      <li>Press <kbd>M</kbd> for the town map. Click it to walk there.</li>
+    </ol></div>
+    ${first}
+    <div class="group"><p class="group-title">Season and shop</p>
+      <p class="hint">The Season tab shows the pot and the top ten joints and farms. Shop items cost testnet GNOT, and most of what is spent goes into the pot. Gold is for play only: it has no cash value and income is not promised.</p>
+    </div>`;
+}
+
+export function shopPanel(_address: string, snapshot: PanelSnapshot): string {
   const shop = snapshot.town?.shop;
   const price = (item: ShopItem) => shopPriceUgnot(shop, item);
   const bal = snapshot.drip?.balanceUgnot;
@@ -224,14 +295,13 @@ export function shopPanel(address: string, snapshot: PanelSnapshot): string {
     <h2 class="panel-title">${escapeHtml(copy.shop)}</h2>
     <p class="honesty">${escapeHtml(copy.shopFundingNote)}</p>
     <p class="honesty">${escapeHtml(copy.honesty)}</p>
-    <p class="mono" id="shop-addr">${escapeHtml(address)}</p>
     <button type="button" id="btn-copy-addr">${escapeHtml(copy.copyAddress)}</button>
-    <p class="hint" id="gnot-balance">Balance: ${bal === undefined ? 'unknown' : bal} ugnot</p>
-    <div class="row items">
-      <button type="button" data-action="buy-item" data-item="neon" ${dis(snapshot)}>${escapeHtml(copy.buyNeon)} (${price('neon')} ugnot)</button>
-      <button type="button" data-action="buy-item" data-item="floor" ${dis(snapshot)}>${escapeHtml(copy.buyFloor)} (${price('floor')} ugnot)</button>
-      <button type="button" data-action="buy-item" data-item="pack" ${dis(snapshot)}>${escapeHtml(copy.buyPack)} (${price('pack')} ugnot)</button>
-    </div>
+    <p class="hint" id="gnot-balance">Your testnet GNOT: ${bal === undefined ? 'checking…' : gnot(bal)}</p>
+    ${snapshot.tavern?.role === 'farm' ? '<p class="hint">The shop items are for joints. Farms have nothing to buy here.</p>' : `<div class="row items">
+      <button type="button" data-action="buy-item" data-item="neon" ${dis(snapshot)}>${escapeHtml(copy.buyNeon)} (${gnot(price('neon'))})</button>
+      <button type="button" data-action="buy-item" data-item="floor" ${dis(snapshot)}>${escapeHtml(copy.buyFloor)} (${gnot(price('floor'))})</button>
+      <button type="button" data-action="buy-item" data-item="pack" ${dis(snapshot)}>${escapeHtml(copy.buyPack)} (${gnot(price('pack'))})</button>
+    </div>`}
     ${snapshot.minted && !snapshot.minted.error ? `<p id="minted-villager">Minted villager ${escapeHtml(snapshot.minted.id)} (${escapeHtml(snapshot.minted.moodName ?? 'mood updating')}).</p>` : ''}`;
 }
 
@@ -266,7 +336,10 @@ function boardTable(title: string, board: PanelSnapshot['top'], address: string,
 
 /** Season pot and both leaderboards, for players and for visitors (address '' when not signed in). */
 export function leaderboardsHtml(snapshot: PanelSnapshot, address: string): string {
+  const role = snapshot.tavern && !snapshot.tavern.error ? snapshot.tavern.role : '';
+  const joints = boardTable('Top joints', snapshot.top, address, snapshot.names);
+  const farms = boardTable('Top farms', snapshot.topFarms, address, snapshot.names, copy.boardEmptyFarms);
+  // A farmer sees the farm board and a joint owner the joint board; someone with no business yet sees both.
   return `${seasonSummary(snapshot)}
-    ${boardTable('Top joints', snapshot.top, address, snapshot.names)}
-    ${boardTable('Top farms', snapshot.topFarms, address, snapshot.names, copy.boardEmptyFarms)}`;
+    ${role === 'farm' ? farms : role ? joints : joints + farms}`;
 }

@@ -10,7 +10,9 @@ export function renderReset(
   onDone: () => void,
 ): void {
   root.innerHTML = `
-    <main class="shell narrow">
+    <main class="room landing">
+      <div class="scene" aria-hidden="true"></div>
+      <section class="door"><div class="board">
       <h1 class="brand">${escapeHtml(copy.brand)}</h1>
       <h2>${escapeHtml(copy.resetPassword)}</h2>
       <form id="form" class="form">
@@ -21,6 +23,7 @@ export function renderReset(
         <button type="submit">${escapeHtml(copy.resetPassword)}</button>
       </form>
       <p class="status" id="status" aria-live="polite"></p>
+</div></section>
     </main>`;
 
   const pw = root.querySelector('input[name="password"]') as HTMLInputElement;

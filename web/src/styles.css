@@ -382,6 +382,12 @@ input {
 .inside { position: absolute; inset: 0; z-index: 4; background: var(--night); }
 .inside-stage { position: absolute; inset: 0; }
 .inside > button { position: absolute; left: 1.25rem; bottom: 1.25rem; }
+.inside-caption { position: absolute; left: 1.25rem; top: 1.25rem; max-width: 26rem; margin: 0; padding: 0.7rem 0.9rem; display: grid; gap: 0.2rem; background: rgba(20, 33, 46, 0.88); border-left: 4px solid var(--lamp); border-radius: 4px; }
+.inside-caption strong { font-family: var(--display); font-weight: 400; font-size: 1.25rem; color: var(--lamp); }
+.inside-caption span { font-size: 0.85rem; color: var(--chalk-dim); }
+.inside-caption[hidden] { display: none; }
+.inside-prompt { position: absolute; left: 50%; bottom: 1.25rem; transform: translateX(-50%); margin: 0; max-width: min(34rem, 90%); padding: 0.55rem 0.9rem; text-align: center; font-size: 0.9rem; color: var(--chalk-dim); background: rgba(20, 33, 46, 0.88); border-radius: 4px; }
+.inside-prompt[data-live="1"] { color: #14212e; background: var(--lamp); font-weight: 700; font-size: 1rem; }
 .topbar { z-index: 3; }
 
 /* Shown in place of a 3D view when the browser cannot draw WebGL. */
@@ -405,3 +411,25 @@ input {
 }
 .visitor-season .chalk th, .visitor-season .chalk td { padding: 0.25rem 0.6rem; }
 .visitor-season .group-title { margin: 0.6rem 0 0.3rem; }
+
+/* ---------- guide and next-step hints ---------- */
+.next-step { margin: 0.4rem 0; padding: 0.55rem 0.7rem; border-left: 4px solid var(--lamp); background: rgba(255, 176, 0, 0.08); font-size: 0.92rem; }
+.steps { margin: 0.3rem 0 0.8rem 1.1rem; display: grid; gap: 0.4rem; font-size: 0.92rem; }
+kbd { font-family: ui-monospace, Menlo, monospace; font-size: 0.8rem; padding: 0.05rem 0.4rem; border: 1px solid var(--chalk-dim); border-bottom-width: 2px; border-radius: 4px; }
+.mini { display: grid; gap: 0.4rem; }
+
+.growth progress { width: 100%; height: 0.8rem; accent-color: #d9b445; margin: 0.3rem 0; }
+
+/* Action feedback in the middle of the game, where you are looking */
+.toast { position: absolute; left: 50%; top: 5.5rem; transform: translateX(-50%); z-index: 7; margin: 0; display: flex; align-items: center; gap: 0.7rem; max-width: min(34rem, 92%); padding: 0.8rem 1.2rem; font-size: 1.1rem; font-weight: 700; color: var(--chalk); background: rgba(20, 33, 46, 0.96); border: 2px solid var(--lamp); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.toast[hidden] { display: none; }
+.toast[data-kind="ok"] { border-color: #7fe0a6; }
+.toast[data-kind="err"] { border-color: #ff7a87; }
+.toast-icon { flex: none; width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 50%; font-size: 1.1rem; background: var(--lamp); color: #14212e; }
+.toast[data-kind="ok"] .toast-icon { background: #7fe0a6; }
+.toast[data-kind="err"] .toast-icon { background: #ff7a87; }
+.toast-icon.spin { background: transparent; border: 3px solid var(--lamp); border-top-color: transparent; animation: toast-spin 0.8s linear infinite; }
+@keyframes toast-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .toast-icon.spin { animation: none; border-top-color: var(--lamp); } }
+.turn { position: absolute; right: 1.25rem; bottom: 1.25rem; z-index: 6; display: flex; gap: 0.4rem; }
+.plate[hidden] { display: none; }

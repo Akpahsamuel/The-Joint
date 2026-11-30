@@ -80,9 +80,22 @@ export function mountShell(root: HTMLElement): void {
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
 
+  const authFail = params.get('auth');
+  let authMessage = '';
+  if (authFail) {
+    history.replaceState({}, '', '/');
+    const why: Record<string, string> = {
+      error: 'Google sign-in was cancelled or refused. Try again.',
+      state: 'Google sign-in expired or was opened twice. Try again.',
+      exchange: 'Google sign-in could not be completed with Google. Try again.',
+      token: 'Google sign-in could not be verified. Try again.',
+    };
+    authMessage = why[authFail] ?? 'Google sign-in failed. Try again.';
+  }
+
   if (path.endsWith('/auth/callback') || params.has('code')) {
     const code = params.get('code') ?? '';
-    root.innerHTML = `<main class="shell"><p class="status">${escapeHtml(copy.loading)}</p></main>`;
+    root.innerHTML = `<main class="room landing"><div class="scene" aria-hidden="true"></div><section class="door"><div class="board"><h1 class="brand">${escapeHtml(copy.brand)}</h1><p class="lede">${escapeHtml(copy.loading)}</p></div></section></main>`;
     void (async () => {
       try {
         // PROVISIONAL(19c)
@@ -115,6 +128,10 @@ export function mountShell(root: HTMLElement): void {
   void (async () => {
     const ok = await restoreSession(client);
     if (ok) showPlay();
-    else showLanding();
+    else {
+      showLanding();
+      const line = root.querySelector('#status');
+      if (authMessage && line) line.textContent = authMessage;
+    }
   })();
 }

@@ -337,6 +337,21 @@ export class Figure {
     hips.position.y = 0.86 + Math.sin(t * 2 + ph) * 0.004;
     hips.rotation.z = Math.sin(t * 0.7 + ph) * 0.012;
     head.rotation.y = Math.sin(t * 0.3 + ph) * 0.35;
+    if (mode === 'idle') {
+      // Visible idle: weight shifts from foot to foot, arms swing loosely, and the head glances about.
+      const sh = Math.sin(t * 1.3 + ph);
+      hips.position.y = 0.86 + Math.abs(sh) * -0.012 + Math.sin(t * 2.4 + ph) * 0.006;
+      hips.rotation.z = sh * 0.05;
+      hips.rotation.y = Math.sin(t * 0.9 + ph) * 0.1;
+      legL.top.rotation.z = Math.max(0, sh) * 0.05;
+      legR.top.rotation.z = Math.min(0, sh) * 0.05;
+      armL.top.rotation.x = Math.sin(t * 1.3 + ph + 1) * 0.16;
+      armR.top.rotation.x = -Math.sin(t * 1.3 + ph + 1) * 0.16;
+      armL.mid.rotation.x = -0.2 - Math.max(0, Math.sin(t * 0.8 + ph)) * 0.15;
+      armR.mid.rotation.x = -0.2 - Math.max(0, -Math.sin(t * 0.8 + ph)) * 0.15;
+      head.rotation.y = Math.sin(t * 0.7 + ph) * 0.5;
+      head.rotation.x = Math.sin(t * 0.45 + ph) * 0.06;
+    }
     if (mode === 'chat') {
       armR.top.rotation.x = -0.45 + Math.sin(t * 2.6 + ph) * 0.25;
       armR.mid.rotation.x = -1.1 + Math.sin(t * 3.1 + ph) * 0.2;
