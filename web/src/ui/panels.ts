@@ -1,6 +1,6 @@
 import { copy } from '../copy/strings';
 import { escapeHtml } from './dom';
-import { farmGrowth } from '../stage/model';
+import { TOWN_FARM_DAILY_PER_FARM, farmGrowth, townFarmUnitCg } from '../stage/model';
 import type { CrewJson, ListingsJson, SeasonJson, TavernJson, TopJson, TownJson, VillagerJson, VillagersPageJson } from '../chain/reads';
 import { prizeUgnot, shopPriceUgnot, type ShopItem } from '../chain/limits';
 import { shownPotUgnot } from '../chain/pot';
@@ -30,6 +30,14 @@ function dis(snapshot: PanelSnapshot): string {
 
 function field(name: string, label: string, value: string, snapshot: PanelSnapshot): string {
   return `<label>${escapeHtml(label)}<input name="${name}" value="${escapeHtml(value)}" inputmode="numeric" autocomplete="off" ${dis(snapshot)} /></label>`;
+}
+
+/** What the Town Farm pays today, so you see the price before you sell. */
+function townFarmPriceLine(town: PanelSnapshot['town']): string {
+  const g = townFarmUnitCg(town, 'grain');
+  const h = townFarmUnitCg(town, 'hops');
+  if (g === null || h === null) return 'Prices are loading…';
+  return `Today it pays ${(g / 100).toFixed(2)} gold for each grain and ${(h / 100).toFixed(2)} for each hops (70% of the market price). It takes up to ${TOWN_FARM_DAILY_PER_FARM} of each per game day from your farm. You do not set this price. To pick your own price, list your crops for other players in Market.`;
 }
 
 export function businessPanel(_address: string, snapshot: PanelSnapshot, dripLine: string, offline: string): string {
@@ -92,7 +100,8 @@ export function businessPanel(_address: string, snapshot: PanelSnapshot, dripLin
           <button type="button" data-action="settle" ${dis(snapshot)}>${escapeHtml(copy.harvestNow)}</button>
         </div>
         <p class="hint">${escapeHtml(copy.harvestHint)}</p>
-        <p class="group-title">Sell to the Town Farm (70% of market)</p>
+        <p class="group-title">Sell to the Town Farm</p>
+        <p class="hint" id="sell-price">${escapeHtml(townFarmPriceLine(snapshot.town))}</p>
         <div class="row">
           ${field('sell-qty', copy.qty, '1', snapshot)}
           <button type="button" data-action="sell-good" data-good="1" ${dis(snapshot)}>${escapeHtml(copy.sellGrain)}</button>

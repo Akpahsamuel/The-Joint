@@ -22,13 +22,23 @@ describe('a home for every player', () => {
 });
 
 describe('what the Town Farm stand sells', () => {
-  it('sells the crop being grown first, one batch of at most 100', () => {
-    expect(sellPick(farm({ crop: 0, inv: [0, 120, 30, 0] }))).toEqual({ good: 1, qty: 100, name: 'grain' });
+  it('sells the crop being grown first, at most the 60 a farm may sell per game day', () => {
+    expect(sellPick(farm({ crop: 0, inv: [0, 120, 30, 0] }))).toEqual({ good: 1, qty: 60, name: 'grain' });
     expect(sellPick(farm({ crop: 1, inv: [0, 120, 30, 0] }))).toEqual({ good: 2, qty: 30, name: 'hops' });
   });
   it('falls back to the other crop, and to nothing when the store is empty', () => {
     expect(sellPick(farm({ crop: 0, inv: [0, 0, 12, 0] }))).toEqual({ good: 2, qty: 12, name: 'hops' });
     expect(sellPick(farm({}))).toBeNull();
     expect(sellPick(null)).toBeNull();
+  });
+});
+
+describe('the Town Farm price is shown before you sell', () => {
+  it('is 70% of the market price per unit, never below 1', async () => {
+    const { townFarmUnitCg } = await import('../src/stage/model');
+    const town = { market: [{ id: 1, name: 'grain', base: 300, price: 320, supply: 10 }, { id: 2, name: 'hops', base: 1, price: 1, supply: 5 }] } as never;
+    expect(townFarmUnitCg(town, 'grain')).toBe(224);
+    expect(townFarmUnitCg(town, 'hops')).toBe(1);
+    expect(townFarmUnitCg(null, 'grain')).toBeNull();
   });
 });

@@ -152,7 +152,14 @@ export function renderPlay(
     if (ok) {
       // Say what actually changed once the new numbers are in, not just "done".
       setStatus('Saved. Updating your numbers…', 'pending');
-      await refresh();
+      if (key === 'sell-good') {
+        // Only a finished sale brings a buyer to the stand: the amount comes from what actually left your store.
+        await refresh();
+        const after = snapshot.tavern ?? undefined;
+        const gs = grainOf(before) - grainOf(after);
+        const hs = hopsOf(before) - hopsOf(after);
+        if (gs > 0 || hs > 0) room?.showSale(gs > 0 ? gs : hs, gs > 0 ? 'grain' : 'hops');
+      } else await refresh();
       setStatus(desc?.done ? desc.done(before, snapshot.tavern ?? undefined) : copy.txOk, 'ok');
     } else setPendingButtons(false);
   };

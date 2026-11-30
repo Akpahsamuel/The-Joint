@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Figure, PLAYER_LOOK, lookFor, type Mode } from '../city/figure';
 import { hotelName, shopName } from '../city/layout';
 import type { TavernJson } from '../chain/reads';
-import { farmGrowth, isDusk, isNight, sceneModel, sellPick, type StageData } from './model';
+import { farmGrowth, isDusk, isNight, sceneModel, sellPick, townFarmUnitCg, type StageData } from './model';
 
 /**
  * Cutaway interiors for the scenery buildings: neighbourhood shops, homes and hotel lobbies.
@@ -32,6 +32,22 @@ type Rect = { x0: number; x1: number; z0: number; z1: number };
 type Bobber = { fig: Figure; mode: Mode };
 type Talker = { b: Bobber; lift: number; standing: boolean; bubble: THREE.Mesh };
 type Pair = { talkers: Talker[]; lines: string[]; period: number; offset: number };
+type Shopper = {
+  b: Bobber;
+  path: { x: number; z: number }[];
+  buy: number;
+  seg: number;
+  px: number;
+  pz: number;
+  phase: 0 | 1;
+  tBuy: number;
+  wait: number;
+  item: THREE.Mesh;
+  keeper: { x: number; z: number };
+  said: number;
+  lines: [string, string];
+  once: boolean;
+};
 type Station = { id: string; x: number; z: number; reach: number; label: string; marker: THREE.Object3D | null };
 
 type Mat = THREE.MeshStandardMaterial;
@@ -162,6 +178,8 @@ export class RoomStage {
   private zzz: THREE.Mesh | null = null;
   private busyBubble: THREE.Mesh | null = null;
   private busyText: string | null = null;
+  private shoppers: Shopper[] = [];
+  private says: { mesh: THREE.Mesh; until: number }[] = [];
   private youRing: THREE.Mesh | null = null;
   private raycaster = new THREE.Raycaster();
   private floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -348,7 +366,15 @@ export class RoomStage {
           this.table(x!, z!, i % 2 ? 0x3a86ff : 0xd62839);
           this.stool(x! - 0.8, z!);
           this.stool(x! + 0.8, z!);
-          if (i !== 1) this.person(10 + i, x! - 0.8, z!, { seatY: 0.58, rot: Math.PI / 2 });
+          const da = this.person(10 + i, x! - 0.8, z!, { seatY: 0.58, rot: Math.PI / 2 });
+          const db = this.person(20 + i, x! + 0.8, z!, { seatY: 0.58, rot: -Math.PI / 2 });
+          // A meal on every table.
+          for (const ox of [-0.3, 0.3]) {
+            this.add(cyl(0.2, 0.2, 0.04, mat(0xf4f0e6), x! + ox, 0.91, z!));
+            this.add(ball(0.12, mat(ox < 0 ? 0xe8a317 : 0xc4572a), x! + ox, 1.0, z!));
+          }
+          const meal = ['This pepper soup is hot!', 'Add more bread, it helps.', 'Is the rice done yet?', 'They cook it fresh here.', 'Pass the pepper, please.', 'You will regret that!'];
+          this.chat([{ b: da, lift: 1.8, standing: false }, { b: db, lift: 1.8, standing: false }], [...meal.slice(i * 2), ...meal.slice(0, i * 2)], this.pairs, this.scene, i * 1.9 + 0.4);
         });
         this.person(1, 0.4, -3.3, { mode: 'serve' });
         break;
@@ -605,7 +631,7 @@ export class RoomStage {
     this.add(box(0.1, 1.9, 0.1, mat(0xf4f0e6), -6.85, 0.95, -3.55));
     this.add(box(0.1, 1.9, 0.1, mat(0xf4f0e6), -5.55, 0.95, -3.55));
     // Trees at the edges.
-    for (const [x, z] of [[7.4, -4.6], [8.2, 3.7], [-8.0, 3.2]] as const) {
+    for (const [x, z] of [[7.4, -4.6], [-8.4, -1.4], [-8.0, 3.2]] as const) {
       this.add(box(0.35, 1.6, 0.35, mat(0x5a3d26), x, 0.8, z));
       this.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 0), mat(0x2f6b3a))).position.set(x, 2.5, z);
     }
@@ -640,7 +666,8 @@ export class RoomStage {
     this.sway = [];
     this.farmer = null;
     const grow = farmGrowth(t, town);
-    this.farmLabels(t, grow);
+    this.farmLabels(t, grow, town);
+
     if (!grow) return;
 
     // Crop rows: two per plot (up to 10), plants sized by how grown the fields are.
@@ -700,11 +727,11 @@ export class RoomStage {
     sign.position.set(4.6, 1.9, 5.3);
     this.dyn.add(sign);
     this.dyn.add(box(0.12, 1.6, 0.12, mat(0x5a3d26), 2.5, 0.8, 5.25), box(0.12, 1.6, 0.12, mat(0x5a3d26), 6.7, 0.8, 5.25));
-    // The farmer walks the aisle along the rows, so the field is never frozen.
+    // A farm hand works at the front of the rows.
     const fig = new Figure(lookFor(901), { scale: 0.86, outline: true, seed: 5 });
-    fig.root.position.set(-4, 0.1, 4.4);
+    fig.root.position.set(-3.4, 0.1, 4.3);
     this.dyn.add(fig.root);
-    this.farmer = { fig, fromX: -4.5, toX: 4.5, z: 4.3 };
+    this.farmer = { fig, fromX: -3.4, toX: -3.4, z: 4.3 };
     this.chat([{ b: { fig, mode: 'walk' }, lift: 2.1, standing: false }], TALK.farmer, this.dynPairs, this.dyn, 0.5);
   }
 
@@ -794,6 +821,11 @@ export class RoomStage {
       const b = guests[i + 1];
       if (a && b) this.chat([{ b: a, lift: 1.75, standing: false }, { b, lift: 1.75, standing: false }], TALK.table[(i / 2) % TALK.table.length]!, this.dynPairs, this.dyn, i * 1.7);
     }
+    // Somebody always serves: with no crew hired, the owner stands behind the bar.
+    if (!m.crew.length && !m.dormant && !m.noData) {
+      const ob = this.dynPerson(79, -0.6, -3.0, { mode: 'serve', rot: 0 });
+      this.chat([{ b: ob, lift: 2.1, standing: false }], TALK.crew, this.dynPairs, this.dyn, 0.8);
+    }
     // Crew behind the counter, with a thought bubble when a need is low.
     m.crew.slice(0, 3).forEach((c, i) => {
       const x = -2.4 + i * 1.7;
@@ -836,14 +868,15 @@ export class RoomStage {
       const tree = (x: number, z: number): Rect => ({ x0: x - 0.45, x1: x + 0.45, z0: z - 0.45, z1: z + 0.45 });
       this.solids = [
         { x0: -8.4, x1: -4.0, z0: -6.8, z1: -3.6 }, // barn
-        tree(7.4, -4.6), tree(8.2, 3.7), tree(-8.0, 3.2),
+        tree(7.4, -4.6), tree(-8.4, -1.4), tree(-8.0, 3.2),
         { x0: 2.3, x1: 6.9, z0: 5.1, z1: 5.5 }, // signboard
         { x0: 6.3, x1: 8.1, z0: -1.8, z1: -0.6 }, // Town Farm stand
         { x0: -6.2, x1: -0.9, z0: 5.1, z1: 5.3 }, { x0: 0.9, x1: 6.2, z0: 5.1, z1: 5.3 }, // front fence, gate between
         { x0: -6.2, x1: 6.2, z0: -4.2, z1: -4.0 }, // back fence
       ];
       start = { x: 0, z: 4.9 };
-      addStation('leave', 0, 6.15, 0.8, 'Back to the street (E)', false);
+      // The Town Farm stand has someone serving. A buyer walks up only after you really sell (see showSale).
+      this.person(70, 7.2, -2.4, { mode: 'serve' });
       if (live) {
         addStation('harvest', 0, 3.3, 1.8, 'Harvest the field (E)', true);
         addStation('seeds', -6.2, -2.6, 1.3, 'Change seeds (E)', true);
@@ -870,6 +903,17 @@ export class RoomStage {
         const bb = this.person(62, b2.x, b2.z, { rot: Math.atan2(a.x - b2.x, a.z - b2.z) });
         for (const q of [a, b2]) this.solids.push({ x0: q.x - 0.25, x1: q.x + 0.25, z0: q.z - 0.25, z1: q.z + 0.25 });
         this.chat([{ b: ba, lift: 2.0, standing: true }, { b: bb, lift: 2.0, standing: true }], set[this.o.seed % set.length]!, this.pairs, this.scene, this.o.seed * 0.9);
+        // Customers come in, buy something at the counter, and leave with it. Shops with no counter (barber, tailor) already have clients in the chairs.
+        const kind = this.o.kind === 'hotel' ? 'hotel' : [0, 6].includes(this.o.seed % 7) ? 'eatery' : (['', 'phone', '', 'provisions', '', 'pharmacy'][this.o.seed % 7] ?? '');
+        const SHOP: Record<string, { spots: [number, number][]; keeper: [number, number]; lines: [string, string][] }> = {
+          eatery: { spots: [[-1.2, -1.7], [1.6, -1.7]], keeper: [0.4, -3.3], lines: [['One plate of jollof, please.', 'Coming right up. Enjoy!'], ['Two puff-puff to go.', 'Hot from the pan. Thank you!']] },
+          phone: { spots: [[0.2, -1.5], [2.4, -1.5]], keeper: [1.8, -3.2], lines: [['Airtime for my phone, please.', 'Done. It will arrive now.'], ['Do you have a charger?', 'Right here. Thank you!']] },
+          provisions: { spots: [[3.4, -0.7], [1.6, -0.7]], keeper: [2.6, -2.5], lines: [['A bag of rice and some oil.', 'Here you go. Anything else?'], ['Sugar and two tins of milk.', 'That is everything. Thank you!']] },
+          pharmacy: { spots: [[0.0, -1.1], [1.8, -1.1]], keeper: [1.2, -2.9], lines: [['Something for a headache, please.', 'Take two with water. Get well!'], ['A box of plasters.', 'Here. Stay safe out there.']] },
+          hotel: { spots: [[-0.4, -1.5], [1.0, -1.5]], keeper: [-0.4, -3.1], lines: [['A room for tonight, please.', 'Room twelve. Welcome!'], ['I am checking out. Thank you!', 'Safe journey. Come again!']] },
+        };
+        const cfg = SHOP[kind];
+        if (cfg) cfg.spots.forEach((sp, i) => this.addShopper(70 + i, { x: 3.6, z: 3.2 }, { x: sp[0], z: sp[1] }, { x: cfg.keeper[0], z: cfg.keeper[1] }, cfg.lines[i % cfg.lines.length]!, i * 5.5, [[[3.2, 0.4]], [[4.4, 0.0]], [[-0.4, 1.0]], [[1.2, 2.4]], [[4.6, 2.4], [4.4, 0.0]], [[4.6, 2.4], [4.6, -0.5], [2.0, -0.6]]], i));
       }
     }
     start = this.freeNear(start);
@@ -1044,7 +1088,7 @@ export class RoomStage {
   }
 
   /** The farm stations say what they would do right now, from the chain record. */
-  private farmLabels(t: TavernJson | null, grow: ReturnType<typeof farmGrowth>): void {
+  private farmLabels(t: TavernJson | null, grow: ReturnType<typeof farmGrowth>, town: StageData['town']): void {
     const set = (id: string, label: string) => {
       const s = this.stations.find((x) => x.id === id);
       if (s) s.label = label;
@@ -1060,7 +1104,15 @@ export class RoomStage {
     );
     set('seeds', `You are growing ${grow.crop}. Switch to ${grow.crop === 'hops' ? 'grain' : 'hops'} seeds (E)`);
     const pick = sellPick(t);
-    set('sell', pick ? `Sell ${pick.qty} ${pick.name} to the Town Farm (E)` : 'Nothing in store to sell yet. Harvest first (E)');
+    const unit = pick ? townFarmUnitCg(town, pick.name) : null;
+    set(
+      'sell',
+      pick
+        ? unit === null
+          ? `Sell ${pick.qty} ${pick.name} to the Town Farm (E)`
+          : `Sell ${pick.qty} ${pick.name}: ${(unit / 100).toFixed(2)} gold each, ${((unit * pick.qty) / 100).toFixed(2)} gold in all (E)`
+        : 'Nothing in store to sell yet. Harvest first (E)',
+    );
   }
 
   // ------------------------------------------------------------------ camera, talk, sleep
@@ -1095,6 +1147,12 @@ export class RoomStage {
     };
     fade(this.wallBack, cp.z > -1);
     fade(this.wallLeft, cp.x > -1.5);
+  }
+
+  /** A buyer walks to the Town Farm stand after a real sale. Called only when a sell has gone through, so what you see matches the chain. */
+  showSale(qty: number, crop: 'grain' | 'hops'): void {
+    if (this.disposed || this.o.kind !== 'farm') return;
+    this.addShopper(90 + (qty % 7), { x: 0, z: 5.9 }, { x: 6.6, z: 0.9 }, { x: 7.2, z: -2.4 }, [`${qty} ${crop} for the Town Farm, please.`, 'Weighed and paid. Thank you!'], 0.2, [[[0, 4.5], [4.8, 3.2]]], qty, true);
   }
 
   /** Show what the player is doing right now ("Harvesting the field…") over their head, or clear it. */
@@ -1228,6 +1286,133 @@ export class RoomStage {
     return true;
   }
 
+  // ------------------------------------------------------------------ customers buying things
+  /** Show a speech bubble at a spot for a few seconds. */
+  private say(text: string, x: number, y: number, z: number, secs: number, t: number): void {
+    let e = this.says.find((q) => t > q.until);
+    if (!e) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.63), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false }));
+      mesh.renderOrder = 6;
+      this.scene.add(mesh);
+      e = { mesh, until: 0 };
+      this.says.push(e);
+    }
+    e.until = t + secs;
+    const mm = e.mesh.material as THREE.MeshBasicMaterial;
+    mm.map = this.bubbleFor(text);
+    mm.needsUpdate = true;
+    e.mesh.position.set(x, y, z);
+    e.mesh.visible = true;
+  }
+
+  private segmentClear(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25));
+    for (let i = 0; i <= n; i++) if (this.hits(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
+    return true;
+  }
+
+  /** A customer who walks in, buys something at the counter, talks to the shopkeeper, and leaves carrying it. */
+  private addShopper(seed: number, door: { x: number; z: number }, spot: { x: number; z: number }, keeper: { x: number; z: number }, lines: [string, string], delay: number, routes: [number, number][][], n: number, once = false): void {
+    const buy = this.freeNear(spot);
+    let path: { x: number; z: number }[] | null = null;
+    let buyAt = 2;
+    for (const route of routes) {
+      const via = route.map((m) => ({ x: m[0], z: m[1] }));
+      const trial = [door, ...via, buy, ...[...via].reverse(), door];
+      if (trial.slice(1).every((q, i) => this.segmentClear(trial[i]!, q))) {
+        path = trial;
+        buyAt = via.length + 1;
+        break;
+      }
+    }
+    if (!path) return;
+    const b = this.person(seed, door.x, door.z, { mode: 'walk' });
+    const item = box(0.26, 0.26, 0.26, mat([0xd62839, 0x2e8b57, 0x3a86ff, 0xe8a317][n % 4]!), 0.28, 0.95, 0.22);
+    item.visible = false;
+    b.fig.root.add(item);
+    b.fig.root.visible = false;
+    this.shoppers.push({ b, path, buy: buyAt, seg: 0, px: door.x, pz: door.z, phase: 0, tBuy: 0, wait: delay, item, keeper, said: 0, lines, once });
+  }
+
+  private stepShoppers(dt: number, t: number): void {
+    for (const s of this.shoppers) {
+      const root = s.b.fig.root;
+      if (s.wait > 0) {
+        s.wait -= dt;
+        root.visible = false;
+        if (s.wait <= 0) {
+          s.seg = 0;
+          s.px = s.path[0]!.x;
+          s.pz = s.path[0]!.z;
+          s.item.visible = false;
+          s.phase = 0;
+          root.visible = true;
+        }
+        continue;
+      }
+      if (s.phase === 1) {
+        // At the counter: ask, get served, pay, take the goods.
+        s.tBuy += dt;
+        s.b.mode = 'chat';
+        root.rotation.y = Math.atan2(s.keeper.x - s.px, s.keeper.z - s.pz);
+        if (s.said === 0 && s.tBuy > 0.3) {
+          s.said = 1;
+          this.say(s.lines[0], s.px, 2.2, s.pz, 2.2, t);
+        } else if (s.said === 1 && s.tBuy > 2.6) {
+          s.said = 2;
+          this.say(s.lines[1], s.keeper.x, 2.3, s.keeper.z, 2.2, t);
+        } else if (s.said === 2 && s.tBuy > 4.2) {
+          s.said = 3;
+          s.item.visible = true;
+        } else if (s.tBuy > 5.2) {
+          s.phase = 0;
+          s.said = 0;
+          s.seg++;
+        }
+        root.position.set(s.px, 0.1, s.pz);
+        continue;
+      }
+      const next = s.path[s.seg + 1];
+      if (!next && s.once) {
+        // A one-off buyer (a real sale) is done: take the figure out of the scene.
+        root.visible = false;
+        this.scene.remove(root);
+        this.bobbers = this.bobbers.filter((q) => q !== s.b);
+        this.shoppers = this.shoppers.filter((q) => q !== s);
+        continue;
+      }
+      if (!next) {
+        s.wait = 9 + (s.px % 1) * 6; // gone for a while, then someone comes in again
+        root.visible = false;
+        continue;
+      }
+      const dx = next.x - s.px;
+      const dz = next.z - s.pz;
+      const d = Math.hypot(dx, dz);
+      const step = 1.3 * dt;
+      s.b.mode = 'walk';
+      if (d <= step) {
+        s.px = next.x;
+        s.pz = next.z;
+        s.seg++;
+        if (s.seg === s.buy) {
+          s.phase = 1;
+          s.tBuy = 0;
+          s.said = 0;
+        }
+      } else {
+        s.px += (dx / d) * step;
+        s.pz += (dz / d) * step;
+        root.rotation.y = Math.atan2(dx, dz);
+      }
+      root.position.set(s.px, 0.1, s.pz);
+    }
+    for (const e of this.says) {
+      if (t > e.until) e.mesh.visible = false;
+      else e.mesh.quaternion.copy(this.camera.quaternion);
+    }
+  }
+
   private stepPlayer(dt: number, t: number): void {
     const p = this.pl;
     if (!p) return;
@@ -1318,14 +1503,11 @@ export class RoomStage {
     this.stepPlayer(dt, (now - this.t0) / 1000);
     if (this.farmer) {
       const t = this.reduced ? 0 : this.clock.getElapsedTime();
+      // The farm hand works in one spot at the front of the rows, bent over the plants, instead of pacing the field.
       const f = this.farmer;
-      const span = f.toX - f.fromX;
-      const phase = (t * 0.35) % 2; // out and back
-      const u = phase < 1 ? phase : 2 - phase;
-      f.fig.root.position.x = f.fromX + span * u;
-      f.fig.root.position.z = f.z;
-      f.fig.root.rotation.y = phase < 1 ? Math.PI / 2 : -Math.PI / 2;
-      f.fig.animate(t, 'walk', 0.9);
+      f.fig.root.position.set(f.fromX, 0.1, f.z);
+      f.fig.root.rotation.y = Math.PI;
+      f.fig.animate(t, 'browse', 1);
       this.sway.forEach((pl, i) => (pl.rotation.z = Math.sin(t * 1.4 + i * 0.5) * 0.05));
     }
     if (!this.reduced) {
@@ -1337,6 +1519,7 @@ export class RoomStage {
       this.dynBobbers.forEach((b) => b.fig.animate(0, b.mode));
     }
     this.stepChat((now - this.t0) / 1000);
+    this.stepShoppers(dt, (now - this.t0) / 1000);
     this.renderer.render(this.scene, this.camera);
   };
 

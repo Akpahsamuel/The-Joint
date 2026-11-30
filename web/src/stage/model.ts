@@ -147,7 +147,17 @@ export function farmGrowth(t: TavernJson | null | undefined, town: TownJson | nu
   };
 }
 
-/** What the Town Farm stand sells in one press: the crop being grown first, else the other, at most one batch (100). */
+/** The Town Farm pays this share of the market price (basis points), and takes at most this many units per farm per game day. */
+export const TOWN_FARM_BUY_BPS = 7000;
+export const TOWN_FARM_DAILY_PER_FARM = 60;
+
+/** What the Town Farm pays for one unit, in centigold, from today's market price. Null until the town is read. */
+export function townFarmUnitCg(town: TownJson | null | undefined, crop: 'grain' | 'hops'): number | null {
+  const m = town && !town.error ? town.market?.find((g) => g.id === (crop === 'hops' ? 2 : 1)) : undefined;
+  return m ? Math.max(1, Math.floor((m.price * TOWN_FARM_BUY_BPS) / 10000)) : null;
+}
+
+/** What the Town Farm stand sells in one press: the crop being grown first, else the other, at most one day's allowance (60). */
 export function sellPick(t: TavernJson | null | undefined): { good: 1 | 2; qty: number; name: 'grain' | 'hops' } | null {
   if (!t || t.error || t.role !== 'farm') return null;
   const grain = t.inv?.[1] ?? 0;
@@ -155,7 +165,7 @@ export function sellPick(t: TavernJson | null | undefined): { good: 1 | 2; qty: 
   const order: ('grain' | 'hops')[] = t.crop === 1 ? ['hops', 'grain'] : ['grain', 'hops'];
   for (const name of order) {
     const have = name === 'hops' ? hops : grain;
-    if (have > 0) return { good: name === 'hops' ? 2 : 1, qty: Math.min(have, 100), name };
+    if (have > 0) return { good: name === 'hops' ? 2 : 1, qty: Math.min(have, TOWN_FARM_DAILY_PER_FARM), name };
   }
   return null;
 }
