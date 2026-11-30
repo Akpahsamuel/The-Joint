@@ -503,6 +503,7 @@ func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if q.Get("error") != "" {
+		s.log.Error("google callback returned an error", "google_error", q.Get("error"))
 		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=error", http.StatusFound)
 		return
 	}
@@ -510,12 +511,13 @@ func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 	code := q.Get("code")
 	st, err := s.store.TakeOAuthState(state)
 	if err != nil {
+		s.log.Error("google callback: unknown or expired state")
 		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=state", http.StatusFound)
 		return
 	}
 	tr, err := s.google.Exchange(r.Context(), code, st.CodeVerifier)
 	if err != nil {
-		s.log.Error("google token exchange failed")
+		s.log.Error("google token exchange failed", "reason", err.Error())
 		http.Redirect(w, r, s.cfg.AppOrigin+"/?auth=exchange", http.StatusFound)
 		return
 	}
