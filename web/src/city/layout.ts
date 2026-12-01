@@ -259,6 +259,60 @@ export function blocked(plan: CityPlan, x: number, z: number, pad = 0.4): Plot |
   return null;
 }
 
+type Rect = { x: number; z: number; hx: number; hz: number };
+const rectCache = new WeakMap<CityPlan, Rect[]>();
+
+/** The same boxes `blocked` uses, as rectangles, so a whole step can be tested instead of one point. */
+function rectsOf(plan: CityPlan): Rect[] {
+  let list = rectCache.get(plan);
+  if (list) return list;
+  const pad = 0.4;
+  list = [];
+  for (const p of plan.plots) {
+    if (p.h <= 0) continue;
+    const hx = p.w / 2 - 1 + pad;
+    const hz = p.d / 2 - 1 + pad;
+    if (hx > 0 && hz > 0) list.push({ x: p.x, z: p.z, hx, hz });
+  }
+  for (const s of solidsOf(plan)) list.push({ x: s.x, z: s.z, hx: s.hx + pad, hz: s.hz + pad });
+  rectCache.set(plan, list);
+  return list;
+}
+
+/** Boxes the walker cannot cross. Same shapes and padding as `blocked`. */
+export function blockerRects(plan: CityPlan): readonly Rect[] {
+  return rectsOf(plan);
+}
+
+/** True when the straight step from (x0, z0) to (x1, z1) crosses a building, stall, barn or tree. */
+export function blocksSegment(plan: CityPlan, x0: number, z0: number, x1: number, z1: number): boolean {
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  for (const r of rectsOf(plan)) {
+    if (segmentHits(x0, z0, dx, dz, r.x - r.hx, r.z - r.hz, r.x + r.hx, r.z + r.hz)) return true;
+  }
+  return false;
+}
+
+/** Liang-Barsky: the segment (x, z) + t (dx, dz), t in [0, 1], against an axis-aligned box. */
+function segmentHits(x: number, z: number, dx: number, dz: number, minX: number, minZ: number, maxX: number, maxZ: number): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const clip = (p: number, q: number): boolean => {
+    if (p === 0) return q >= 0;
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  return clip(-dx, x - minX) && clip(dx, maxX - x) && clip(-dz, z - minZ) && clip(dz, maxZ - z);
+}
+
 /** The plot whose door is closest to (x, z) within reach, for "go in" prompts. */
 export function nearestDoor(plan: CityPlan, x: number, z: number, reach = 3.2): Plot | null {
   let best: Plot | null = null;

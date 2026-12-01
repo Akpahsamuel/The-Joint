@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { blocked, cityPlan, farmBarn, farmFences, farmSilo, hotelName, houseTree, marketStalls, nearestDoor, parkTrees, shopName, type BusinessRef, type CityPlan, type Plot } from './layout';
+import { blocked, blocksSegment, cityPlan, farmBarn, farmFences, farmSilo, hotelName, houseTree, marketStalls, nearestDoor, parkTrees, shopName, type BusinessRef, type CityPlan, type Plot } from './layout';
 import type { TownJson } from '../chain/reads';
 import { isNight, isDusk } from '../stage/model';
 import { Figure, PLAYER_LOOK, lookFor } from './figure';
+import { walkRoute } from './route';
 import { BOX, CAR_LEN, CAR_WIDTH, STOP, WALK, TownSim, axisOf, gridOf, lightGroup, lightState, signalized, type Axis, type Light } from './traffic';
 
 /**
@@ -156,7 +157,12 @@ export class CityStage {
   private player: THREE.Group | null = null;
   private ring: THREE.Mesh | null = null;
   private pos = new THREE.Vector3();
-  private target: THREE.Vector3 | null = null;
+  /** Waypoints for a map or ground click. Empty while the player steers with the keys. */
+  private path: { x: number; z: number }[] = [];
+  /** The clicked point, kept so a blocked step can look for another way through. */
+  private goal: { x: number; z: number } | null = null;
+  private stuck = 0;
+  private repaths = 0;
   private keys = new Set<string>();
   private inputOn = true;
   private yaw = 0;
@@ -216,10 +222,24 @@ export class CityStage {
     return { x: this.pos.x, z: this.pos.z };
   }
 
-  /** Walk to a point (from the map). */
+  /** Walk to a point (from the map or a click on the ground), turning along the streets to get there. */
   walkTo(x: number, z: number): void {
     if (!this.opts.walk) return;
-    this.target = new THREE.Vector3(x, 0, z);
+    this.setRoute(x, z);
+  }
+
+  private setRoute(x: number, z: number): void {
+    this.goal = { x, z };
+    this.path = walkRoute(this.plan, { x: this.pos.x, z: this.pos.z }, this.goal);
+    this.stuck = 0;
+    this.repaths = 0;
+  }
+
+  private clearRoute(): void {
+    this.path = [];
+    this.goal = null;
+    this.stuck = 0;
+    this.repaths = 0;
   }
 
   /** Real businesses changed: rebuild the plan and the buildings. */
@@ -241,6 +261,7 @@ export class CityStage {
     }
     if (this.player) this.world.add(this.player);
     if (this.ring) this.world.add(this.ring);
+    this.clearRoute();
     this.applyTime();
   }
 
@@ -816,7 +837,7 @@ export class CityStage {
       if (typing() || !this.inputOn) return;
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         this.keys.add(k);
-        this.target = null;
+        this.clearRoute();
         if (k.startsWith('arrow')) e.preventDefault();
       }
       if (k === 'e' && this.near && this.opts.walk) this.opts.onEnter?.(this.near);
@@ -865,7 +886,7 @@ export class CityStage {
       const ndc = new THREE.Vector2(((pe.clientX - rect.left) / rect.width) * 2 - 1, -((pe.clientY - rect.top) / rect.height) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.camera);
       const hit = this.raycaster.intersectObject(this.ground)[0];
-      if (hit) this.target = new THREE.Vector3(hit.point.x, 0, hit.point.z);
+      if (hit) this.setRoute(hit.point.x, hit.point.z);
     };
     this.on(this.host, 'pointerup', release);
     this.on(this.host, 'pointercancel', release);
@@ -877,7 +898,7 @@ export class CityStage {
     const mine = this.plan.plots.find((p) => p.owner && p.owner === this.opts.me);
     if (!mine || !this.opts.walk) return false;
     this.pos.set(mine.door.x, 0, mine.door.z);
-    this.target = null;
+    this.clearRoute();
     return true;
   }
 
@@ -896,7 +917,7 @@ export class CityStage {
     const home = this.plan.plots.find((p) => p.home);
     if (!home || !this.opts.walk) return false;
     this.pos.set(home.door.x, 0, home.door.z);
-    this.target = null;
+    this.clearRoute();
     return true;
   }
 
@@ -905,7 +926,7 @@ export class CityStage {
     this.inputOn = on;
     if (!on) {
       this.keys.clear();
-      this.target = null;
+      this.clearRoute();
     }
   }
 
@@ -1027,32 +1048,73 @@ export class CityStage {
       const speed = 9;
       const dir = new THREE.Vector3();
       const k = this.keys;
+      let keyed = false;
       if (k.has('w') || k.has('arrowup')) dir.z -= 1;
       if (k.has('s') || k.has('arrowdown')) dir.z += 1;
       if (k.has('a') || k.has('arrowleft')) dir.x -= 1;
       if (k.has('d') || k.has('arrowright')) dir.x += 1;
       if (dir.lengthSq() > 0) {
+        keyed = true;
+        this.clearRoute();
         // Keys are relative to the screen, so they follow the camera as it turns.
         const c = Math.cos(this.yaw);
         const sn = Math.sin(this.yaw);
         dir.set(dir.x * c + dir.z * sn, 0, -dir.x * sn + dir.z * c);
-      }
-      if (dir.lengthSq() === 0 && this.target) {
-        dir.set(this.target.x - this.pos.x, 0, this.target.z - this.pos.z);
-        if (dir.length() < 0.4) {
-          this.target = null;
+      } else if (this.path.length) {
+        // Follow the next corner, and skip any the player has already reached.
+        for (let n = 0; n < 4 && this.path.length; n++) {
+          const wp = this.path[0]!;
+          dir.set(wp.x - this.pos.x, 0, wp.z - this.pos.z);
+          if (dir.length() >= 0.45) break;
+          this.path.shift();
           dir.set(0, 0, 0);
         }
+        if (!this.path.length) this.goal = null;
       }
       if (dir.lengthSq() > 0) {
-        dir.normalize().multiplyScalar(speed * dt);
+        const dist = dir.length();
+        let pace = speed;
+        if (keyed) {
+          this.player.rotation.y = Math.atan2(dir.x, dir.z);
+        } else {
+          // Turn to face the street ahead before walking hard into the new direction.
+          const want = Math.atan2(dir.x, dir.z);
+          const delta = Math.atan2(Math.sin(want - this.player.rotation.y), Math.cos(want - this.player.rotation.y));
+          const maxTurn = 10 * dt;
+          this.player.rotation.y += Math.max(-maxTurn, Math.min(maxTurn, delta));
+          if (Math.abs(delta) > 0.7) pace = speed * 0.35;
+        }
+        const step = Math.min(pace * dt, dist);
+        dir.multiplyScalar(step / dist);
         const half = this.plan.size / 2 + 20;
         const nx = Math.max(-half, Math.min(half, this.pos.x + dir.x));
         const nz = Math.max(-half, Math.min(half, this.pos.z + dir.z));
-        if (!blocked(this.plan, nx, this.pos.z) && !this.hitsCar(nx, this.pos.z)) this.pos.x = nx;
-        if (!blocked(this.plan, this.pos.x, nz) && !this.hitsCar(this.pos.x, nz)) this.pos.z = nz;
-        this.player.rotation.y = Math.atan2(dir.x, dir.z);
-        this.moving = true;
+        const ox = this.pos.x;
+        const oz = this.pos.z;
+        // A cleared route is a straight step. Take it whole so a corner is not clipped by sliding one axis at a time.
+        const direct = !keyed && !blocksSegment(this.plan, ox, oz, nx, nz) && !this.hitsCar(nx, nz);
+        const wallX = !direct && !!blocked(this.plan, nx, this.pos.z);
+        const wallZ = !direct && !!blocked(this.plan, this.pos.x, nz);
+        if (direct) {
+          this.pos.x = nx;
+          this.pos.z = nz;
+        } else {
+          if (!wallX && !this.hitsCar(nx, this.pos.z)) this.pos.x = nx;
+          if (!wallZ && !this.hitsCar(this.pos.x, nz)) this.pos.z = nz;
+        }
+        const moved = this.pos.x !== ox || this.pos.z !== oz;
+        this.moving = moved;
+        // A building in the way means the route is stale. Look again, then stop rather than grind into it.
+        if (!keyed && this.path.length && !moved && wallX && wallZ) {
+          this.stuck += dt;
+          if (this.stuck > 0.6) {
+            this.stuck = 0;
+            if (this.goal && this.repaths < 2) {
+              this.repaths++;
+              this.path = walkRoute(this.plan, { x: this.pos.x, z: this.pos.z }, this.goal);
+            } else this.clearRoute();
+          }
+        } else if (moved) this.stuck = 0;
       } else {
         this.moving = false;
       }
