@@ -85,6 +85,18 @@ export class TxClient {
     return this.call('Hire', []);
   }
 
+  buyMeal(): Promise<TxResult> {
+    return this.call('BuyMeal', []);
+  }
+
+  seeDoctor(): Promise<TxResult> {
+    return this.call('SeeDoctor', []);
+  }
+
+  sleep(): Promise<TxResult> {
+    return this.call('Sleep', []);
+  }
+
   brew(): Promise<TxResult> {
     return this.call('Brew', []);
   }

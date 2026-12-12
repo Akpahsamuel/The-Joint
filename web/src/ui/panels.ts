@@ -1,6 +1,6 @@
 import { copy } from '../copy/strings';
 import { escapeHtml } from './dom';
-import { TOWN_FARM_DAILY_PER_FARM, farmGrowth, townFarmUnitCg } from '../stage/model';
+import { CLINIC_COST_CG, MEAL_COST_CG, SLEEP_BELOW, TOWN_FARM_DAILY_PER_FARM, WELL_LOW, farmGrowth, townFarmUnitCg, wellbeingOf } from '../stage/model';
 import type { CrewJson, ListingsJson, SeasonJson, TavernJson, TopJson, TownJson, VillagerJson, VillagersPageJson } from '../chain/reads';
 import { prizeUgnot, shopPriceUgnot, type ShopItem } from '../chain/limits';
 import { shownPotUgnot } from '../chain/pot';
@@ -30,6 +30,24 @@ function dis(snapshot: PanelSnapshot): string {
 
 function field(name: string, label: string, value: string, snapshot: PanelSnapshot): string {
   return `<label>${escapeHtml(label)}<input name="${name}" value="${escapeHtml(value)}" inputmode="numeric" autocomplete="off" ${dis(snapshot)} /></label>`;
+}
+
+/** Food, rest and care with what you can do about each. Spending is real gold; nothing here changes harvests or scores. */
+function wellbeingBlock(t: PanelSnapshot['tavern'], snapshot: PanelSnapshot): string {
+  const w = wellbeingOf(t);
+  if (!w) return '';
+  const bar = (label: string, v: number) =>
+    `<div class="need${v < WELL_LOW ? ' low' : ''}"><span>${escapeHtml(label)}</span><progress max="100" value="${v}"></progress><span class="num">${v}</span></div>`;
+  const gold = (cg: number) => (cg / 100).toFixed(2);
+  return `<div class="group wellbeing">
+      <p class="group-title">You</p>
+      ${bar('Food', w.food)}${bar('Rest', w.rest)}${bar('Care', w.care)}
+      <div class="row">
+        <button type="button" class="ghost" data-action="buy-meal" ${dis(snapshot)}>Buy a meal (${gold(MEAL_COST_CG)} gold)</button>
+        <button type="button" class="ghost" data-action="see-doctor" ${dis(snapshot)}>See a doctor (${gold(CLINIC_COST_CG)} gold)</button>
+      </div>
+      <p class="hint">Sleep for free at your home (press G, then E at the bed) when your rest is under ${SLEEP_BELOW}. Food, rest and care fall as game time passes. They never change your harvests, sales or season score, and gold is for play only: income is not promised.</p>
+    </div>`;
 }
 
 /** What the Town Farm pays today, so you see the price before you sell. */
@@ -141,6 +159,7 @@ export function businessPanel(_address: string, snapshot: PanelSnapshot, dripLin
     ${offline}
     ${ledger}
     ${open}
+    ${has ? wellbeingBlock(t, snapshot) : ''}
     ${run}
     ${farm}
     ${isFarm ? '' : `<div class="row">

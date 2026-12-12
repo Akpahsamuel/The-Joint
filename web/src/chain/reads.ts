@@ -43,6 +43,10 @@ export type TavernJson = {
   storageCap?: number;
   /** Game hour of the last harvest or settle; growth since then is capped at 24 hours. */
   lastHour?: number;
+  /** The owner's wellbeing, 0..100 (read from the realm, which decays it with game time). */
+  food?: number;
+  rest?: number;
+  care?: number;
   hasNeon?: boolean;
   dormant?: boolean;
   hasBarmaid?: boolean;

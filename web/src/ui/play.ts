@@ -10,7 +10,7 @@ import { createProvider } from '../chain/provider';
 import { config } from '../config';
 import { realmPanicMessage } from '../chain/errors';
 import type { RoomStage } from '../stage/room';
-import { sellPick } from '../stage/model';
+import { CLINIC_COST_CG, MEAL_COST_CG, SLEEP_BELOW, sellPick, wellPrompts, wellbeingOf } from '../stage/model';
 import type { CityStage } from '../city/world';
 import type { Plot } from '../city/layout';
 import { drawMap, mapToGround, MAP_LEGEND, type MapView } from '../city/map';
@@ -37,7 +37,18 @@ import {
 import { businessPanel, crewPanel, guidePanel, marketPanel, seasonPanel, shopPanel, type PanelSnapshot } from './panels';
 import { try3d } from './no3d';
 
-type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'guide' | 'settings' | 'visit';
+type Tab = 'business' | 'market' | 'crew' | 'season' | 'shop' | 'guide' | 'settings';
+
+/** The game's screens, in menu order. Each opens over the street from the menu bar or its number key. */
+const SCREENS: { tab: Tab; key: string; label: string }[] = [
+  { tab: 'business', key: '1', label: copy.myBusiness },
+  { tab: 'market', key: '2', label: copy.market },
+  { tab: 'crew', key: '3', label: copy.crew },
+  { tab: 'season', key: '4', label: copy.season },
+  { tab: 'shop', key: '5', label: copy.shop },
+  { tab: 'guide', key: '6', label: copy.guide },
+  { tab: 'settings', key: '7', label: copy.settings },
+];
 
 type Snapshot = PanelSnapshot;
 
@@ -47,6 +58,10 @@ export function renderPlay(
   onLoggedOut: () => void,
 ): void {
   let tab: Tab = 'business';
+  /** True while one of the screens is open over the street. The street and rooms ignore movement keys then. */
+  let screenOpen = false;
+  /** The first read of a new player opens My business once, so the first thing they see is how to start. */
+  let autoOpened = false;
   let busy = false;
   let listingsOffset = 0;
   let snapshot: Snapshot = {};
@@ -62,16 +77,34 @@ export function renderPlay(
   let timers: ReturnType<typeof setInterval>[] = [];
   const keyHandler = (e: KeyboardEvent) => {
     const a = document.activeElement;
-    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
-    if (e.key.toLowerCase() === 'm') toggleMap();
-    if (e.key.toLowerCase() === 'h') goMine();
-    if (e.key.toLowerCase() === 'g') goHome();
-    if (e.key.toLowerCase() === 'q') holdTurn(-1);
-    if (e.key.toLowerCase() === 'r') holdTurn(1);
-    if (e.key === 'Escape') {
-      closeMap();
-      leaveInside();
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) {
+      if (e.key === 'Escape' && screenOpen) {
+        (a as HTMLElement).blur();
+        closeScreen();
+      }
+      return;
     }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape') {
+      if (screenOpen) closeScreen();
+      else {
+        closeMap();
+        leaveInside();
+      }
+      return;
+    }
+    const slot = SCREENS.find((sc) => sc.key === e.key);
+    if (slot) {
+      toggleScreen(slot.tab);
+      return;
+    }
+    if (screenOpen) return;
+    const k = e.key.toLowerCase();
+    if (k === 'm') toggleMap();
+    if (k === 'h') goMine();
+    if (k === 'g') goHome();
+    if (k === 'q') holdTurn(-1);
+    if (k === 'r') holdTurn(1);
   };
   const keyUpHandler = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
@@ -212,6 +245,13 @@ export function renderPlay(
     }
     // A logout during this read must not paint the play shell back over the landing page.
     if (session()?.address !== s.address) return;
+    if (!autoOpened && !snapshot.offline) {
+      autoOpened = true;
+      if (!(snapshot.tavern && !snapshot.tavern.error)) {
+        openScreen('business');
+        return;
+      }
+    }
     paint();
   };
 
@@ -269,6 +309,27 @@ export function renderPlay(
       if (!pick) return setStatus('Nothing in your store to sell yet. Harvest first.', 'err');
       void withTx((tx) => tx.sellGood(pick.good, pick.qty), 'sell-good');
     } else if (id === 'brew') void withTx((tx) => tx.brew(), 'brew');
+    else if (id === 'meal') {
+      const w = wellbeingOf(t);
+      if (!t) return setStatus('Open a joint or a farm first. Your meals are tracked with your business.', 'err');
+      if (!w) return setStatus(NEEDS_NOT_LIVE, 'err');
+      if (w.food > 55) return setStatus('You are not hungry yet. A meal helps once your food is 55 or lower.', 'err');
+      void withTx((tx) => tx.buyMeal(), 'buy-meal');
+    } else if (id === 'doctor') {
+      const w = wellbeingOf(t);
+      if (!t) return setStatus('Open a joint or a farm first. Your care is tracked with your business.', 'err');
+      if (!w) return setStatus(NEEDS_NOT_LIVE, 'err');
+      if (w.care > 40) return setStatus('You are healthy. A doctor visit helps once your care is 40 or lower.', 'err');
+      void withTx((tx) => tx.seeDoctor(), 'see-doctor');
+    } else if (id === 'sleep') {
+      if (!t) return setStatus('Open a joint or a farm first. Your rest is tracked with your business.', 'err');
+      const w = wellbeingOf(t);
+      if (!w) return setStatus(NEEDS_NOT_LIVE, 'err');
+      if (w.rest >= SLEEP_BELOW) return setStatus(`You are not tired yet. You can sleep once your rest is under ${SLEEP_BELOW}.`, 'err');
+      void withTx((tx) => tx.sleep(), 'sleep').then(() => {
+        if ((snapshot.tavern?.rest ?? 0) >= 100) room?.sleepNow();
+      });
+    }
   };
   const interiorOpts = (kind: 'joint' | 'farm', own: boolean) => ({
     actions: own,
@@ -286,7 +347,7 @@ export function renderPlay(
     insideToken++;
     room?.dispose();
     room = null;
-    city?.setInputEnabled(true);
+    city?.setInputEnabled(!screenOpen);
     showInsidePrompt(null);
     const cap = root.querySelector('#inside-caption') as HTMLElement | null;
     if (cap) cap.hidden = true;
@@ -321,7 +382,7 @@ export function renderPlay(
     void import('../stage/room').then(({ RoomStage, roomCaption }) => {
       if (token !== insideToken) return;
       room?.dispose();
-      const opts = { kind, seed: p.seed, district: p.district, home: !!p.home, actions: !!p.home, onPrompt: showInsidePrompt, onLeave: () => leaveInside() };
+      const opts = { kind, seed: p.seed, district: p.district, home: !!p.home, actions: !!p.home || p.kind === 'shop', onStation, onPrompt: showInsidePrompt, onLeave: () => leaveInside() };
       room = try3d(host, () => new RoomStage(host, opts));
       const cap = root.querySelector('#inside-caption') as HTMLElement | null;
       if (cap) {
@@ -330,6 +391,32 @@ export function renderPlay(
         cap.hidden = false;
       }
     });
+  };
+  /** Movement keys go to the street, or to the room you are in, unless a screen is open over them. */
+  const setPlayInput = (on: boolean) => {
+    city?.setInputEnabled(on && !room);
+    room?.setInputEnabled(on);
+  };
+  const farmerNow = () => !!snapshot.tavern && !snapshot.tavern.error && snapshot.tavern.role === 'farm';
+  const openScreen = (t: Tab) => {
+    if (t === 'crew' && farmerNow()) t = 'business';
+    tab = t;
+    screenOpen = true;
+    closeMap();
+    setPlayInput(false);
+    paint();
+    (root.querySelector('#screen') as HTMLElement | null)?.focus();
+  };
+  const closeScreen = () => {
+    if (!screenOpen) return;
+    screenOpen = false;
+    setPlayInput(true);
+    paint();
+    ((root.querySelector('#inside') as HTMLElement | null)?.hidden === false ? null : (root.querySelector('#stage') as HTMLElement | null))?.focus();
+  };
+  const toggleScreen = (t: Tab) => {
+    if (screenOpen && tab === t) closeScreen();
+    else openScreen(t);
   };
   /** Jump to the player's own door, so they never end up at someone else's farm or joint by mistake. */
   const goMine = () => {
@@ -365,6 +452,15 @@ export function renderPlay(
     const el = root.querySelector('#bigmap') as HTMLElement | null;
     if (el) el.hidden = true;
   };
+  /** Someone else's joint or farm: a card in the corner of the room with their books, not a screen over it. */
+  const showVisitCaption = () => {
+    const cap = root.querySelector('#inside-caption') as HTMLElement | null;
+    if (!cap || !visit) return;
+    const html = visitCaptionHtml(visit, session()?.address ?? '');
+    if (!html) return;
+    cap.innerHTML = html;
+    cap.hidden = false;
+  };
   const enter = (p: Plot) => {
     const me = session()?.address;
     if (p.home) {
@@ -372,24 +468,22 @@ export function renderPlay(
       return;
     }
     if (p.owner && p.owner === me) {
-      tab = 'business';
+      // Your own door: walk in and work at the stations. The numbers live on the My business screen.
       if (p.kind === 'joint' || p.kind === 'farm') goInside(p.kind);
-      paint();
+      else openScreen('business');
       return;
     }
     if (p.kind === 'market') {
-      tab = 'market';
-      paint();
+      openScreen('market');
       return;
     }
     visit = { plot: p };
-    tab = 'visit';
-    paint();
     if (p.kind === 'shop' || p.kind === 'house' || p.kind === 'hotel') goInsideRoom(p);
     // Walk into someone else's joint: same interior, drawn from their record once it is read.
     if ((p.kind === 'joint' || p.kind === 'farm') && p.owner) {
       insideVisit = true;
       goInside(p.kind);
+      showVisitCaption();
     }
     if (p.owner) {
       void (async () => {
@@ -398,8 +492,10 @@ export function renderPlay(
           const rec = await reads.tavern(p.owner!);
           if (visit && visit.plot === p) {
             visit.record = rec;
-            if (insideVisit) room?.update(stageData());
-            if (tab === 'visit') paint();
+            if (insideVisit) {
+              room?.update(stageData());
+              showVisitCaption();
+            }
           }
         } catch {
           /* visit card stays without live numbers */
@@ -413,13 +509,15 @@ export function renderPlay(
     const s = session();
     if (!s) return;
     root.innerHTML = `
-      <main class="room">
+      <main class="room play">
         <div class="scene" id="scene">
           <div class="city" id="stage" role="application" aria-label="The city. Walk with W A S D or the arrow keys, or click the ground. Press E at a door to go in, M for the map."></div>
           <div class="hud">
             <div class="door-prompt" id="door-prompt" hidden><span id="door-text"></span><button type="button" id="btn-enter">Go in (E)</button></div>
             <div class="mini"><canvas id="minimap" width="200" height="200" aria-hidden="true"></canvas><button type="button" class="ghost" id="btn-map">Map (M)</button><button type="button" class="ghost" id="btn-mine">My business (H)</button><button type="button" class="ghost" id="btn-home">My home (G)</button></div>
-            <p class="walk-hint">Walk with W A S D, the arrow keys or a click. E at a door goes in. Drag, or hold Q and R, to look all the way round.</p>
+            <div class="needs-chip" id="needs-chip" hidden role="status"></div>
+            <p class="walk-hint">Walk with W A S D or a click. E at a door goes in. 1 to 7 open the screens. Drag, or Q and R, to look round.</p>
+            <p class="hud-honesty">${escapeHtml(copy.honesty)}</p>
           </div>
           <div class="bigmap" id="bigmap" hidden>
             <div class="bigmap-card">
@@ -443,29 +541,29 @@ export function renderPlay(
           <p class="clock" id="clock"></p>
           <p class="purse" id="purse"></p>
         </header>
-        <aside class="counter" aria-label="Your joint">
-          <p class="who">@${escapeHtml(s.handle)}</p>
-          <nav class="plates" aria-label="Play">
-            ${tabBtn('business', copy.myBusiness)}
-            ${tabBtn('market', copy.market)}
-            ${tabBtn('crew', copy.crew)}
-            ${tabBtn('season', copy.season)}
-            ${tabBtn('shop', copy.shop)}
-            ${tabBtn('guide', copy.guide)}
-            ${tabBtn('settings', copy.settings)}
-          </nav>
-          <section class="panel" id="panel"></section>
-          <p class="status" id="status" data-kind="" aria-live="polite">${escapeHtml(store.get().status)}</p>
-          <p class="honesty">${escapeHtml(copy.honesty)}</p>
-        </aside>
+        <nav class="menu" aria-label="Screens">
+          ${SCREENS.map((sc) => tabBtn(sc.tab, sc.label, sc.key)).join('')}
+        </nav>
+        <div class="screen-wrap" id="screen-wrap" hidden>
+          <div class="screen-back" id="screen-back"></div>
+          <aside class="screen" id="screen" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="screen-title">
+            <header class="screen-head">
+              <h2 id="screen-title"></h2>
+              <p class="who">@${escapeHtml(s.handle)}</p>
+              <button type="button" class="ghost" id="btn-screen-close">Close (Esc)</button>
+            </header>
+            <section class="panel" id="panel"></section>
+            <p class="status" id="status" data-kind="" aria-live="polite">${escapeHtml(store.get().status)}</p>
+            <p class="honesty">${escapeHtml(copy.honesty)}</p>
+          </aside>
+        </div>
         <div class="portrait-hint">Turn your phone sideways to see the street.</div>
       </main>`;
     root.querySelectorAll('[data-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        tab = (btn as HTMLElement).dataset.tab as Tab;
-        paint();
-      });
+      btn.addEventListener('click', () => openScreen((btn as HTMLElement).dataset.tab as Tab));
     });
+    root.querySelector('#btn-screen-close')!.addEventListener('click', () => closeScreen());
+    root.querySelector('#screen-back')!.addEventListener('click', () => closeScreen());
     const stageEl = root.querySelector('#stage') as HTMLElement;
     if (!cityLoading) {
       cityLoading = true;
@@ -544,12 +642,34 @@ export function renderPlay(
     // A farmer's dashboard has no crew or bar tools: that tab is for joints only.
     const isFarmer = snapshot.tavern && !snapshot.tavern.error && snapshot.tavern.role === 'farm';
     if (isFarmer && tab === 'crew') tab = 'business';
+    // Prompt when food, rest or care runs low, with the quick fix.
+    const chip = root.querySelector('#needs-chip') as HTMLElement | null;
+    if (chip) {
+      const prompts = wellPrompts(wellbeingOf(snapshot.tavern && !snapshot.tavern.error ? snapshot.tavern : null));
+      chip.hidden = prompts.length === 0;
+      chip.innerHTML = prompts
+        .map((q) => `<p><span>${escapeHtml(q.text)}</span>${q.need === 'food' ? '<button type="button" data-chip="meal">Buy a meal</button>' : q.need === 'care' ? '<button type="button" data-chip="doctor">See a doctor</button>' : '<button type="button" data-chip="home">Go home</button>'}</p>`)
+        .join('');
+      chip.querySelectorAll('[data-chip]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const k = (b as HTMLElement).dataset.chip;
+          if (k === 'meal') onStation('meal');
+          else if (k === 'doctor') onStation('doctor');
+          else goHome();
+        }),
+      );
+    }
     root.querySelectorAll('[data-tab="crew"]').forEach((b) => ((b as HTMLElement).hidden = !!isFarmer));
     root.querySelectorAll('[data-tab]').forEach((btn) => {
-      const on = (btn as HTMLElement).dataset.tab === tab;
+      const on = screenOpen && (btn as HTMLElement).dataset.tab === tab;
       btn.classList.toggle('on', on);
       btn.setAttribute('aria-current', on ? 'page' : 'false');
     });
+    const wrap = root.querySelector('#screen-wrap') as HTMLElement | null;
+    if (wrap) wrap.hidden = !screenOpen;
+    // Closed screens are not drawn: the street stays clear and nothing re-renders behind it.
+    if (!screenOpen) return;
+    (root.querySelector('#screen-title') as HTMLElement).textContent = SCREENS.find((sc) => sc.tab === tab)?.label ?? '';
     const panel = root.querySelector('#panel') as HTMLElement;
     if (tab === 'settings') {
       renderSettings(panel, client, () => {
@@ -561,11 +681,10 @@ export function renderPlay(
       });
       return;
     }
-    panel.innerHTML = tab === 'visit' ? visitHtml(visit, s.address) : panelHtml(tab, s.address, snapshot);
-    panel.querySelector('[data-action="go-mine"]')?.addEventListener('click', () => goMine());
-    panel.querySelector('#btn-visit-back')?.addEventListener('click', () => {
-      tab = 'business';
-      paint();
+    panel.innerHTML = panelHtml(tab, s.address, snapshot);
+    panel.querySelector('[data-action="go-mine"]')?.addEventListener('click', () => {
+      closeScreen();
+      goMine();
     });
 
     panel.querySelector('#btn-copy-addr')?.addEventListener('click', async () => {
@@ -592,8 +711,8 @@ export function renderPlay(
   paint();
 }
 
-function tabBtn(id: Tab, label: string): string {
-  return `<button type="button" class="plate" data-tab="${id}">${escapeHtml(label)}</button>`;
+function tabBtn(id: Tab, label: string, key: string): string {
+  return `<button type="button" class="plate" data-tab="${id}" aria-keyshortcuts="${key}">${escapeHtml(label)}<kbd>${key}</kbd></button>`;
 }
 
 function panelHtml(tab: Tab, address: string, snapshot: Snapshot): string {
@@ -617,6 +736,8 @@ function inputValue(root: HTMLElement, name: string): string {
 }
 
 let queuedAction = '';
+/** The live realm may be an older version without wellbeing: say so instead of sending a call that would fail. */
+const NEEDS_NOT_LIVE = 'Meals, sleep and the doctor open when the town is upgraded. The version running now does not have them yet.';
 type TavernView = import('../chain/reads').TavernJson;
 type ActionText = { doing: string; busy?: string; done?: (before: TavernView | undefined, after: TavernView | undefined) => string };
 const grainOf = (t?: TavernView) => t?.inv?.[1] ?? 0;
@@ -655,6 +776,17 @@ const ACTIONS: Record<string, ActionText> = {
     done: (_b, a) => `Brewed a batch. You now have ${a?.stock ?? 0} ale ready to serve.`,
   },
   'buy-good': { doing: 'Buying at the market…', busy: 'Buying…', done: () => 'Bought. It is in your store.' },
+  'buy-meal': {
+    doing: 'Buying a meal…',
+    busy: 'Eating…',
+    done: (_b, a) => `You ate a meal for ${(MEAL_COST_CG / 100).toFixed(2)} gold. Food is now ${a?.food ?? '?'}.`,
+  },
+  'see-doctor': {
+    doing: 'Seeing the doctor…',
+    busy: 'At the clinic…',
+    done: (_b, a) => `The doctor saw you for ${(CLINIC_COST_CG / 100).toFixed(2)} gold. Care is now ${a?.care ?? '?'}.`,
+  },
+  sleep: { doing: 'Going to sleep…', done: () => 'You slept well. Your rest is full again.' },
   hire: { doing: 'Hiring a barmaid…', busy: 'Hiring…', done: () => 'Hired. Your crew just grew.' },
   'create-farm': { doing: 'Building your farm…', done: () => 'Your farm is open. Walk to its door and press E to go in.' },
   'create-pub': { doing: 'Opening your joint…', done: () => 'Your joint is open. Walk to its door and press E to go in.' },
@@ -702,6 +834,16 @@ function bindActions(
   });
   on('brew', () => {
     void withTx((tx) => tx.brew());
+  });
+  on('buy-meal', () => {
+    const w = wellbeingOf(snapshot.tavern);
+    if (w && w.food > 55) return setStatus('You are not hungry yet. A meal helps once your food is 55 or lower.', 'err');
+    void withTx((tx) => tx.buyMeal());
+  });
+  on('see-doctor', () => {
+    const w = wellbeingOf(snapshot.tavern);
+    if (w && w.care > 40) return setStatus('You are healthy. A doctor visit helps once your care is 40 or lower.', 'err');
+    void withTx((tx) => tx.seeDoctor());
   });
   on('settle', () => {
     if (!s) return setStatus(copy.notSignedIn, 'err');
@@ -809,30 +951,16 @@ function bindActions(
   });
 }
 
-function visitHtml(v: { plot: Plot; record?: TavernJson | null } | null, me: string): string {
-  if (!v) return '<p class="hint">Walk up to a door and press E to go in.</p>';
-  const p = v.plot;
-  const back = '<button type="button" class="ghost" id="btn-visit-back">Back to my business</button>';
-  if (p.owner) {
-    const r = v.record;
-    const what = p.kind === 'farm' ? 'farm' : 'joint';
-    const body = r && !r.error
-      ? `<div class="ledger"><p class="ledger-name">${escapeHtml(r.name)}<span>${what} in ${escapeHtml(p.district)}${r.dormant ? ', closed for now' : ''}</span></p>
-          <dl>
-            ${what === 'joint'
-              ? `<div><dt>Drink price</dt><dd>${(r.priceCg / 100).toFixed(2)}</dd></div><div><dt>Seats</dt><dd>${r.seats}</dd></div>`
-              : `<div><dt>Growing</dt><dd>${r.crop === 1 ? 'hops' : 'grain'}</dd></div><div><dt>In store</dt><dd>${r.stock}</dd></div>`}
-            <div><dt>Made today</dt><dd>${(r.profitTodayCg / 100).toFixed(2)}</dd></div>
-          </dl></div>`
-      : '<p class="hint">Reading their books from the chain…</p>';
-    const owner = p.owner === me ? 'You' : `${p.owner.slice(0, 8)}…${p.owner.slice(-4)}`;
-    return `<h2 class="panel-title">Visiting</h2>${body}<p class="fine">Owner: ${escapeHtml(owner)}. You can buy what farms list on the market tab.</p>${back}`;
-  }
-  const flavour: Record<string, string> = {
-    hotel: 'Rooms for travellers. Hotels are scenery for now: they are not part of the on-chain game.',
-    shop: 'A neighbourhood shop. Scenery for now: only joints, farms and the market are on chain.',
-    house: 'Somebody lives here. Villagers you hire come from homes like this one.',
-    farm: 'A field waiting for a farmer. Start a farm from My business to work one like it.',
-  };
-  return `<h2 class="panel-title">${escapeHtml(p.district)}</h2><p>${escapeHtml(flavour[p.kind] ?? 'Nothing to do here yet.')}</p>${back}`;
+/** The card in the corner of someone else's joint or farm: their books once read. Empty for scenery. */
+function visitCaptionHtml(v: { plot: Plot; record?: TavernJson | null } | null, me: string): string {
+  const p = v?.plot;
+  if (!v || !p || !p.owner) return '';
+  const r = v.record;
+  const what = p.kind === 'farm' ? 'farm' : 'joint';
+  const owner = p.owner === me ? 'You' : `${p.owner.slice(0, 8)}…${p.owner.slice(-4)}`;
+  if (!r || r.error) return `<strong>Visiting a ${what}</strong><span>Reading their books from the chain…</span>`;
+  const facts = what === 'joint'
+    ? `Drink price ${(r.priceCg / 100).toFixed(2)}, seats ${r.seats}`
+    : `Growing ${r.crop === 1 ? 'hops' : 'grain'}, ${r.stock} in store`;
+  return `<strong>${escapeHtml(r.name)}</strong><span>${what} in ${escapeHtml(p.district)}${r.dormant ? ', closed for now' : ''}. ${facts}. Made today ${(r.profitTodayCg / 100).toFixed(2)}.</span><span>Owner: ${escapeHtml(owner)}. Esc goes back to the street.</span>`;
 }

@@ -169,3 +169,35 @@ export function sellPick(t: TavernJson | null | undefined): { good: 1 | 2; qty: 
   }
   return null;
 }
+
+/**
+ * Personal wellbeing: food, rest and care (0..100). The realm decays them with game time and charges gold for
+ * meals and the clinic. These numbers mirror realm/p/joint/townmath/wellbeing.gno (the realm tests pin the originals).
+ * Nothing in harvests, sales or season scores reads them.
+ */
+export const WELL_LOW = 35;
+export const MEAL_COST_CG = 300;
+export const MEAL_GAIN = 45;
+export const CLINIC_COST_CG = 900;
+export const CLINIC_GAIN = 60;
+export const SLEEP_BELOW = 70;
+
+export type Wellbeing = { food: number; rest: number; care: number };
+
+export function wellbeingOf(t: TavernJson | null | undefined): Wellbeing | null {
+  if (!t || t.error || typeof t.food !== 'number' || typeof t.rest !== 'number' || typeof t.care !== 'number') return null;
+  return { food: t.food, rest: t.rest, care: t.care };
+}
+
+export type WellPrompt = { need: 'food' | 'rest' | 'care'; text: string };
+
+/** What to tell the player when a need is low, and what to do about it. Empty when they are fine. */
+export function wellPrompts(w: Wellbeing | null): WellPrompt[] {
+  if (!w) return [];
+  const gold = (cg: number) => (cg / 100).toFixed(2);
+  const out: WellPrompt[] = [];
+  if (w.food < WELL_LOW) out.push({ need: 'food', text: `You are hungry. A meal costs ${gold(MEAL_COST_CG)} gold.` });
+  if (w.rest < WELL_LOW) out.push({ need: 'rest', text: 'You are tired. Go home and sleep (press G to walk there).' });
+  if (w.care < WELL_LOW) out.push({ need: 'care', text: `You are not feeling well. A doctor visit costs ${gold(CLINIC_COST_CG)} gold.` });
+  return out;
+}

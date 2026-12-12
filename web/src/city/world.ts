@@ -33,6 +33,7 @@ const COL = {
 };
 const WALLS = [0xe6dcc6, 0xd7b98e, 0xc98a5b, 0x9fb8a3, 0xe8c36b, 0xb8a9d9, 0xd9a3a3];
 const ROOFS = [0x9a3b2f, 0x6e7780, 0x8a5a2b, 0x4f6d7a, 0xa8642f];
+const STALL_TYPES = ['grain', 'hops', 'ale', 'mead', 'yams', 'fruit', 'peppers', 'cloth', 'grain', 'hops', 'ale', 'fruit'];
 const CARS = [COL.red, COL.blue, 0xffb000, 0xf4f0e6, 0x2e8b57, 0x222831, 0x8a5cf6];
 const DISPLAY = '"Alfa Slab One", Georgia, serif';
 const BODY = '"Atkinson Hyperlegible Next", system-ui, sans-serif';
@@ -143,7 +144,7 @@ export class CityStage {
   private sim: TownSim | null = null;
   private carViews: CarView[] = [];
   private pedViews: Figure[] = [];
-  private extras: { fig: Figure; mode: 'idle' | 'chat' | 'serve' }[] = [];
+  private extras: { fig: Figure; mode: 'idle' | 'chat' | 'serve' | 'browse' }[] = [];
   /** Lens materials by signal group, axis and colour, switched each frame. */
   private lensMats = new Map<string, THREE.MeshBasicMaterial>();
   private brakeOn = new THREE.MeshBasicMaterial({ color: 0xff2a1f });
@@ -614,6 +615,7 @@ export class CityStage {
           t.rotation.z = 0.12;
           w.add(t);
           for (const ox of [-1.4, 1.4]) w.add(box(0.1, 2.4, 0.1, mat(0x444444), sx + ox, 1.2, sz));
+          this.stockStall(STALL_TYPES[n % STALL_TYPES.length]!, sx, sz, n);
         });
         // Town Farm depot and the price board.
         w.add(box(6, 4, 4, mat(0x9fb8a3), p.x + 7, 2, p.z + 7));
@@ -625,6 +627,69 @@ export class CityStage {
         w.add(box(0.2, 1.2, 0.2, mat(0x4a3424), p.x - 4, 0.6, p.z + 9.6));
         break;
       }
+    }
+  }
+
+  /** Goods on a market stall counter, so no stall is ever empty. The first four are the game's own goods. */
+  private stockStall(type: string, sx: number, sz: number, n: number): void {
+    const w = this.world;
+    const top = 1.05;
+    const sphere = (r: number, c: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat(c));
+      m.position.set(x, y, z);
+      w.add(m);
+    };
+    const barrel = (c: number, x: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.6, 12), mat(c));
+      m.position.set(x, top + 0.3, z);
+      w.add(m);
+      w.add(box(0.66, 0.06, 0.66, mat(0x2b2f33), x, top + 0.32, z));
+    };
+    const label = { grain: 'Grain', hops: 'Hops', ale: 'Ale', mead: 'Mead', yams: 'Yams', fruit: 'Fruit', peppers: 'Peppers', cloth: 'Cloth' }[type]!;
+    this.addSign(label, sx, 1.95, sz + 0.72, 1, 1.9, '#F4F0E6', '#14212E');
+    switch (type) {
+      case 'grain':
+        for (let i = 0; i < 3; i++) w.add(box(0.62, 0.5, 0.45, mat(0xd8c28a), sx - 0.8 + i * 0.8, top + 0.25, sz));
+        w.add(box(0.62, 0.45, 0.45, mat(0xcdb67a), sx - 0.4, top + 0.72, sz));
+        break;
+      case 'hops':
+        for (let i = 0; i < 5; i++) w.add(box(0.26, 0.5 + (i % 2) * 0.15, 0.26, mat(i % 2 ? 0x6a9a3a : 0x7fae45), sx - 1 + i * 0.5, top + 0.3, sz));
+        break;
+      case 'ale':
+        barrel(0x8a5a2b, sx - 0.7, sz);
+        barrel(0x7a4c22, sx, sz);
+        for (let i = 0; i < 3; i++) w.add(box(0.14, 0.4, 0.14, mat(0xe8a317), sx + 0.6 + i * 0.22, top + 0.2, sz));
+        break;
+      case 'mead':
+        for (let i = 0; i < 4; i++) {
+          const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.4, 10), mat(i % 2 ? 0xf0c040 : 0xe0a830));
+          jar.position.set(sx - 0.9 + i * 0.6, top + 0.2, sz);
+          w.add(jar);
+        }
+        break;
+      case 'yams':
+        for (let i = 0; i < 6; i++) {
+          const y = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.55, 7), mat(0x8a5a3a));
+          y.rotation.z = Math.PI / 2 + (i % 3) * 0.2;
+          y.position.set(sx - 0.7 + (i % 3) * 0.7, top + 0.12 + Math.floor(i / 3) * 0.2, sz + (i % 2) * 0.15);
+          w.add(y);
+        }
+        break;
+      case 'fruit':
+        for (let i = 0; i < 2; i++) {
+          w.add(box(0.9, 0.25, 0.7, mat(0xb98b52), sx - 0.6 + i * 1.2, top + 0.12, sz));
+          for (let k = 0; k < 4; k++) sphere(0.15, [0xd62839, 0xf59e0b, 0xe8c36b, 0x6a9a3a][(k + i + n) % 4]!, sx - 0.85 + i * 1.2 + (k % 2) * 0.3, top + 0.35, sz - 0.15 + Math.floor(k / 2) * 0.3);
+        }
+        break;
+      case 'peppers':
+        for (let i = 0; i < 3; i++) {
+          w.add(box(0.7, 0.2, 0.55, mat(0xc9a06a), sx - 0.8 + i * 0.8, top + 0.1, sz));
+          for (let k = 0; k < 4; k++) sphere(0.1, [0xd62839, 0x2e8b57, 0xf59e0b][(k + i) % 3]!, sx - 0.95 + i * 0.8 + (k % 2) * 0.3, top + 0.28, sz - 0.12 + Math.floor(k / 2) * 0.25);
+        }
+        break;
+      default:
+        // Cloth: folded bolts in bright colours.
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) w.add(box(0.7, 0.14, 0.45, mat([0xd62839, 0x3a86ff, 0xf59e0b, 0x2e8b57, 0x8a5cf6][(i + k * 2 + n) % 5]!), sx - 0.9 + i * 0.6, top + 0.08 + k * 0.16, sz));
     }
   }
 
@@ -746,11 +811,18 @@ export class CityStage {
       let seed = 900;
       for (let i = 0; i < 4; i++) {
         for (let j = 0; j < 3; j++) {
-          if ((i + j) % 2) continue;
           const fig = new Figure(lookFor(seed++), { seed });
           fig.root.position.set(market.x - 6 + i * 4, 0, market.z - 5 + j * 5 - 1.1);
           this.world.add(fig.root);
           this.extras.push({ fig, mode: 'serve' });
+          // A shopper at most stalls, looking over the goods or haggling with the keeper.
+          if ((i * 3 + j) % 3 !== 2) {
+            const cust = new Figure(lookFor(seed++), { seed });
+            cust.root.position.set(market.x - 6 + i * 4 + ((i + j) % 2 ? 0.6 : -0.6), 0, market.z - 5 + j * 5 + 1.35);
+            cust.root.rotation.y = Math.PI;
+            this.world.add(cust.root);
+            this.extras.push({ fig: cust, mode: (i + j) % 2 ? 'chat' : 'browse' });
+          }
         }
       }
       for (const [dx, dz, face] of [[1.2, 7.6, -1], [2.4, 7.6, 1], [-1.5, 3, -1], [-0.3, 3, 1]] as const) {

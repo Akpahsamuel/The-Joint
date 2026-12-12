@@ -887,6 +887,9 @@ export class RoomStage {
       start = { x: 2.4, z: 2.5 };
       addStation('leave', 3.6, 3.45, 1.3, 'Back to the street (E)', false);
       if (live && this.o.kind === 'joint') addStation('brew', 2.0, -1.0, 1.4, 'Brew a batch of ale (E)', true);
+      const shopKind = this.o.seed % 7;
+      if (live && this.o.kind === 'shop' && (shopKind === 0 || shopKind === 6)) addStation('meal', 0.2, -1.4, 1.3, 'Buy a meal: 3.00 gold (E)', true);
+      if (live && this.o.kind === 'shop' && shopKind === 5) addStation('doctor', 0.4, -1.1, 1.3, 'See the pharmacist: 9.00 gold (E)', true);
       if (this.o.home) {
         addStation('sleep', -3.9, -1.8, 1.4, 'Go to sleep in your bed (E)', true);
         const z = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), new THREE.MeshBasicMaterial({ map: this.bubbleFor('Zzz…'), transparent: true, depthTest: false }));
@@ -936,6 +939,16 @@ export class RoomStage {
     this.bindPlayInput();
   }
 
+  private inputOn = true;
+  /** Off while a screen is open over the room: keys and clicks must not walk the player or use a station. */
+  setInputEnabled(on: boolean): void {
+    this.inputOn = on;
+    if (!on) {
+      this.keys.clear();
+      this.target = null;
+    }
+  }
+
   private typing(): boolean {
     const a = document.activeElement;
     return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
@@ -944,7 +957,7 @@ export class RoomStage {
   private bindPlayInput(): void {
     const MOVE = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
     const down = (e: KeyboardEvent) => {
-      if (this.typing() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!this.inputOn || this.typing() || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (this.sleep) {
         if (MOVE.includes(k) || k === 'e') this.sleep.t = Math.max(this.sleep.t, 5.5);
@@ -988,7 +1001,7 @@ export class RoomStage {
     };
     const noMenu = (e: Event) => e.preventDefault();
     const click = (e: PointerEvent) => {
-      if (!this.renderer) return;
+      if (!this.renderer || !this.inputOn) return;
       const rect = this.renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.camera);
@@ -1083,7 +1096,11 @@ export class RoomStage {
     const s = this.nearStation();
     if (!s) return;
     if (s.id === 'leave') this.o.onLeave?.();
-    else if (s.id === 'sleep') this.startSleep();
+    else if (s.id === 'sleep') {
+      // In the game the Sleep action goes to the realm first and the nap plays when it succeeds; a bare scene just plays it.
+      if (this.o.onStation) this.o.onStation('sleep');
+      else this.startSleep();
+    }
     else this.o.onStation?.(s.id);
   }
 
@@ -1234,6 +1251,11 @@ export class RoomStage {
         if (tk.standing) tk.b.mode = on ? 'chat' : 'idle';
       });
     }
+  }
+
+  /** Play the sleep scene (lights down, Zzz, wake up). The game calls this after the realm has accepted a Sleep. */
+  sleepNow(): void {
+    this.startSleep();
   }
 
   private startSleep(): void {
