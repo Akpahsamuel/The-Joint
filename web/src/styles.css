@@ -525,3 +525,11 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 0.8rem; padding: 0
 .row > label { width: 7rem; }
 .row > label input { width: 100%; box-sizing: border-box; }
 .row > button { align-self: flex-end; }
+
+/* proof that an action went on chain: the realm function, block and tx hash */
+.toast-body { display: grid; gap: 0.15rem; }
+.toast-sub { font-size: 0.82rem; font-weight: 600; color: var(--chalk-dim); font-family: ui-monospace, Menlo, monospace; }
+.toast-sub:empty { display: none; }
+.chain-chip { position: absolute; right: 1rem; top: 4.4rem; margin: 0; padding: 0.3rem 0.7rem; border-radius: 999px; font: 600 0.78rem ui-monospace, Menlo, monospace; color: #7fe0a6; background: rgba(20, 33, 46, 0.88); border: 1px solid rgba(127, 224, 166, 0.4); pointer-events: auto; }
+.chain-chip[hidden] { display: none; }
+.screen .status { font-family: inherit; }

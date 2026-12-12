@@ -7,6 +7,8 @@ import { config } from '../config';
 import type { ShopItem } from './limits';
 
 export type TxResult = {
+  /** The realm function that ran, e.g. Settle. Shown to the player as proof the action went on chain. */
+  method: string;
   hash: string;
   gasUsed: number;
   height: number;
@@ -55,6 +57,7 @@ export class TxClient {
           deliver_tx?: { GasUsed?: string | number };
         };
         return {
+          method,
           hash: String(res.hash ?? ''),
           gasUsed: Number(res.deliver_tx?.GasUsed ?? 0),
           height: Number(res.height ?? 0),

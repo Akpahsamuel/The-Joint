@@ -126,19 +126,34 @@ export function renderPlay(
 
   const session = () => store.get().session;
 
-  const setStatus = (msg: string, kind: 'ok' | 'err' | 'pending' | '' = '') => {
-    store.setStatus(msg);
+  const setStatus = (msg: string, kind: 'ok' | 'err' | 'pending' | '' = '', sub = '') => {
+    store.setStatus(sub ? `${msg} ${sub}` : msg);
     const el = root.querySelector('#status') as HTMLElement | null;
     if (el) {
-      el.textContent = msg;
+      el.textContent = sub ? `${msg} ${sub}` : msg;
       el.dataset.kind = kind;
     }
-    showToast(msg, kind);
+    showToast(msg, kind, sub);
+  };
+
+  /** The on-chain proof of an action: which realm function ran, in which block, and its transaction hash. */
+  const receiptOf = (r: { method?: string; hash?: string; height?: number } | undefined): { line: string; full: string } | null => {
+    if (!r?.method) return null;
+    const h = r.hash ?? '';
+    const short = h ? `${h.slice(0, 8)}…${h.slice(-4)}` : 'no hash returned';
+    return { line: `On chain: ${r.method}() · block ${r.height || '?'} · tx ${short}`, full: h };
+  };
+  const showChainChip = (r: { line: string; full: string } | null) => {
+    const chip = root.querySelector('#chain-chip') as HTMLElement | null;
+    if (!chip || !r) return;
+    chip.textContent = `⛓ ${r.line.replace('On chain: ', '')}`;
+    chip.title = r.full ? `Transaction hash: ${r.full}` : '';
+    chip.hidden = false;
   };
 
   /** The big message in the middle of the game, where you are looking: what is happening, then what changed. */
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
-  const showToast = (msg: string, kind: 'ok' | 'err' | 'pending' | '') => {
+  const showToast = (msg: string, kind: 'ok' | 'err' | 'pending' | '', sub = '') => {
     const toast = root.querySelector('#toast') as HTMLElement | null;
     if (!toast) return;
     if (toastTimer) clearTimeout(toastTimer);
@@ -149,10 +164,11 @@ export function renderPlay(
     }
     const icon = kind === 'ok' ? '✓' : kind === 'err' ? '!' : kind === 'pending' ? '' : '·';
     toast.dataset.kind = kind;
-    toast.innerHTML = `<span class="toast-icon${kind === 'pending' ? ' spin' : ''}" aria-hidden="true">${icon}</span><span class="toast-text"></span>`;
+    toast.innerHTML = `<span class="toast-icon${kind === 'pending' ? ' spin' : ''}" aria-hidden="true">${icon}</span><span class="toast-body"><span class="toast-text"></span><span class="toast-sub"></span></span>`;
     (toast.querySelector('.toast-text') as HTMLElement).textContent = msg;
+    (toast.querySelector('.toast-sub') as HTMLElement).textContent = sub;
     toast.hidden = false;
-    if (kind !== 'pending') toastTimer = setTimeout(() => (toast.hidden = true), kind === 'err' ? 7000 : 4500);
+    if (kind !== 'pending') toastTimer = setTimeout(() => (toast.hidden = true), kind === 'err' ? 7000 : sub ? 8000 : 4500);
   };
 
   const withTx = async (fn: (tx: TxClient) => Promise<unknown>, key = queuedAction) => {
@@ -167,13 +183,14 @@ export function renderPlay(
     busy = true;
     snapshot.busy = true;
     setPendingButtons(true);
-    setStatus(desc?.doing ?? copy.pendingTx, 'pending');
+    setStatus(desc?.doing ?? copy.pendingTx, 'pending', 'Sending it to the chain…');
     room?.setBusy(desc?.busy ?? null);
     let ok = false;
+    let receipt: { line: string; full: string } | null = null;
     try {
       const wallet = await walletFromPrivateKey(s.privateKey);
       const tx = new TxClient(wallet, config.townPkg, () => fetchSequence(s.address));
-      await fn(tx);
+      receipt = receiptOf((await fn(tx)) as { method?: string; hash?: string; height?: number } | undefined);
       ok = true;
     } catch (err) {
       setStatus(realmPanicMessage(err) || copy.txFail, 'err');
@@ -184,7 +201,8 @@ export function renderPlay(
     }
     if (ok) {
       // Say what actually changed once the new numbers are in, not just "done".
-      setStatus('Saved. Updating your numbers…', 'pending');
+      setStatus('Saved on chain. Updating your numbers…', 'pending', receipt?.line ?? '');
+      showChainChip(receipt);
       if (key === 'sell-good') {
         // Only a finished sale brings a buyer to the stand: the amount comes from what actually left your store.
         await refresh();
@@ -193,7 +211,7 @@ export function renderPlay(
         const hs = hopsOf(before) - hopsOf(after);
         if (gs > 0 || hs > 0) room?.showSale(gs > 0 ? gs : hs, gs > 0 ? 'grain' : 'hops');
       } else await refresh();
-      setStatus(desc?.done ? desc.done(before, snapshot.tavern ?? undefined) : copy.txOk, 'ok');
+      setStatus(desc?.done ? desc.done(before, snapshot.tavern ?? undefined) : copy.txOk, 'ok', receipt?.line ?? '');
     } else setPendingButtons(false);
   };
 
@@ -516,6 +534,7 @@ export function renderPlay(
             <div class="door-prompt" id="door-prompt" hidden><span id="door-text"></span><button type="button" id="btn-enter">Go in (E)</button></div>
             <div class="mini"><canvas id="minimap" width="200" height="200" aria-hidden="true"></canvas><button type="button" class="ghost" id="btn-map">Map (M)</button><button type="button" class="ghost" id="btn-mine">My business (H)</button><button type="button" class="ghost" id="btn-home">My home (G)</button></div>
             <div class="needs-chip" id="needs-chip" hidden role="status"></div>
+            <p class="chain-chip" id="chain-chip" hidden role="status" aria-label="Last on-chain call"></p>
             <p class="walk-hint">Walk with W A S D or a click. E at a door goes in. 1 to 7 open the screens. Drag, or Q and R, to look round.</p>
             <p class="hud-honesty">${escapeHtml(copy.honesty)}</p>
           </div>
