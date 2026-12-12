@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"gno.land/p/nt/ufmt/v0"
 	"gno.land/p/joint/townmath"
+	"gno.land/p/nt/ufmt/v0"
 	villagers "gno.land/r/joint/villagers"
 )
 
@@ -200,6 +200,13 @@ func apiTavern(addr string) string {
 	b.WriteString(jsonBool(t.HasFloor))
 	b.WriteString(`,"lastHour":`)
 	b.WriteString(strconv.FormatInt(t.LastHour, 10))
+	food, rest, care := wellNow(t, CurrentGameHour())
+	b.WriteString(`,"food":`)
+	b.WriteString(strconv.FormatInt(food, 10))
+	b.WriteString(`,"rest":`)
+	b.WriteString(strconv.FormatInt(rest, 10))
+	b.WriteString(`,"care":`)
+	b.WriteString(strconv.FormatInt(care, 10))
 	b.WriteString(`,"profitTodayCg":`)
 	b.WriteString(strconv.FormatInt(t.ProfitTodayCg, 10))
 	b.WriteString(`,"seasonProfitCg":`)

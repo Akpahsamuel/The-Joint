@@ -29,6 +29,7 @@ func CreateTavern(cur realm, name string) {
 		LastActionHour: now,
 		ScoreGen:       seasonGen,
 	}
+	startWell(t, now)
 	taverns.Set(key, t)
 	joinTotals(t)
 	writeSnapshot(now)

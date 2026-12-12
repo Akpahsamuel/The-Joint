@@ -52,6 +52,7 @@ func CreateFarm(cur realm, name string) {
 		ScoreGen: seasonGen,
 	}
 	t.Inv[GoodGrain] = FarmStartGrain
+	startWell(t, t.LastHour)
 	taverns.Set(key, t)
 	farmCount++
 }

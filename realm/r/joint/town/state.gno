@@ -98,6 +98,8 @@ const (
 // generation those season fields were scored in. StartSeason bumps the
 // town's generation and the next settle clears a tavern whose ScoreGen is
 // behind, so old scores are not walked at the start.
+// Food, Rest and Care are the owner's wellbeing (0..100) as of NeedsHour; WellInit
+// is false for a record created before wellbeing existed (see wellbeing.gno).
 // Every field is a value type (no slices, maps or pointers), so the shallow
 // copy GetTavern returns never aliases realm state. Keep it that way.
 type Tavern struct {
@@ -115,6 +117,8 @@ type Tavern struct {
 	Crew                                                   [MaxCrew]string
 	CrewRestUntil                                          [MaxCrew]int64
 	SeasonProd, ScoreGen                                   int64
+	Food, Rest, Care, NeedsHour                            int64
+	WellInit                                               bool
 }
 
 var (
