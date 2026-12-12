@@ -270,3 +270,44 @@ func TestGoogleDuplicateSub(t *testing.T) {
 		t.Fatalf("dup sub: %d %v", code, out)
 	}
 }
+
+// A failed first attempt must not burn the pending session: the retry has to
+// work, and a finished signup consumes the session.
+func TestGoogleSignupRetryAfterFailure(t *testing.T) {
+	e, fake := googleEnv(t)
+	state, verifier, nonce := startGoogle(t, e)
+	ex := completeGoogleCallback(t, e, fake, state, verifier, nonce, codeRec{
+		Sub: "retry-sub", Email: "retry@example.com", EmailVerified: true,
+	})
+	_, out := e.do(http.MethodPost, "/auth/exchange", map[string]string{"code": ex})
+	pending := out["session"].(string)
+
+	// First attempt fails on the proof of work.
+	code, out := e.do(http.MethodPost, "/signup/google", map[string]any{
+		"session": pending, "handle": "retry1", "address": randomAddress(t), "keyBlob": randomKeyBlobB64(),
+		"pow": map[string]string{"challenge": "nope", "nonce": "nope"},
+	})
+	if code != 400 {
+		t.Fatalf("bad pow should be 400, got %d %v", code, out)
+	}
+
+	// Same session retried with a good proof succeeds.
+	ch, n := e.powSolve()
+	code, out = e.do(http.MethodPost, "/signup/google", map[string]any{
+		"session": pending, "handle": "retry1", "address": randomAddress(t), "keyBlob": randomKeyBlobB64(),
+		"pow": map[string]string{"challenge": ch, "nonce": n},
+	})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("retry: %d %v", code, out)
+	}
+
+	// Now the session is used up.
+	ch, n = e.powSolve()
+	code, out = e.do(http.MethodPost, "/signup/google", map[string]any{
+		"session": pending, "handle": "retry2", "address": randomAddress(t), "keyBlob": randomKeyBlobB64(),
+		"pow": map[string]string{"challenge": ch, "nonce": n},
+	})
+	if code != 401 || out["error"] != "invalid session" {
+		t.Fatalf("reuse: %d %v", code, out)
+	}
+}

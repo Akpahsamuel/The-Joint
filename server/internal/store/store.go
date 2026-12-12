@@ -500,7 +500,9 @@ func (s *Store) PutPendingGoogle(p PendingGoogle) error {
 	return err
 }
 
-func (s *Store) TakePendingGoogle(sessionID string) (PendingGoogle, error) {
+// PeekPendingGoogle reads a pending Google session without consuming it, so a
+// failed signup can be retried. Call DeletePendingGoogle once the account exists.
+func (s *Store) PeekPendingGoogle(sessionID string) (PendingGoogle, error) {
 	var p PendingGoogle
 	var exp string
 	err := s.db.QueryRow(`SELECT session_id, google_sub, email, expires_at FROM pending_google WHERE session_id = ?`, sessionID).
@@ -511,12 +513,18 @@ func (s *Store) TakePendingGoogle(sessionID string) (PendingGoogle, error) {
 	if err != nil {
 		return PendingGoogle{}, err
 	}
-	_, _ = s.db.Exec(`DELETE FROM pending_google WHERE session_id = ?`, sessionID)
 	p.ExpiresAt, _ = time.Parse(time.RFC3339Nano, exp)
 	if time.Now().After(p.ExpiresAt) {
+		_, _ = s.db.Exec(`DELETE FROM pending_google WHERE session_id = ?`, sessionID)
 		return PendingGoogle{}, ErrNotFound
 	}
 	return p, nil
+}
+
+// DeletePendingGoogle consumes a pending Google session.
+func (s *Store) DeletePendingGoogle(sessionID string) error {
+	_, err := s.db.Exec(`DELETE FROM pending_google WHERE session_id = ?`, sessionID)
+	return err
 }
 
 // --- password reset ---

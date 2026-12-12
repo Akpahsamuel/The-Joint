@@ -627,7 +627,7 @@ func (s *Server) handleSignupGoogle(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return
 	}
-	pending, err := s.store.TakePendingGoogle(strings.TrimSpace(req.Session))
+	pending, err := s.store.PeekPendingGoogle(strings.TrimSpace(req.Session))
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "invalid session")
 		return
@@ -670,9 +670,11 @@ func (s *Server) handleSignupGoogle(w http.ResponseWriter, r *http.Request) {
 		GoogleSub:  pending.GoogleSub,
 	})
 	if err != nil {
+		s.log.Warn("google signup failed", "handle", handle, "err", err)
 		s.writeCreateErr(w, err)
 		return
 	}
+	_ = s.store.DeletePendingGoogle(pending.SessionID)
 	_ = s.store.IncSignupIP(clientIP(r), s.now())
 	if !s.sendDrip(w, req.Address) {
 		return
