@@ -519,3 +519,9 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 0.8rem; padding: 0
   .screen-wrap { padding-top: 7.4rem; }
   .hud-honesty { display: none; }
 }
+
+/* rows of labelled inputs and buttons: sit on one bottom line, so a label that wraps cannot push its input out of line */
+.row:has(> label) { align-items: flex-end; }
+.row > label { width: 7rem; }
+.row > label input { width: 100%; box-sizing: border-box; }
+.row > button { align-self: flex-end; }
