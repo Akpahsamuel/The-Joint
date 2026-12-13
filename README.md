@@ -33,10 +33,10 @@ Live on the Gno.land Onyx testnet (`onyx-1`).
 - **Villagers on gnoweb:** https://onyx.testnets.gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/villagersv1
 - **Adoption example:** https://onyx.testnets.gno.land/r/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/jointexamplev1
 - **Shared formulas:** https://onyx.testnets.gno.land/p/g17wg7tk6az05tz7vu6qfkvzau6p30aezuct3nt3/townmath
-- **Web app:** `<!-- OWNER: fill after deploy -->`
-- **Demo video:** `<!-- OWNER: fill after record — DoraHacks / YouTube / etc. -->`
+- **Web app:** https://joint.slipassist.xyz
+- **Demo video:** https://www.loom.com/share/364284f14ce84f4485dfc6dfa1468dda
 
-Until those are filled, run locally (commands below) or open the screenshots above.
+You can also run it locally (commands below).
 
 ## How the game works
 
