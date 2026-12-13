@@ -2,6 +2,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_RPC_URL?: string;
+  readonly VITE_RPC_FALLBACK_URLS?: string;
   readonly VITE_ACCOUNT_URL?: string;
   readonly VITE_TOWN_PKG?: string;
   readonly VITE_VILLAGERS_PKG?: string;

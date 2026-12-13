@@ -1,5 +1,7 @@
 import { Buffer } from 'buffer';
 import { GnoJSONRPCProvider, GnoWallet } from '@gnolang/gno-js-client';
+import { config } from '../config';
+import { fallbackProvider, rpcUrlList } from './fallback';
 import { READ_TIMEOUT_MS, withTimeout } from './timeout';
 
 /** Ensure Buffer exists before any gno client use (U0 finding). */
@@ -12,11 +14,15 @@ export function ensureBuffer(): void {
 // instead of paying that round trip on every read and every action.
 const providers = new Map<string, Promise<GnoJSONRPCProvider>>();
 
+/** One provider for `rpcUrl` that moves to the configured fallback RPCs when it cannot be reached. */
 export async function createProvider(rpcUrl: string): Promise<GnoJSONRPCProvider> {
   ensureBuffer();
   let p = providers.get(rpcUrl);
   if (!p) {
-    p = withTimeout(GnoJSONRPCProvider.create(rpcUrl), READ_TIMEOUT_MS, 'connecting to the chain');
+    const urls = rpcUrlList(rpcUrl, config.rpcFallbackUrls);
+    p = fallbackProvider(urls, (url) =>
+      withTimeout(GnoJSONRPCProvider.create(url), READ_TIMEOUT_MS, 'connecting to the chain'),
+    );
     providers.set(rpcUrl, p);
     // A failed connect must not stick: the next call tries again.
     p.catch(() => {

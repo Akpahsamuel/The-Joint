@@ -2,17 +2,21 @@
 import { defineConfig } from 'vitest/config';
 import { loadEnv } from 'vite';
 import path from 'node:path';
+import { DEFAULT_RPC_FALLBACK_URLS } from './src/chain/rpc-defaults';
 
 // Endpoints come from the shell or from .env files (loadEnv), the same sources the app code sees.
 let RPC = process.env.VITE_RPC_URL ?? 'https://rpc.onyx.testnets.gno.land:443';
 let ACCOUNT = process.env.VITE_ACCOUNT_URL ?? 'http://127.0.0.1:8080';
+// Fallback RPCs must be allowed in connect-src too, or the browser blocks the switch.
+let RPC_FALLBACKS = DEFAULT_RPC_FALLBACK_URLS;
 
 // One Content-Security-Policy, built from the configured endpoints, used both as the dev-server header and
 // as the <meta> tag in index.html (%JOINT_CSP%). frame-ancestors only works as a real HTTP header, so the
 // meta copy leaves it out; set it on the static host.
 const LOCAL_DEV = 'http://127.0.0.1:26657 http://127.0.0.1:26881 http://127.0.0.1:18080 http://localhost:18080';
 function csp(includeLocal: boolean, header: boolean): string {
-  const connect = ["'self'", RPC, ACCOUNT, 'https://accounts.google.com', includeLocal ? LOCAL_DEV : '']
+  const fallbacks = RPC_FALLBACKS.split(',').map((u) => u.trim()).filter((u) => u && u !== RPC);
+  const connect = ["'self'", RPC, ...new Set(fallbacks), ACCOUNT, 'https://accounts.google.com', includeLocal ? LOCAL_DEV : '']
     .filter(Boolean)
     .join(' ');
   return [
@@ -35,6 +39,7 @@ export default defineConfig(({ command, mode }) => {
   const fileEnv = loadEnv(mode, __dirname, 'VITE_');
   RPC = process.env.VITE_RPC_URL ?? fileEnv.VITE_RPC_URL ?? RPC;
   ACCOUNT = process.env.VITE_ACCOUNT_URL ?? fileEnv.VITE_ACCOUNT_URL ?? ACCOUNT;
+  RPC_FALLBACKS = process.env.VITE_RPC_FALLBACK_URLS || fileEnv.VITE_RPC_FALLBACK_URLS || RPC_FALLBACKS;
   return {
   plugins: [
     {
