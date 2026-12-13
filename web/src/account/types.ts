@@ -50,6 +50,9 @@ export type MeResponse = {
 
 export type DripStatus = { funded: boolean; balanceUgnot: number };
 
+/** Testnet top-up answer: toppedUp is false when the wallet could already pay. */
+export type TopupResult = { toppedUp: boolean; balanceUgnot: number; txHash?: string };
+
 export interface AccountClient {
   getPow(): Promise<PowChallenge>;
   handleAvailable(name: string): Promise<boolean>;
@@ -68,6 +71,8 @@ export interface AccountClient {
   resetRequest(email: string): Promise<void>;
   resetPassword(token: string, newPassword: string): Promise<void>;
   dripStatus(address: string): Promise<DripStatus>;
+  /** Ask the server to send testnet GNOT again when the signed-in wallet cannot pay fees. */
+  topUp(): Promise<TopupResult>;
   /** Remember JSON session token for Bearer (cookie may be Secure-only). */
   setSessionToken(token: string | null): void;
   getSessionToken(): string | null;

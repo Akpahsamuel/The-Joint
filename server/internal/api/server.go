@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"thejoint/server/internal/config"
@@ -62,6 +63,7 @@ type Server struct {
 	log     *slog.Logger
 	http    *http.Server
 	now     func() time.Time
+	topupMu sync.Mutex // one top-up at a time, so the daily limits cannot be raced
 }
 
 func New(cfg config.Config, st *store.Store, d Dripper, mail email.Sender, log *slog.Logger) *Server {
@@ -101,6 +103,7 @@ func New(cfg config.Config, st *store.Store, d Dripper, mail email.Sender, log *
 	mux.HandleFunc("POST /signup", s.handleSignup)
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("GET /drip-status/{address}", s.handleDripStatus)
+	mux.HandleFunc("POST /topup", s.handleTopup)
 	mux.HandleFunc("GET /me", s.handleMe)
 	mux.HandleFunc("POST /logout", s.handleLogout)
 	mux.HandleFunc("POST /password/reset-request", s.handleResetRequest)
@@ -694,6 +697,65 @@ func (s *Server) handleSignupGoogle(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleTopup sends testnet GNOT again to a signed-in player whose wallet can no longer pay
+// network fees. Testnet only: bounded per account per day, by the shared daily drip cap and
+// by the funder floor. Answers toppedUp:false when the wallet does not need it.
+func (s *Server) handleTopup(w http.ResponseWriter, r *http.Request) {
+	acc, ok := s.accountFromRequest(w, r)
+	if !ok {
+		return
+	}
+	if s.cfg.TopupBelowUgnot <= 0 || s.cfg.TopupsPerDay <= 0 {
+		writeErr(w, http.StatusForbidden, "top-ups are off")
+		return
+	}
+	s.topupMu.Lock()
+	defer s.topupMu.Unlock()
+	bal, err := s.drip.BalanceUgnot(acc.Address)
+	if err != nil {
+		writeErr(w, http.StatusServiceUnavailable, "balance unavailable")
+		return
+	}
+	if bal >= s.cfg.TopupBelowUgnot {
+		writeJSON(w, http.StatusOK, map[string]any{"toppedUp": false, "balanceUgnot": bal})
+		return
+	}
+	n, err := s.store.TopupCount(acc.ID, s.now())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if n >= s.cfg.TopupsPerDay {
+		writeErr(w, http.StatusTooManyRequests, "top-up limit for today reached")
+		return
+	}
+	if !s.checkDripBudget(w) {
+		return
+	}
+	hash, err := s.drip.SendDrip(acc.Address)
+	if err != nil {
+		if errors.Is(err, drip.ErrBelowFloor) {
+			writeErr(w, http.StatusServiceUnavailable, "drip paused: funder below floor")
+			return
+		}
+		s.log.Error("top-up failed", "handle", acc.Handle, "err", err.Error())
+		writeErr(w, http.StatusServiceUnavailable, "top-up failed; try again")
+		return
+	}
+	if err := s.store.IncTopup(acc.ID, s.now()); err != nil {
+		s.log.Error("top-up counter", "err", err.Error())
+	}
+	if err := s.store.AddDailyDrip(s.now(), s.cfg.DripUgnot); err != nil {
+		s.log.Error("daily drip counter", "err", err.Error())
+	}
+	s.log.Info("top-up ok", "handle", acc.Handle, "address", acc.Address, "tx", hash)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"toppedUp":     true,
+		"txHash":       hash,
+		"balanceUgnot": bal + s.cfg.DripUgnot,
+	})
+}
+
 func (s *Server) checkSignupLimits(w http.ResponseWriter, r *http.Request) bool {
 	ip := clientIP(r)
 	n, err := s.store.SignupCountForIP(ip, s.now())
@@ -705,6 +767,11 @@ func (s *Server) checkSignupLimits(w http.ResponseWriter, r *http.Request) bool 
 		writeErr(w, http.StatusTooManyRequests, "signup limit for this network")
 		return false
 	}
+	return s.checkDripBudget(w)
+}
+
+// checkDripBudget refuses a send that would pass the shared daily cap or drop the funder below its floor.
+func (s *Server) checkDripBudget(w http.ResponseWriter) bool {
 	dayTotal, err := s.store.DailyDripTotal(s.now())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal error")

@@ -25,9 +25,13 @@ type Config struct {
 	FunderMnemonic string // never log
 	FunderKeyFile  string
 
-	DripUgnot          int64
-	DripFloorUgnot     int64
-	DripDailyCapUgnot  int64
+	DripUgnot         int64
+	DripFloorUgnot    int64
+	DripDailyCapUgnot int64
+	// Testnet top-up: a signed-in player whose wallet falls below TopupBelowUgnot gets DripUgnot again,
+	// at most TopupsPerDay times a day. Counts toward DripDailyCapUgnot. 0 turns top-ups off.
+	TopupBelowUgnot    int64
+	TopupsPerDay       int
 	SignupsPerIPPerDay int
 
 	POWDifficultyBits int
@@ -70,6 +74,8 @@ func Load() (Config, error) {
 		DripUgnot:          envInt64("ACCOUNT_DRIP_UGNOT", 1_000_000),
 		DripFloorUgnot:     envInt64("ACCOUNT_DRIP_FLOOR_UGNOT", 5_000_000),
 		DripDailyCapUgnot:  envInt64("ACCOUNT_DRIP_DAILY_CAP_UGNOT", 100_000_000),
+		TopupBelowUgnot:    envInt64("ACCOUNT_TOPUP_BELOW_UGNOT", 100_000),
+		TopupsPerDay:       envInt("ACCOUNT_TOPUPS_PER_DAY", 3),
 		SignupsPerIPPerDay: envInt("ACCOUNT_SIGNUPS_PER_IP_PER_DAY", 3),
 		POWDifficultyBits:  envInt("ACCOUNT_POW_DIFFICULTY", 16),
 		POWTTL:             time.Duration(envInt("ACCOUNT_POW_TTL_SECONDS", 300)) * time.Second,

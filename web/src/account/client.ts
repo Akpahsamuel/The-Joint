@@ -1,6 +1,7 @@
 import type {
   AccountClient,
   DripStatus,
+  TopupResult,
   ExchangeResponse,
   LoginRequest,
   LoginResponse,
@@ -124,6 +125,10 @@ export class HttpAccountClient implements AccountClient {
 
   dripStatus(address: string): Promise<DripStatus> {
     return this.json(`/drip-status/${encodeURIComponent(address)}`);
+  }
+
+  topUp(): Promise<TopupResult> {
+    return this.json('/topup', { method: 'POST', body: '{}' });
   }
 }
 

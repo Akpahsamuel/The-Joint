@@ -103,6 +103,16 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 	if err != nil {
 		return err
 	}
+	// Added after v2: testnet top-ups per account per day. Safe to run on every start.
+	if _, err := s.db.Exec(`
+CREATE TABLE IF NOT EXISTS topups (
+  account_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (account_id, day)
+);`); err != nil {
+		return err
+	}
 	var ver int
 	_ = s.db.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&ver)
 	if ver >= 2 {
@@ -185,6 +195,23 @@ INSERT INTO schema_migrations(version) VALUES (2);
 }
 
 func dayKey(t time.Time) string { return t.UTC().Format("2006-01-02") }
+
+// TopupCount is how many testnet top-ups an account got on t's day.
+func (s *Store) TopupCount(accountID int64, t time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT count FROM topups WHERE account_id = ? AND day = ?`, accountID, dayKey(t)).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return n, err
+}
+
+func (s *Store) IncTopup(accountID int64, t time.Time) error {
+	_, err := s.db.Exec(`
+INSERT INTO topups(account_id, day, count) VALUES (?, ?, 1)
+ON CONFLICT(account_id, day) DO UPDATE SET count = count + 1`, accountID, dayKey(t))
+	return err
+}
 
 func (s *Store) HandleAvailable(handle string) (bool, error) {
 	var n int

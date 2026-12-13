@@ -7,6 +7,7 @@ import { fetchSequence, walletFromPrivateKey } from '../chain/wallet';
 import { TxClient } from '../chain/tx';
 import { TownReads } from '../chain/reads';
 import { createProvider } from '../chain/provider';
+import { feeRefusal, topupFailText, TOPUP_TIMEOUT_MS } from '../chain/gas';
 import { READ_TIMEOUT_MS, retryDelayMs, withTimeout } from '../chain/timeout';
 import { config } from '../config';
 import { realmPanicMessage } from '../chain/errors';
@@ -183,6 +184,37 @@ export function renderPlay(
     if (!s?.privateKey) {
       setStatus(copy.notSignedIn, 'err');
       return;
+    }
+    if (busy) return;
+    // Check the wallet can pay the network fee first. On this testnet a wallet that cannot is
+    // topped up by the server, then the action goes ahead; only if that fails does the player see why.
+    busy = true;
+    try {
+      if (feeRefusal(snapshot.drip?.balanceUgnot)) {
+        try {
+          snapshot.drip = await withTimeout(client.dripStatus(s.address), READ_TIMEOUT_MS, 'balance');
+        } catch {
+          /* keep the cached balance */
+        }
+      }
+      if (feeRefusal(snapshot.drip?.balanceUgnot)) {
+        setStatus('Your account is low on testnet GNOT. Sending you some for free…', 'pending', 'Testnet only: test GNOT has no value.');
+        try {
+          const r = await withTimeout(client.topUp(), TOPUP_TIMEOUT_MS, 'top-up');
+          snapshot.drip = { funded: true, balanceUgnot: r.balanceUgnot };
+        } catch (err) {
+          const why = err instanceof Error ? err.message : '';
+          setStatus(`${feeRefusal(snapshot.drip?.balanceUgnot)} ${topupFailText(why)}`, 'err');
+          return;
+        }
+      }
+      const noFee = feeRefusal(snapshot.drip?.balanceUgnot);
+      if (noFee) {
+        setStatus(noFee, 'err');
+        return;
+      }
+    } finally {
+      busy = false;
     }
     if (busy) return;
     busy = true;

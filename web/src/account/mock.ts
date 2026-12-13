@@ -1,6 +1,7 @@
 import type {
   AccountClient,
   DripStatus,
+  TopupResult,
   ExchangeResponse,
   LoginRequest,
   LoginResponse,
@@ -228,6 +229,10 @@ export class MockAccountClient implements AccountClient {
     const h = this.byAddress.get(address);
     const row = h ? this.accounts.get(h) : undefined;
     return { funded: !!row?.funded, balanceUgnot: row?.funded ? 1_000_000 : 0 };
+  }
+
+  async topUp(): Promise<TopupResult> {
+    return { toppedUp: false, balanceUgnot: 1_000_000 };
   }
 
   private async consumePow(challenge: string, nonce: string): Promise<void> {
