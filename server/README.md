@@ -48,6 +48,8 @@ Handle: 3–24 chars `[a-z0-9_]`, lower-cased, unique. Password min length **10*
 | `ACCOUNT_DRIP_FLOOR_UGNOT` | | `5000000` | pause drips below this |
 | `ACCOUNT_DRIP_DAILY_CAP_UGNOT` | | `100000000` | global daily ugnot cap |
 | `ACCOUNT_SIGNUPS_PER_IP_PER_DAY` | | `3` | anti-sybil |
+| `ACCOUNT_TOPUP_BELOW_UGNOT` | | `100000` | testnet top-up: a signed-in account below this gets `ACCOUNT_DRIP_UGNOT` again (0 turns top-ups off) |
+| `ACCOUNT_TOPUPS_PER_DAY` | | `3` | top-ups per account per day; they count toward the daily cap |
 | `ACCOUNT_POW_DIFFICULTY` | | `16` | leading zero bits |
 | `ACCOUNT_POW_TTL_SECONDS` | | `300` | challenge lifetime |
 | `GOOGLE_CLIENT_ID` | if Google | | Web application OAuth client id |
