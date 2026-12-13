@@ -1,5 +1,6 @@
 import { Buffer } from 'buffer';
 import { GnoJSONRPCProvider, GnoWallet } from '@gnolang/gno-js-client';
+import { READ_TIMEOUT_MS, withTimeout } from './timeout';
 
 /** Ensure Buffer exists before any gno client use (U0 finding). */
 export function ensureBuffer(): void {
@@ -15,7 +16,7 @@ export async function createProvider(rpcUrl: string): Promise<GnoJSONRPCProvider
   ensureBuffer();
   let p = providers.get(rpcUrl);
   if (!p) {
-    p = GnoJSONRPCProvider.create(rpcUrl);
+    p = withTimeout(GnoJSONRPCProvider.create(rpcUrl), READ_TIMEOUT_MS, 'connecting to the chain');
     providers.set(rpcUrl, p);
     // A failed connect must not stick: the next call tries again.
     p.catch(() => {

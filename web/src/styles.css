@@ -533,3 +533,9 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 0.8rem; padding: 0
 .chain-chip { position: absolute; right: 1rem; top: 4.4rem; margin: 0; padding: 0.3rem 0.7rem; border-radius: 999px; font: 600 0.78rem ui-monospace, Menlo, monospace; color: #7fe0a6; background: rgba(20, 33, 46, 0.88); border: 1px solid rgba(127, 224, 166, 0.4); pointer-events: auto; }
 .chain-chip[hidden] { display: none; }
 .screen .status { font-family: inherit; }
+
+/* Crew screen: one row per villager you own, with its own buttons. */
+.list.villagers { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
+.list.villagers > li { padding: 0.6rem 0.75rem; border-radius: 0.6rem; background: rgba(255, 255, 255, 0.05); }
+.list.villagers > li p { margin: 0 0 0.3rem; }
+.tag { display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.75em; background: rgba(110, 200, 120, 0.2); color: #9fe3a6; }

@@ -65,8 +65,12 @@ export function businessPanel(_address: string, snapshot: PanelSnapshot, dripLin
   const isFarm = role === 'farm';
   /** Nothing read yet (first paint, or just after login): do not claim the spot is empty. */
   const loading = t === undefined && !snapshot.offline;
+  // Never read and the town is unreachable: say so, never claim the spot is empty.
+  const unreachable = t === undefined && !!snapshot.offline;
   const ledger = loading
     ? `<div class="empty-lot"><p class="empty-title">Loading your business…</p></div>`
+    : unreachable
+    ? `<div class="empty-lot"><p class="empty-title">The town cannot be reached right now.</p><p class="hint">Retrying by itself. Your business is safe on chain.</p></div>`
     : has
     ? `<div class="ledger">
         <p class="ledger-name">${escapeHtml(t!.name)}<span>${isFarm ? 'farm' : 'joint'}${t!.dormant ? ', closed for now' : ''}</span></p>
@@ -127,7 +131,7 @@ export function businessPanel(_address: string, snapshot: PanelSnapshot, dripLin
         </div>
       </div>`
     : '';
-  const open = !has && !loading
+  const open = !has && !loading && !unreachable
     ? `<div class="row big">
         <button type="button" data-action="create-pub" ${dis(snapshot)}>${escapeHtml(copy.createPub)}</button>
         <button type="button" class="ghost" data-action="create-farm" ${dis(snapshot)}>${escapeHtml(copy.createFarm)}</button>
@@ -221,33 +225,48 @@ export function marketPanel(snapshot: PanelSnapshot, offline: string): string {
     </div>`;
 }
 
-export function crewPanel(snapshot: PanelSnapshot, offline: string): string {
-  const crew = snapshot.crew?.crew ?? [];
-  const details = (snapshot.villagers ?? [])
-    .map((v) => {
-      if (!v || v.error) return '';
-      const needs = v.needs
-        ? `thirst ${v.needs.thirst}, fun ${v.needs.fun}, energy ${v.needs.energy}`
-        : 'needs unavailable';
-      return `<li class="villager" id="crew-${escapeHtml(v.id)}"><strong>#${escapeHtml(v.id)}</strong> ${escapeHtml(v.jobName ?? 'villager')}, ${escapeHtml(v.moodName ?? 'mood unknown')}<span class="hint">${escapeHtml(needs)}</span></li>`;
-    })
-    .join('');
-  const minted = snapshot.minted && !snapshot.minted.error
-    ? `<p id="minted-villager">Minted villager ${escapeHtml(snapshot.minted.id)} (${escapeHtml(snapshot.minted.moodName ?? 'mood updating')}).</p>`
-    : '<p id="minted-villager" class="hint">No pack villager yet.</p>';
+/** The player's own villagers: the crew members plus any pack villagers found in the town list. */
+export function myVillagers(address: string, snapshot: PanelSnapshot): VillagerJson[] {
+  const seen = new Map<string, VillagerJson>();
+  for (const v of snapshot.villagers ?? []) if (v && !v.error) seen.set(v.id, v);
+  for (const v of snapshot.owned?.villagers ?? []) if (v && !v.error && v.owner === address && !seen.has(v.id)) seen.set(v.id, v);
+  const m = snapshot.minted;
+  if (m && !m.error && !seen.has(m.id)) seen.set(m.id, m);
+  return [...seen.values()];
+}
+
+export function crewPanel(address: string, snapshot: PanelSnapshot, offline: string): string {
+  const crew = (snapshot.crew?.crew ?? []).filter(Boolean);
+  const inCrew = new Set(crew);
+  const full = crew.length >= 3;
+  const mine = myVillagers(address, snapshot);
+  const row = (v: VillagerJson) => {
+    const id = escapeHtml(v.id);
+    const working = inCrew.has(v.id);
+    const needs = v.needs ? `thirst ${v.needs.thirst}, fun ${v.needs.fun}, energy ${v.needs.energy}` : '';
+    const actions = working
+      ? `<button type="button" data-action="buy-round" data-id="${id}" ${dis(snapshot)}>${escapeHtml(copy.buyRound)}</button>
+         <button type="button" class="ghost" data-action="day-off" data-id="${id}" ${dis(snapshot)}>${escapeHtml(copy.dayOff)}</button>
+         <button type="button" class="ghost" data-action="unassign-villager" data-id="${id}" ${dis(snapshot)}>Take off the counter</button>`
+      : `<button type="button" data-action="assign-villager" data-id="${id}" ${full || snapshot.busy ? 'disabled' : ''} ${full ? 'title="All 3 places are taken"' : ''}>Put behind the counter</button>`;
+    return `<li class="villager" id="crew-${id}">
+      <p><strong>Villager #${id}</strong> ${escapeHtml(v.jobName ?? 'villager')}, ${escapeHtml(v.moodName ?? 'mood unknown')}${working ? ' <span class="tag">working</span>' : ''}</p>
+      ${needs ? `<p class="hint">${escapeHtml(needs)}</p>` : ''}
+      <div class="row">${actions}</div>
+    </li>`;
+  };
+  const list = mine.length
+    ? `<ul class="list villagers">${mine.map(row).join('')}</ul>`
+    : `<div class="empty-lot">
+        <p class="empty-title">You have no villagers yet.</p>
+        <p class="hint">Buy a villager pack in the Shop. Your new villager shows up here with a button to put them to work.</p>
+        <div class="row"><button type="button" data-goto="shop">Go to the Shop (5)</button></div>
+      </div>`;
   return `
     <h2 class="panel-title">${escapeHtml(copy.crew)}</h2>
     ${offline}
-    ${minted}
-    <p class="hint">Behind the counter: ${crew.filter(Boolean).length} of 3 places taken.</p>
-    <ul class="list">${details || '<li>No crew yet. Buy a villager pack in the shop, then assign them here.</li>'}</ul>
-    <div class="row">
-      ${field('villager-id', copy.villagerId, snapshot.minted?.id ?? '', snapshot)}
-      <button type="button" data-action="assign-villager" ${dis(snapshot)}>${escapeHtml(copy.assignVillager)}</button>
-      <button type="button" data-action="unassign-villager" ${dis(snapshot)}>${escapeHtml(copy.unassignVillager)}</button>
-      <button type="button" data-action="buy-round" ${dis(snapshot)}>${escapeHtml(copy.buyRound)}</button>
-      <button type="button" data-action="day-off" ${dis(snapshot)}>${escapeHtml(copy.dayOff)}</button>
-    </div>`;
+    <p class="hint">Behind the counter: ${crew.length} of 3 places taken.</p>
+    ${list}`;
 }
 
 export function seasonPanel(address: string, snapshot: PanelSnapshot, offline: string): string {

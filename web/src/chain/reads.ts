@@ -1,5 +1,6 @@
 import type { GnoJSONRPCProvider } from '@gnolang/gno-js-client';
 import { listingsPath } from './limits';
+import { READ_TIMEOUT_MS, withTimeout } from './timeout';
 
 /** Typed shapes from docs/api/render-json.md (subset used by the UI). */
 export type TownJson = {
@@ -102,7 +103,7 @@ export class TownReads {
 
   async renderJson<T extends { error?: string } = { error?: string }>(path: string): Promise<T | null> {
     try {
-      const raw = await this.provider.getRenderOutput(this.townPkg, path);
+      const raw = await withTimeout(this.provider.getRenderOutput(this.townPkg, path), READ_TIMEOUT_MS, 'reading the town');
       const text = extractJson(raw);
       return JSON.parse(text) as T;
     } catch {

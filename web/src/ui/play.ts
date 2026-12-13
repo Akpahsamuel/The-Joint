@@ -7,6 +7,7 @@ import { fetchSequence, walletFromPrivateKey } from '../chain/wallet';
 import { TxClient } from '../chain/tx';
 import { TownReads } from '../chain/reads';
 import { createProvider } from '../chain/provider';
+import { READ_TIMEOUT_MS, retryDelayMs, withTimeout } from '../chain/timeout';
 import { config } from '../config';
 import { realmPanicMessage } from '../chain/errors';
 import type { RoomStage } from '../stage/room';
@@ -75,6 +76,8 @@ export function renderPlay(
   let insideToken = 0;
   let mapView: MapView | null = null;
   let timers: ReturnType<typeof setInterval>[] = [];
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryAttempt = 0;
   const keyHandler = (e: KeyboardEvent) => {
     const a = document.activeElement;
     if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) {
@@ -118,6 +121,8 @@ export function renderPlay(
     window.removeEventListener('keyup', keyUpHandler);
     timers.forEach(clearInterval);
     timers = [];
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
     city?.dispose();
     city = null;
     room?.dispose();
@@ -224,11 +229,8 @@ export function renderPlay(
   const refresh = async () => {
     const s = session();
     if (!s) return;
-    try {
-      snapshot.drip = await client.dripStatus(s.address);
-    } catch {
-      snapshot.drip = undefined;
-    }
+    // The starter-funds status goes through our server, which asks the chain: never let it hold up the town reads.
+    const dripP = withTimeout(client.dripStatus(s.address), READ_TIMEOUT_MS, 'starter funds status').catch(() => snapshot.drip);
     try {
       const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
       // The reads do not depend on each other, so send them together instead of one by one.
@@ -245,6 +247,9 @@ export function renderPlay(
         reads.crew(s.address),
         reads.villagers(0, 1),
       ]);
+      // A read that failed or timed out comes back as null: keep the last good numbers
+      // instead of painting an empty town, and let the retry below try again.
+      if (!town || tavern === null) throw new Error('town unreachable');
       snapshot.town = town;
       snapshot.tavern = tavern;
       snapshot.season = season;
@@ -255,14 +260,20 @@ export function renderPlay(
       snapshot.crew = crew;
       const ids = (crew?.crew ?? []).filter(Boolean).slice(0, 3);
       const total = head?.total ?? 0;
-      const start = Math.max(0, total - 50);
-      const [villagers, owned] = await Promise.all([
+      // No "villagers of this owner" read exists yet, so scan the newest 200 in town and filter by owner.
+      const starts: number[] = [];
+      for (let st = Math.max(0, total - 50); st >= 0 && starts.length < 4; st -= 50) starts.push(st);
+      if (total > 0 && !starts.includes(0) && starts.length < 4) starts.push(0);
+      const [villagers, pages] = await Promise.all([
         Promise.all(ids.map((id) => reads.villager(id))),
-        total > 0 ? reads.villagers(start, 50) : Promise.resolve(head),
+        total > 0 ? Promise.all(starts.map((st) => reads.villagers(st, 50))) : Promise.resolve([head]),
       ]);
+      const owned = pages[0]
+        ? { ...pages[0], villagers: pages.flatMap((pg) => pg?.villagers ?? []) }
+        : head;
       snapshot.villagers = villagers;
       snapshot.owned = owned;
-      snapshot.offline = !snapshot.town;
+      snapshot.offline = false;
       store.setTownSnapshot(snapshot.town);
       room?.update(stageData());
       city?.setTown(snapshot.town ?? null);
@@ -278,8 +289,18 @@ export function renderPlay(
     } catch {
       snapshot.offline = true;
     }
+    snapshot.drip = await dripP;
     // A logout during this read must not paint the play shell back over the landing page.
     if (session()?.address !== s.address) return;
+    // Unreachable: try again by itself, waiting longer each time (5s, 10s, 20s, then every 30s).
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    if (snapshot.offline) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void refresh();
+      }, retryDelayMs(retryAttempt++));
+    } else retryAttempt = 0;
     if (!autoOpened && !snapshot.offline) {
       autoOpened = true;
       if (!(snapshot.tavern && !snapshot.tavern.error)) {
@@ -293,6 +314,7 @@ export function renderPlay(
   const clockLine = (): string => {
     const t = snapshot.town;
     if (t === undefined && !snapshot.offline) return 'Reading the town…';
+    if (snapshot.offline) return 'Town offline, retrying…';
     if (!t || t.error) return 'Town offline';
     const hh = String(((t.hour % 24) + 24) % 24).padStart(2, '0');
     return `Day ${t.day + 1}, ${hh}:00`;
@@ -732,6 +754,9 @@ export function renderPlay(
       }
     });
 
+    panel.querySelectorAll('[data-goto]').forEach((b) =>
+      b.addEventListener('click', () => openScreen((b as HTMLElement).dataset.goto as Tab)),
+    );
     bindActions(panel, withTx, setStatus, snapshot, {
       offset: () => listingsOffset,
       set: (n) => {
@@ -760,7 +785,7 @@ function panelHtml(tab: Tab, address: string, snapshot: Snapshot): string {
   const offline = snapshot.offline ? `<p class="hint">${escapeHtml(copy.offlineChain)}</p>` : '';
   if (tab === 'business') return businessPanel(address, snapshot, dripLine, offline);
   if (tab === 'market') return marketPanel(snapshot, offline);
-  if (tab === 'crew') return crewPanel(snapshot, offline);
+  if (tab === 'crew') return crewPanel(address, snapshot, offline);
   if (tab === 'season') return seasonPanel(address, snapshot, offline);
   if (tab === 'guide') return guidePanel(snapshot.tavern && !snapshot.tavern.error ? snapshot.tavern.role : '');
   return shopPanel(address, snapshot);
@@ -933,24 +958,25 @@ function bindActions(
     listings.set(nextListingsOffset(listings.offset(), LISTINGS_PAGE, total));
     listings.reload();
   });
-  const villagerId = () => inputValue(root, 'villager-id').trim();
-  on('assign-villager', () => {
-    const id = villagerId();
+  // Each villager row carries its own id: nobody has to look one up or type it.
+  const villagerId = (btn: HTMLElement) => (btn.dataset.id ?? '').trim();
+  on('assign-villager', (btn) => {
+    const id = villagerId(btn);
     if (!id) return setStatus('town: not your villager', 'err');
     void withTx((tx) => tx.assignVillager(id));
   });
-  on('unassign-villager', () => {
-    const id = villagerId();
+  on('unassign-villager', (btn) => {
+    const id = villagerId(btn);
     if (!id) return setStatus('town: not in the crew', 'err');
     void withTx((tx) => tx.unassignVillager(id));
   });
-  on('buy-round', () => {
-    const id = villagerId();
+  on('buy-round', (btn) => {
+    const id = villagerId(btn);
     if (!id) return setStatus('town: not in the crew', 'err');
     void withTx((tx) => tx.buyRound(id));
   });
-  on('day-off', () => {
-    const id = villagerId();
+  on('day-off', (btn) => {
+    const id = villagerId(btn);
     if (!id) return setStatus('town: not in the crew', 'err');
     void withTx((tx) => tx.dayOff(id));
   });

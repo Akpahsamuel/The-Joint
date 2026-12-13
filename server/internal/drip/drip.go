@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gnolang/gno/gno.land/pkg/gnoclient"
 	"github.com/gnolang/gno/gno.land/pkg/gnoland/ugnot"
@@ -17,6 +18,9 @@ import (
 	"github.com/gnolang/gno/tm2/pkg/std"
 )
 
+// ReadTimeout bounds one balance read against the chain.
+const ReadTimeout = 10 * time.Second
+
 var (
 	ErrBelowFloor = errors.New("funder balance below floor; drip paused")
 	ErrSendFailed = errors.New("drip send failed")
@@ -25,6 +29,7 @@ var (
 // Funder sends starter GNOT and reads balances. Never log the mnemonic.
 type Funder struct {
 	client      *gnoclient.Client
+	reader      *gnoclient.Client // balance reads only, with a short timeout
 	chainID     string
 	floorUgnot  int64
 	amountUgnot int64
@@ -79,8 +84,15 @@ func NewFunder(opt Options) (*Funder, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Balance reads give up quickly when the chain is slow, so the app is never left waiting a minute.
+	// Sends keep the client's default timeout: a send cut short could still land on chain.
+	readRPC, err := rpcclient.NewHTTPClient(opt.RPCURL, rpcclient.WithRequestTimeout(ReadTimeout))
+	if err != nil {
+		return nil, err
+	}
 	return &Funder{
 		client:      &gnoclient.Client{Signer: signer, RPCClient: rpc},
+		reader:      &gnoclient.Client{RPCClient: readRPC},
 		chainID:     opt.ChainID,
 		floorUgnot:  opt.FloorUgnot,
 		amountUgnot: opt.AmountUgnot,
@@ -97,12 +109,12 @@ func (f *Funder) BalanceUgnot(addr string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	coins, _, err := f.client.QueryBalance(a)
+	coins, _, err := f.reader.QueryBalance(a)
 	if err == nil {
 		return coins.AmountOf(ugnot.Denom), nil
 	}
 	// Fall back to the account's gas-denom coins (unknown / empty balance -> 0).
-	acc, _, aerr := f.client.QueryAccount(a)
+	acc, _, aerr := f.reader.QueryAccount(a)
 	if aerr != nil {
 		if strings.Contains(err.Error(), "unknown") || strings.Contains(aerr.Error(), "unknown") {
 			return 0, nil
