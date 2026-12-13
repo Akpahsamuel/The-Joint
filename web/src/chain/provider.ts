@@ -7,9 +7,22 @@ export function ensureBuffer(): void {
   if (!g.Buffer) g.Buffer = Buffer;
 }
 
+// Opening a provider sends a /status request to the node first, so reuse one per URL
+// instead of paying that round trip on every read and every action.
+const providers = new Map<string, Promise<GnoJSONRPCProvider>>();
+
 export async function createProvider(rpcUrl: string): Promise<GnoJSONRPCProvider> {
   ensureBuffer();
-  return GnoJSONRPCProvider.create(rpcUrl);
+  let p = providers.get(rpcUrl);
+  if (!p) {
+    p = GnoJSONRPCProvider.create(rpcUrl);
+    providers.set(rpcUrl, p);
+    // A failed connect must not stick: the next call tries again.
+    p.catch(() => {
+      if (providers.get(rpcUrl) === p) providers.delete(rpcUrl);
+    });
+  }
+  return p;
 }
 
 export async function walletFromKey(privateKey: Uint8Array, provider: GnoJSONRPCProvider): Promise<GnoWallet> {

@@ -231,26 +231,43 @@ export function renderPlay(
     }
     try {
       const reads = new TownReads(await createProvider(config.rpcUrl), config.townPkg);
-      snapshot.town = await reads.town();
-      snapshot.tavern = await reads.tavern(s.address);
-      snapshot.season = await reads.season();
-      snapshot.top = await reads.top();
-      snapshot.topFarms = await reads.topFarms();
-      snapshot.listingsOffset = listingsOffset;
-      snapshot.listings = await reads.listings(listingsOffset, LISTINGS_PAGE);
-      snapshot.crew = await reads.crew(s.address);
-      const ids = (snapshot.crew?.crew ?? []).filter(Boolean).slice(0, 3);
-      snapshot.villagers = await Promise.all(ids.map((id) => reads.villager(id)));
-      const head = await reads.villagers(0, 1);
+      // The reads do not depend on each other, so send them together instead of one by one.
+      const off = listingsOffset;
+      const bizP = reads.businesses(40);
+      bizP.catch(() => undefined);
+      const [town, tavern, season, top, topFarms, listings, crew, head] = await Promise.all([
+        reads.town(),
+        reads.tavern(s.address),
+        reads.season(),
+        reads.top(),
+        reads.topFarms(),
+        reads.listings(off, LISTINGS_PAGE),
+        reads.crew(s.address),
+        reads.villagers(0, 1),
+      ]);
+      snapshot.town = town;
+      snapshot.tavern = tavern;
+      snapshot.season = season;
+      snapshot.top = top;
+      snapshot.topFarms = topFarms;
+      snapshot.listingsOffset = off;
+      snapshot.listings = listings;
+      snapshot.crew = crew;
+      const ids = (crew?.crew ?? []).filter(Boolean).slice(0, 3);
       const total = head?.total ?? 0;
       const start = Math.max(0, total - 50);
-      snapshot.owned = total > 0 ? await reads.villagers(start, 50) : head;
+      const [villagers, owned] = await Promise.all([
+        Promise.all(ids.map((id) => reads.villager(id))),
+        total > 0 ? reads.villagers(start, 50) : Promise.resolve(head),
+      ]);
+      snapshot.villagers = villagers;
+      snapshot.owned = owned;
       snapshot.offline = !snapshot.town;
       store.setTownSnapshot(snapshot.town);
       room?.update(stageData());
       city?.setTown(snapshot.town ?? null);
       try {
-        const list = await reads.businesses(40);
+        const list = await bizP;
         const own = snapshot.tavern && !snapshot.tavern.error ? snapshot.tavern : null;
         if (own && !list.some((b) => b.owner === own.owner)) list.unshift(own);
         snapshot.names = Object.fromEntries(list.map((b) => [b.owner, b.name]));
