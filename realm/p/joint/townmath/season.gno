@@ -20,13 +20,13 @@ func SeasonScore(profitCg, rep int64) int64 {
 	return profitCg/100 + rep*2
 }
 
-// CapGain limits growth per step: min(next, prev+cap). A negative cap is
+// CapGain limits growth per step: min(next, prev+maxStep). A negative maxStep is
 // treated as 0 so a bad argument cannot push the value below prev.
-func CapGain(prev, next, cap int64) int64 {
-	if cap < 0 {
-		cap = 0
+func CapGain(prev, next, maxStep int64) int64 {
+	if maxStep < 0 {
+		maxStep = 0
 	}
-	return min64(next, prev+cap)
+	return min64(next, prev+maxStep)
 }
 
 // SplitPayment splits a payment into the season pot share (potBps of amount,

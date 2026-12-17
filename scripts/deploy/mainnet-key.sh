@@ -10,6 +10,7 @@
 #   sh scripts/deploy/mainnet-key.sh import     # imports the key, refuses any address but the owner's
 #   sh scripts/deploy/mainnet-key.sh deploy     # per package: dry run, then broadcast; stops on any error
 #   sh scripts/deploy/mainnet-key.sh settown    # after gpas.gno.land enables villagersv1 and jointv1
+#   sh scripts/deploy/mainnet-key.sh townmath   # redeploy townmath at the same path after a refusal
 #   sh scripts/deploy/mainnet-key.sh example    # optional 4th package (adoption example), dry run first
 #   sh scripts/deploy/mainnet-key.sh postcheck  # read-only checks
 #   sh scripts/deploy/mainnet-key.sh wipe       # deletes the local keybase and .env.mainnet
@@ -157,6 +158,13 @@ do_settown() {
 	sh "$ROOT/scripts/deploy/06-postcheck.sh"
 }
 
+# Redeploy townmath at the same path after the chain refused the first copy (dry run first).
+do_townmath() {
+	do_import
+	export_env
+	step "townmath" 01-deploy-townmath.sh "$CAP_TOWNMATH"
+}
+
 # Optional fourth package: the small adoption example (read-only supplier dashboard).
 do_example() {
 	do_import
@@ -186,7 +194,8 @@ address) address ;;
 deploy) do_deploy ;;
 settown) do_settown ;;
 example) do_example ;;
+townmath) do_townmath ;;
 postcheck) do_postcheck ;;
 wipe) do_wipe ;;
-*) echo "usage: $0 init | import | deploy | settown | example | postcheck | wipe" >&2; exit 2 ;;
+*) echo "usage: $0 init | import | deploy | settown | townmath | example | postcheck | wipe" >&2; exit 2 ;;
 esac

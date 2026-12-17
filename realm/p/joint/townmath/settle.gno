@@ -90,9 +90,9 @@ func SettleRange(startHour int, hours int64, in SettleIn) SettleOut {
 		hours = MaxCatchUpHours
 	}
 	total := SettleOut{StockLeft: in.Stock, RepAfter: in.Rep}
-	cur := in
+	state := in
 	for i := int64(0); i < hours; i++ {
-		out := SettleHour(startHour+int(i), cur)
+		out := SettleHour(startHour+int(i), state)
 		total.Served += out.Served
 		total.UnservedStock += out.UnservedStock
 		total.RevenueCg += out.RevenueCg
@@ -100,8 +100,8 @@ func SettleRange(startHour int, hours int64, in SettleIn) SettleOut {
 		total.StockLeft = out.StockLeft
 		total.RepAfter = out.RepAfter
 		total.HoursApplied++
-		cur.Stock = out.StockLeft
-		cur.Rep = out.RepAfter
+		state.Stock = out.StockLeft
+		state.Rep = out.RepAfter
 	}
 	return total
 }
@@ -117,9 +117,9 @@ func SettleRangeDemand(demands []int64, in SettleIn) SettleOut {
 		n = MaxCatchUpHours
 	}
 	total := SettleOut{StockLeft: in.Stock, RepAfter: in.Rep}
-	cur := in
+	state := in
 	for i := int64(0); i < n; i++ {
-		out := SettleHourDemand(cur, demands[i])
+		out := SettleHourDemand(state, demands[i])
 		total.Served += out.Served
 		total.UnservedStock += out.UnservedStock
 		total.RevenueCg += out.RevenueCg
@@ -127,8 +127,8 @@ func SettleRangeDemand(demands []int64, in SettleIn) SettleOut {
 		total.StockLeft = out.StockLeft
 		total.RepAfter = out.RepAfter
 		total.HoursApplied++
-		cur.Stock = out.StockLeft
-		cur.Rep = out.RepAfter
+		state.Stock = out.StockLeft
+		state.Rep = out.RepAfter
 	}
 	return total
 }
