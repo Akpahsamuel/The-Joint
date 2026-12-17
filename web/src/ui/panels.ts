@@ -1,4 +1,5 @@
 import { copy } from '../copy/strings';
+import { config } from '../config';
 import { escapeHtml } from './dom';
 import { CLINIC_COST_CG, MEAL_COST_CG, SLEEP_BELOW, TOWN_FARM_DAILY_PER_FARM, WELL_LOW, farmGrowth, townFarmUnitCg, wellbeingOf } from '../stage/model';
 import type { CrewJson, ListingsJson, SeasonJson, TavernJson, TopJson, TownJson, VillagerJson, VillagersPageJson } from '../chain/reads';
@@ -330,7 +331,7 @@ export function guidePanel(role: string): string {
     </ol></div>
     ${first}
     <div class="group"><p class="group-title">Season and shop</p>
-      <p class="hint">The Season tab shows the pot and the top ten joints and farms. Shop items cost testnet GNOT, and most of what is spent goes into the pot. Gold is for play only: it has no cash value and income is not promised.</p>
+      <p class="hint">The Season tab shows the pot and the top ten joints and farms. Shop items cost ${config.isMainnet ? 'real ' : 'testnet '}GNOT, and most of what is spent goes into the pot. Gold is for play only: it has no cash value and income is not promised.</p>
     </div>`;
 }
 
@@ -343,7 +344,7 @@ export function shopPanel(_address: string, snapshot: PanelSnapshot): string {
     <p class="honesty">${escapeHtml(copy.shopFundingNote)}</p>
     <p class="honesty">${escapeHtml(copy.honesty)}</p>
     <button type="button" id="btn-copy-addr">${escapeHtml(copy.copyAddress)}</button>
-    <p class="hint" id="gnot-balance">Your testnet GNOT: ${bal === undefined ? 'checking…' : gnot(bal)}</p>
+    <p class="hint" id="gnot-balance">Your ${config.gnotWord}: ${bal === undefined ? 'checking…' : gnot(bal)}</p>
     ${snapshot.tavern?.role === 'farm' ? '<p class="hint">The shop items are for joints. Farms have nothing to buy here.</p>' : `<div class="row items">
       <button type="button" data-action="buy-item" data-item="neon" ${dis(snapshot)}>${escapeHtml(copy.buyNeon)} (${gnot(price('neon'))})</button>
       <button type="button" data-action="buy-item" data-item="floor" ${dis(snapshot)}>${escapeHtml(copy.buyFloor)} (${gnot(price('floor'))})</button>

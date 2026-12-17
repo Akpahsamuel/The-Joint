@@ -1,3 +1,5 @@
+import { config } from '../config';
+
 /** Gas price on Onyx: 1 ugnot per 1000 gas (findings). */
 export function feeForGasWanted(gasWanted: bigint): { gas_wanted: bigint; gas_fee: string } {
   const fee = gasWanted / 1000n;
@@ -20,7 +22,7 @@ export function feeRefusal(balanceUgnot: number | undefined, extraUgnot = 0): st
   const need = ACTION_FEE_UGNOT + Math.max(0, extraUgnot);
   if (balanceUgnot >= need) return null;
   const gnot = (u: number) => (u / 1_000_000).toFixed(3);
-  return `Not enough testnet GNOT for the network fee: this needs about ${gnot(need)} GNOT and your account has ${gnot(balanceUgnot)} GNOT.`;
+  return `Not enough ${config.gnotWord} for the network fee: this needs about ${gnot(need)} GNOT and your account has ${gnot(balanceUgnot)} GNOT.`;
 }
 
 /** A top-up waits for its transfer to land in a block, so it gets longer than a read. */

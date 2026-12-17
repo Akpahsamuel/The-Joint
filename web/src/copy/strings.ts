@@ -1,9 +1,12 @@
+import { config } from '../config';
+
 /** All player-visible copy in one place (U4 honesty pass). */
 export const copy = {
   brand: 'The Joint',
   tagline: 'Open a joint on a busy street. Set your price, pour drinks, keep the regulars happy.',
-  honesty:
-    "Testnet game. Your account is held by The Joint's server. Gold has no cash value. Income is not promised.",
+  honesty: config.isMainnet
+    ? "Mainnet game with real GNOT. Your account is held by The Joint's server, so keep only what you can afford to lose. Gold has no cash value. Income is not promised."
+    : "Testnet game. Your account is held by The Joint's server. Gold has no cash value. Income is not promised.",
   hostedWarning: 'This page could change. Prefer a dedicated test account.',
   spectator: 'Watch the town (read only)',
   continueGoogle: 'Continue with Google',
@@ -34,7 +37,9 @@ export const copy = {
   settings: 'Settings',
   exportAccount: 'Export my account',
   exportWarning:
-    'Advanced. This reveals the private key that controls your testnet account. Anyone with it can act as you. Never share it. Do not use this account for anything valuable.',
+    config.isMainnet
+      ? 'Advanced. This reveals the private key that controls your account and its GNOT. Anyone with it can take everything in it. Never share it.'
+      : 'Advanced. This reveals the private key that controls your testnet account. Anyone with it can act as you. Never share it. Do not use this account for anything valuable.',
   exportShow: 'Show private key (hex)',
   exportHide: 'Hide',
   copyAddress: 'Copy my address',
@@ -63,10 +68,10 @@ export const copy = {
   seasonVisitor: 'This season',
   dripFunded: 'Your starter funds have arrived.',
   dripPending: 'Getting your starter funds ready…',
-  shopFundingNote:
-    'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3). The starter drip covers opening a business and gas; any left over can pay for a shop item. For more, copy your address with the button below and send testnet GNOT to it. Gold cannot be bought or cashed out. Income is not promised.',
-  needGnot:
-    'You need more testnet GNOT at this address. Gold cannot be bought or cashed out.',
+  shopFundingNote: config.isMainnet
+    ? 'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3), real GNOT. The small starter amount pays for a few actions and network fees. To buy a shop item, copy your address with the button below and send GNOT to it. Gold cannot be bought or cashed out. Income is not promised.'
+    : 'Shop items cost 2–5 GNOT (neon 2, floor 5, pack 3). The starter drip covers opening a business and gas; any left over can pay for a shop item. For more, copy your address with the button below and send testnet GNOT to it. Gold cannot be bought or cashed out. Income is not promised.',
+  needGnot: `You need more ${config.gnotWord} at this address. Gold cannot be bought or cashed out.`,
   buyGrain: 'Buy grain',
   buyHops: 'Buy hops',
   sellGrain: 'Sell grain to Town Farm',

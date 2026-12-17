@@ -1,3 +1,5 @@
+import { config } from '../config';
+
 /**
  * Client-side bounds copied from realm/r/joint/town (market.gno, listings.gno,
  * farm.gno, shop.gno, townmath/season.gno). The realm stays the authority.
@@ -36,8 +38,7 @@ export const MSG_LISTING_QTY = 'town: listing quantity must be 1 to 200';
 export const MSG_LISTING_PRICE = 'town: listing price must be 50 to 2000 centigold';
 export const MSG_GRAIN_HOPS = 'town: grain and hops only';
 export const MSG_CROP = 'town: crop must be 0 (grain) or 1 (hops)';
-export const MSG_NEED_GNOT =
-  'You need more testnet GNOT at this address. Gold cannot be bought or cashed out.';
+export const MSG_NEED_GNOT = `You need more ${config.gnotWord} at this address. Gold cannot be bought or cashed out.`;
 
 export function parseIntInRange(raw: string, min: number, max: number): number | null {
   const s = raw.trim();

@@ -198,7 +198,7 @@ export function renderPlay(
         }
       }
       if (feeRefusal(snapshot.drip?.balanceUgnot)) {
-        setStatus('Your account is low on testnet GNOT. Sending you some for free…', 'pending', 'Testnet only: test GNOT has no value.');
+        setStatus(`Your account is low on ${config.gnotWord}. Sending you some for free…`, 'pending', config.isMainnet ? 'A small amount of real GNOT, sent once per top-up.' : 'Testnet only: test GNOT has no value.');
         try {
           const r = await withTimeout(client.topUp(), TOPUP_TIMEOUT_MS, 'top-up');
           snapshot.drip = { funded: true, balanceUgnot: r.balanceUgnot };

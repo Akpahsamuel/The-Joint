@@ -2,13 +2,13 @@
 import { defineConfig } from 'vitest/config';
 import { loadEnv } from 'vite';
 import path from 'node:path';
-import { DEFAULT_RPC_FALLBACK_URLS } from './src/chain/rpc-defaults';
+import { defaultRpcFallbacks } from './src/chain/rpc-defaults';
 
 // Endpoints come from the shell or from .env files (loadEnv), the same sources the app code sees.
 let RPC = process.env.VITE_RPC_URL ?? 'https://rpc.onyx.testnets.gno.land:443';
 let ACCOUNT = process.env.VITE_ACCOUNT_URL ?? 'http://127.0.0.1:8080';
 // Fallback RPCs must be allowed in connect-src too, or the browser blocks the switch.
-let RPC_FALLBACKS = DEFAULT_RPC_FALLBACK_URLS;
+let RPC_FALLBACKS = defaultRpcFallbacks(process.env.VITE_CHAIN_ID ?? 'onyx-1');
 
 // One Content-Security-Policy, built from the configured endpoints, used both as the dev-server header and
 // as the <meta> tag in index.html (%JOINT_CSP%). frame-ancestors only works as a real HTTP header, so the
@@ -39,7 +39,8 @@ export default defineConfig(({ command, mode }) => {
   const fileEnv = loadEnv(mode, __dirname, 'VITE_');
   RPC = process.env.VITE_RPC_URL ?? fileEnv.VITE_RPC_URL ?? RPC;
   ACCOUNT = process.env.VITE_ACCOUNT_URL ?? fileEnv.VITE_ACCOUNT_URL ?? ACCOUNT;
-  RPC_FALLBACKS = process.env.VITE_RPC_FALLBACK_URLS || fileEnv.VITE_RPC_FALLBACK_URLS || RPC_FALLBACKS;
+  const chainId = process.env.VITE_CHAIN_ID ?? fileEnv.VITE_CHAIN_ID ?? 'onyx-1';
+  RPC_FALLBACKS = process.env.VITE_RPC_FALLBACK_URLS || fileEnv.VITE_RPC_FALLBACK_URLS || defaultRpcFallbacks(chainId);
   return {
   plugins: [
     {
