@@ -1,0 +1,54 @@
+# MAINNET (gnoland-1) stack: web app + account server behind Caddy. Real GNOT.
+# Separate from the testnet stack: own database volume, own master key, own funder wallet.
+# Fill deploy/mainnet/.env and server/.env.mainnet first. See docs/deploy/HOSTING.md ("Mainnet").
+# Run from this folder:  docker compose --env-file .env up -d --build
+name: joint-mainnet
+services:
+  web:
+    build:
+      context: ../../web
+      args:
+        VITE_CHAIN_ID: gnoland-1
+        VITE_RPC_URL: https://rpc.gno.land:443
+        VITE_RPC_FALLBACK_URLS: ""   # empty = the mainnet default (rpc.gno.land only); never a testnet RPC
+        VITE_ACCOUNT_URL: https://${API_DOMAIN:?set API_DOMAIN in deploy/mainnet/.env}
+        VITE_TOWN_PKG: gno.land/r/${NS:?set NS in deploy/mainnet/.env}/jointv1
+        VITE_VILLAGERS_PKG: gno.land/r/${NS}/villagersv1
+    restart: unless-stopped
+  accountserver:
+    build: ../../server
+    env_file: ../../server/.env.mainnet
+    environment:
+      ACCOUNT_LISTEN: ":8080"
+      ACCOUNT_DB_PATH: /data/account.db
+      ACCOUNT_RPC_URL: https://rpc.gno.land:443
+      ACCOUNT_CHAIN_ID: gnoland-1
+      ACCOUNT_DRIP_UGNOT: "200000"
+      ACCOUNT_TOPUP_BELOW_UGNOT: "100000"
+      ACCOUNT_TOPUPS_PER_DAY: "3"
+      ACCOUNT_DRIP_DAILY_CAP_UGNOT: "10000000"
+      ACCOUNT_DRIP_FLOOR_UGNOT: "2000000"
+      ACCOUNT_ALLOWED_ORIGIN: https://${APP_DOMAIN:?set APP_DOMAIN in deploy/mainnet/.env}
+      ACCOUNT_APP_ORIGIN: https://${APP_DOMAIN}
+      GOOGLE_REDIRECT_URL: https://${API_DOMAIN}/auth/google/callback
+      ACCOUNT_FUNDER_KEY_FILE: /run/secrets/funder.key
+    volumes:
+      - account_data:/data
+      - ../../server/secrets/mainnet-funder.key:/run/secrets/funder.key:ro
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ../Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web, accountserver]
+    restart: unless-stopped
+volumes:
+  account_data:
+  caddy_data:
